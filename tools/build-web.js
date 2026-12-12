@@ -26,7 +26,7 @@ function take(name) {
   return SERVER.slice(start, end).join('\n').replace(/\s+$/, '');
 }
 const NAMES = ['CRC_TABLE', 'crc32', 'zipFiles', 'xmlEsc', 'colName', 'flowXlsx', 'safeFileName', 'zipWrite', 'zipReadAll', 'xesc', 'wrun',
-  'cardXML', 'NEW_STYLES', 'newDocx', 'RFD_STYLES', 'rfdDocx', 'xmlText', 'runFlags', 'docxParas', 'drillDoc', 'textParas', 'notesImport', 'NOTE_STYLES', 'notesDocx'];
+  'cardXML', 'NEW_STYLES', 'newDocx', 'RFD_STYLES', 'rfdDocx', 'xmlText', 'runFlags', 'docxParas', 'drillDoc', 'textParas', 'notesImport', 'NOTE_STYLES', 'notesDocx', 'cutDocx'];
 // 3. relative paths everywhere: "/app.js" → "./app.js", "/api/state" → "./api/state"
 const ABS = /(["'`(=]\s*)\/(?=(?:api\/|auth\/|vendor\/|fonts\/)|[\w.-]+\.(?:js|mjs|css|svg|png|json|html|woff2|ico)\b)/g;
 function walk(d) { return fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]); }

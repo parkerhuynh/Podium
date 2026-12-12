@@ -1,4 +1,12 @@
 [
+  { "v": "3.0.7", "date": "2026-12-12", "items": [
+    "The Prep page is now the Card cutter: cut cards in docs with Pockets, Hats, Blocks and tags using the F-keys debaters know (F2 paste plain, F3 condense, F4–F7 headings, F8 cite, F9 underline, F10 emphasis, F11 highlight, F12 clear), get an article from a link as a card with its cite written, open Word files, and download the whole doc as Word.",
+    "The Card cutter works with the rest of Podium: Card search and Files can add cards to it, Flow's ~ sends to its speech doc, Flow it puts a doc's tags on your round, and cards copy into Notes or save into your Word files.",
+    "Settings → Pages: turn the Card cutter off, or turn the Research map back on. The map is now off by default, and page keys follow what's showing.",
+    "First launch now asks how Podium should look: light, dark or match your computer, and a style (Podium, Modern, Soft, Paper, Terminal or Bold). Change it any time in Settings → Look.",
+    "A replayed intro (Settings → About, or every launch) now skips the card being cut and goes straight to the boot sequence.",
+    "Flow: the round bar on top hides a little sooner after you move away."
+  ]},
   { "v": "3.0.6", "date": "2026-12-12", "items": [
     "Flow: give an argument several responses. Press ⌘⇧G (or Answer this argument) again on the same argument to add another response below the last one, numbered ↩ 1, ↩ 2, ↩ 3. The next argument and its answers move down to make room.",
     "Flow: answer each subpoint. On an argument written as subpoints (A, B, C on their own lines in one box), ⌘⇧G makes a response line for each one. Or select several subpoints down one speech and press ⌘⇧G to answer them all. ~ sends each response to CardMirror as “AT:” the subpoint it answers.",
