@@ -57,7 +57,7 @@ const DEFAULT = () => ({
 });
 let S = DEFAULT();
 const G = { configured: false, connected: false, events: [], calendars: [], lastSync: null, syncing: false, error: null, range: null };
-const ui = { prepTab: 'topic', cardQ: '', cardSide: '', cardRes: null, view: 'tasks', taskFilter: 'all', showDone: false, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), boardId: null, sel: null, mapQuery: '', drawer: null };
+const ui = { cardQ: '', cardSide: '', cardRes: null, view: 'tasks', taskFilter: 'all', showDone: false, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), boardId: null, sel: null, mapQuery: '', drawer: null };
 
 let saveT, pending = false, saving = false;
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('debate-desk') : null;
@@ -171,18 +171,26 @@ function setTheme(m) { localStorage.setItem('dd-theme', m); applyTheme(); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 /* ================= navigation ================= */
-const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'prep', 'cards'];
+const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'cards'];
 // Page keys follow the sidebar from top to bottom along the number row: 1 is the first page under Home,
 // 0 the tenth, then - = [ and ] for the eleventh to fourteenth. Every page also has a ⌘K entry.
+// Pages turned off in Settings → Pages (Research map is off unless you turn it on) are hidden and skipped, so the keys move up.
 const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
-const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home');
+const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home' && !b.hidden);
 const navKeyView = k => { const i = NAV_KEYS.indexOf(k); return i < 0 ? undefined : navPages()[i]?.dataset.view; };
 const navKeyFor = v => v === 'home' ? 'H' : NAV_KEYS[navPages().findIndex(b => b.dataset.view === v)] || '';
 // the sidebar's key labels and tooltips come from the same list, so they can't drift from what the keys do
 function labelNavKeys() {
   navPages().forEach((b, i) => { const k = NAV_KEYS[i] || '', kb = $('kbd', b), n = $('span', b)?.textContent || ''; if (kb) kb.textContent = k; b.title = k ? `${n} (${k})` : n; });
 }
+// Settings → Pages: the Card cutter is on unless turned off; the Research map is off unless turned on.
+const pageOn = v => v === 'map' ? !!(S.settings || {}).showMap : v === 'cut' ? (S.settings || {}).cutter !== false : true;
+function applyPages() {
+  for (const v of ['map', 'cut']) { const b = $(`.nav .v[data-view="${v}"]`); if (b) b.hidden = !pageOn(v); }
+  labelNavKeys();
+}
 function go(v) {
+  if (v === 'prep') v = pageOn('cut') ? 'cut' : 'home'; // the old Debate prep page is now the Card cutter
   ui.view = v;
   $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
@@ -191,7 +199,7 @@ function go(v) {
 }
 const RENDERERS = {};
 function renderView() {
-  Object.assign(RENDERERS, { tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker, prep: renderPrep, cards: renderCards }, RENDERERS);
+  Object.assign(RENDERERS, { tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker, cards: renderCards }, RENDERERS);
   if (RENDERERS[ui.view]) RENDERERS[ui.view]();
   renderNav();
 }
@@ -951,43 +959,6 @@ function newTopicBoard() {
   save(); closeDrawer(); go('map'); setTimeout(fitMap, 30); toast('Topic map created');
 }
 
-/* ================= prep page ================= */
-function renderPrep() {
-  $$('#prepTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.prepTab));
-  const tplBtn = (k, label) => `<button class="btn" data-tpl="${k}">${ic('map')} ${label}</button>`;
-  const list = a => `<ul class="plist">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
-  const dl = a => `<dl class="pdl">${a.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
-  let h = '';
-  if (ui.prepTab === 'topic') {
-    h = `<div class="pcard big"><div class="lbl">${TOPIC.season} resolution</div><p class="res">${esc(TOPIC.resolution)}</p>
-        <div class="actions"><button class="btn solid" data-topicmap>${ic('map')} Make a topic map</button></div></div>
-      <div class="pgrid"><div class="pcard"><div class="lbl h">Common affs</div>${dl(TOPIC.affs)}</div>
-      <div class="pcard"><div class="lbl h">Common neg positions</div>${dl(TOPIC.neg)}</div></div>
-      <div class="pcard"><div class="lbl h">Generics and core links</div>${list(TOPIC.generics.map(esc))}</div>
-      <div class="pcard"><div class="lbl h">Shorthand</div><div class="abbr">${TOPIC.shorthand.map(([a, b]) => `<span><b>${a}</b> ${esc(b)}</span>`).join('')}</div></div>`;
-  } else if (ui.prepTab === 'positions') {
-    h = GUIDE.map(g => `<div class="pcard"><div class="phead"><h2>${g.name}</h2>${TEMPLATES[g.id] ? tplBtn(g.id, 'Start a ' + g.name.toLowerCase() + ' board') : ''}</div>
-      <div class="parts">${g.parts.map(([k, v], i) => `<div class="part"><div class="lbl">${i + 1} · ${esc(k)}</div><p>${esc(v)}</p></div>`).join('')}</div>
-      <div class="pgrid"><div><div class="lbl h">How to answer it</div>${list(g.answer.map(esc))}</div><div><div class="lbl h">Tips</div>${list(g.tips.map(esc))}</div></div></div>`).join('');
-  } else if (ui.prepTab === 'speeches') {
-    h = `<div class="pcard"><div class="lbl h">Speech order · minutes (check your tournament’s times and prep)</div>
-      <div class="speeches">${SPEECHES.map(([n, m, d]) => `<div class="sp ${n === 'CX' ? 'cx' : ''}"><b>${n}</b><span class="m">${m}</span><span>${esc(d)}</span></div>`).join('')}</div></div>
-      <div class="pgrid">${STRATEGY.map(([t, a]) => `<div class="pcard"><div class="lbl h">${t}</div>${list(a.map(esc))}</div>`).join('')}</div>
-      <div class="actions">${tplBtn('aff', 'Plan a 1AC')} ${tplBtn('opp', 'Prep for an opponent')}</div>`;
-  } else if (ui.prepTab === 'theory') {
-    h = `<div class="pcard"><div class="phead"><h2>The theory skeleton</h2>${tplBtn('theory', 'Start a theory board')}</div>
-      <div class="parts">${THEORY.skeleton.map(([k, v], i) => `<div class="part"><div class="lbl">${i + 1} · ${esc(k)}</div><p>${esc(v)}</p></div>`).join('')}</div>
-      <div class="lbl h">By speech</div>${list(THEORY.bySpeech.map(esc))}</div>
-      <div class="pcard"><div class="lbl h">Standards bank</div>${dl(THEORY.standards)}</div>`;
-  } else {
-    h = `<div id="cutRoot"></div>
-      <details class="pcard cuttips"><summary class="lbl h">How to cut a card</summary>${list(CUTTING.map(esc))}
-      <div class="actions"><button class="btn" onclick="go('cards')">${ic('search')} Search for cards</button></div></details>`;
-  }
-  $('#prepBody').innerHTML = h;
-  if (ui.prepTab === 'cutting' && typeof renderCut === 'function') { renderCut(); cutFiles(); }
-}
-
 /* ================= card search (openCaselist) ================= */
 // Two sources, and neither uses Claude. The archive: cards from the OpenCaselist dataset that you download once,
 // by season, and search on this computer with no internet. Live: openCaselist's own search, signed in with Tabroom.
@@ -1193,7 +1164,7 @@ function clRow(c) {
     const words = readWords(o), src = urlIn(o.cite);
     body = `<div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read mode']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
       <div class="${ui.cardView === 'read' ? 'cmro' : ''}">${cardBox(clHouse(o))}</div>
-      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button><button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
+      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-ccut="${esc(c.id)}">${ic('cut')} Add to Card cutter</button>` : ''}${pageOn('map') ? `<button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>` : ''}${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
       <p class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</p>`;
   }
   return `<div class="fsr card ${o ? 'open' : ''}">
@@ -1377,7 +1348,7 @@ function applyA11y() {
   h.classList.toggle('tint', st.tint !== false); // a little color: each sidebar group's icons, solid buttons, picked options
   { let g = -1; const nav = $('.nav'); if (nav) for (const el of nav.children) { if (el.classList.contains('navgrp')) g++; else if (el.classList.contains('v')) el.dataset.g = g; } }
   document.body.classList.toggle('full', !!st.full);
-  applyLogo(); h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
+  applyPages(); applyLogo(); h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
   const fb = $('#fullBtn'); if (fb) { fb.textContent = st.full ? '⤡ Exit full view' : '⤢ Full view'; fb.setAttribute('aria-pressed', !!st.full); }
 }
 // Full view hides the sidebar so Flow, Card search and every other page use the whole window. Key: F.
@@ -1412,7 +1383,7 @@ async function importSettings(f) {
 function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
   openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
-    <div class="settabs">${seg('settab', [['look', 'Look'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
+    <div class="settabs">${seg('settab', [['look', 'Look'], ['pages', 'Pages'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
     <label data-st="look"><span class="lbl">Your name (Home says hello)</span><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
     <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
@@ -1422,7 +1393,12 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">On Flow and Card search</span>${seg('navpin', [['off', 'Hide the sidebar until I point at it'], ['on', 'Always show the sidebar']], S.settings.navPin ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
+    <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
+      <label><span class="lbl">Card cutter: cut cards with Verbatim’s keys, send them to your speech doc, Flow, Notes and Word</span>${seg('pgcut', [['on', 'On'], ['off', 'Off']], pageOn('cut') ? 'on' : 'off')}</label>
+      <label><span class="lbl">Research map: a whiteboard for arguments, with templates</span>${seg('pgmap', [['off', 'Off'], ['on', 'On']], pageOn('map') ? 'on' : 'off')}</label>
+      <label><span class="lbl">Card cutter: F3 condense marks the old paragraph breaks with ¶</span>${seg('pgpil', [['off', 'Off'], ['on', 'On']], S.settings.cutPilcrows ? 'on' : 'off')}</label></div>
     <div data-st="cards"><div class="lbl h">Cards</div>
+      <label><span class="lbl">Your initials, added to the end of cites you write in the Card cutter</span><input id="setInit" value="${esc(S.settings.cutInitials || '')}" maxlength="12" placeholder="e.g. AB"></label>
       <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
       <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label></div>
     <div data-st="look"><div class="lbl h">Accessibility</div>
@@ -1469,6 +1445,10 @@ function openAppSettings() {
   segSet('compact', v => { S.settings.compact = v === 'on'; });
   segSet('slimnav', v => { S.settings.slimNav = v === 'on'; });
   segSet('navtop', v => { S.settings.navTop = v === 'on'; });
+  segSet('pgcut', v => { S.settings.cutter = v === 'on'; if (ui.view === 'cut') renderView(); });
+  segSet('pgmap', v => { S.settings.showMap = v === 'on'; if (ui.view === 'map' && v !== 'on') go('home'); });
+  segSet('pgpil', v => { S.settings.cutPilcrows = v === 'on'; });
+  $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
   $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v === 'podium' ? undefined : b.dataset.v; if (!S.settings.uiPack) delete S.settings.uiPack; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   segSet('tint', v => { S.settings.tint = v === 'on'; });
   segSet('navpin', v => { S.settings.navPin = v === 'on'; renderNav(); });
@@ -1562,11 +1542,6 @@ function bindStatic() {
   $('#mapFit').onclick = fitMap;
   $('#zoomIn').onclick = () => zoomCenter(1.25);
   $('#zoomOut').onclick = () => zoomCenter(0.8);
-  $('#prepTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.prepTab = b.dataset.v; renderPrep(); } });
-  $('#prepBody').addEventListener('click', e => {
-    const t = e.target.closest('[data-tpl]'); if (t) newBoardFromTemplate(t.dataset.tpl);
-    if (e.target.closest('[data-topicmap]')) newTopicBoard();
-  });
   $('#cardForm').addEventListener('submit', e => { e.preventDefault(); searchCards(false); });
   $('#cardSide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSide = b.dataset.v; if (ui.cardRes && ui.cardRes.src === 'archive' && ui.cardQ) searchCards(false); else renderCards(); } });
   $('#cardSrc').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSrc = b.dataset.v; renderCards(); } });
@@ -1595,6 +1570,7 @@ function bindStatic() {
     const inst = e.target.closest('[data-insteadarch],[data-insteadlive]');
     if (inst) { const q = ui.cardQ; ui.cardSrc = inst.hasAttribute('data-insteadlive') ? 'live' : 'archive'; ui.cardQ = ''; $('#cardQ').value = q; renderCards(); return searchCards(); }
     const cv = e.target.closest('[data-seg=cview] button'); if (cv) { ui.cardView = cv.dataset.v; return renderCards(); }
+    const cu = e.target.closest('[data-ccut]'); if (cu) { const c = cardCache[cu.dataset.ccut]; if (c) cutAddCards([clHouse(c)]); return; }
     const cp = e.target.closest('[data-ccopy]'); if (cp) { const c = cardCache[cp.dataset.ccopy]; if (c) copyCard(clHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
     const mp = e.target.closest('[data-cmap]'); if (mp) { const c = cardCache[mp.dataset.cmap]; if (c) cardToMap(c); return; }
     const fl = e.target.closest('[data-clfile]'); if (fl) { toast('Downloading…'); try { const r = await api('POST', '/api/caselist/file', { path: fl.dataset.clfile }); toast(r.error || (r.signedOut ? 'Sign in to openCaselist again' : 'Saved in Downloads › Podium caselist')); } catch (err) { toast(err.message); } return; }

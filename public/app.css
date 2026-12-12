@@ -26,6 +26,7 @@ kbd{font:10px var(--mono);opacity:.4}
 .nav{width:208px;flex:none;border-right:1px solid var(--fg);display:flex;flex-direction:column;padding:24px 0 16px;background:var(--bg);z-index:3}
 .brand{display:flex;align-items:center;gap:10px;padding:0 20px 32px;font:600 12px var(--mono);letter-spacing:.14em;text-transform:uppercase}
 .mark{width:12px;height:12px;background:var(--fg);display:inline-block}
+.nav .v[hidden]{display:none!important}
 .nav .v{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 20px;font:12px var(--mono);text-transform:uppercase;letter-spacing:.1em}
 .nav .v:hover:not(.on){text-decoration:underline;text-underline-offset:4px}
 .nav .v.on{background:var(--fg);color:var(--bg)}

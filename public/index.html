@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/judges.css">
 <link rel="stylesheet" href="/mobile.css">
 <link rel="stylesheet" href="/notes.css">
+<link rel="stylesheet" href="/cutter.css">
 </head>
 <body>
 <div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" class="la"/></svg></div>
@@ -33,8 +34,8 @@
   <button class="v" title="Judge prefs (6)" data-view="prefs"><i data-ic="gavel"></i><span>Judge prefs</span><kbd>6</kbd></button>
   <button class="v" title="RFDs (7)" data-view="rfds"><i data-ic="rfd"></i><span>RFDs</span><kbd>7</kbd></button>
   <div class="navgrp">Research</div>
-  <button class="v" title="Research map (8)" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>8</kbd></button>
-  <button class="v" title="Debate prep (9)" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>9</kbd></button>
+  <button class="v" title="Research map" data-view="map" hidden><i data-ic="map"></i><span>Research map</span><kbd></kbd></button>
+  <button class="v" title="Card cutter (8)" data-view="cut"><i data-ic="cut"></i><span>Card cutter</span><kbd>8</kbd></button>
   <button class="v" title="Card search (0)" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>0</kbd></button>
   <button class="v" title="Files (-)" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>-</kbd></button>
   <button class="v" title="Engine (=)" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>=</kbd></button>
@@ -111,12 +112,8 @@
     <div class="maphint">Double-click to add · drag ○ to connect · drag or scroll to move · pinch or ⌘/Ctrl+scroll to zoom</div>
   </section>
 
-  <!-- PREP -->
-  <section tabindex="-1" class="view" id="v-prep">
-    <header class="vh"><div><div class="lbl">Debate prep · study guide</div><h1>Prep</h1></div>
-      <div class="seg" id="prepTabs"><button data-v="topic" class="on">Topic</button><button data-v="positions">Positions</button><button data-v="speeches">Speeches</button><button data-v="theory">Theory</button><button data-v="cutting">Cut a card</button></div></header>
-    <div id="prepBody"></div>
-  </section>
+  <!-- CARD CUTTER (built by cutter.js) -->
+  <section tabindex="-1" class="view" id="v-cut"></section>
 
   <!-- CARD SEARCH -->
   <section tabindex="-1" class="view" id="v-cards">

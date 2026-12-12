@@ -1197,7 +1197,7 @@ const FLOW_KEYS = [
   ['nextsheet', 'Next sheet', 'Mod+]'],
   ['answer', 'Answer this argument (again adds another response; on a reply, jumps back)', 'Mod+Shift+G'],
   ['blocks', 'Suggest blocks from your Files for this argument', 'Mod+Shift+B'],
-  ['speech', 'Send to your CardMirror speech doc', '~'],
+  ['speech', 'Send to your speech doc (CardMirror, or the Card cutter’s)', '~'],
 ];
 function keyCombo(e) {
   let key = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.code === 'Backquote' ? '~' : e.key;
@@ -1949,6 +1949,8 @@ async function sendToSpeech() {
   }
   let res; try { res = await api('POST', '/api/cardmirror/speech', { items }); } catch { res = { ok: false, error: 'podium' }; }
   const n = keys.length, what = `${n} ${n === 1 ? 'box' : 'boxes'}`;
+  // CardMirror isn't open: the Card cutter's speech doc takes them instead, if you have one
+  if (res && !res.ok && res.error === 'not-running' && typeof cutSpeechItems === 'function') { const nm = cutSpeechItems(items); if (nm) { announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to “${nm}” in Card cutter`); } }
   if (res && res.ok && res.pending) { announce('Waiting for approval in CardMirror'); return toast('CardMirror is asking whether to allow Podium. Pick Always Allow and it goes in'); }
   if (res && res.ok) { announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to ${res.title ? '“' + res.title + '”' : 'your speech doc'}`); }
   const msg = {
