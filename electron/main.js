@@ -146,7 +146,7 @@ function createWindow() {
   win.on('unresponsive', () => {
     note('page not responding');
     dialog.showMessageBox(win, { type: 'warning', message: 'Podium isn’t responding', detail: 'Wait a little, or reload the page. Your saved work stays.', buttons: ['Wait', 'Reload'], defaultId: 0, cancelId: 0 })
-      .then(r => { if (r.response === 1 && !win.isDestroyed()) win.webContents.forcefullyCrashRenderer(); // the handler above loads it again }).catch(() => { });
+      .then(r => { if (r.response === 1 && !win.isDestroyed()) win.webContents.forcefullyCrashRenderer(); }).catch(() => { }); // the handler above loads it again
   });
   win.on('close', e => { if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   win.on('closed', () => { win = null; });
