@@ -769,7 +769,7 @@ async function installPwa() {
 // Flow and Card search use the whole window: the sidebar fades away and comes back when you hover the left edge.
 const AUTOHIDE = ['flow', 'cards'];
 function renderNav() {
-  document.body.classList.toggle('autohide', AUTOHIDE.includes(ui.view));
+  document.body.classList.toggle('autohide', AUTOHIDE.includes(ui.view) && !S.settings.navPin); // Settings → Look can keep it showing
   const vl = $('#verLbl'); if (vl) { vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : ''; vl.title = 'What’s new'; vl.onclick = () => showChangelog(true); }
   updBanner();
   const up = $('#upd');
@@ -1411,6 +1411,7 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
     <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
+    <label data-st="look"><span class="lbl">On Flow and Card search</span>${seg('navpin', [['off', 'Hide the sidebar until I point at it'], ['on', 'Always show the sidebar']], S.settings.navPin ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
     <div data-st="cards"><div class="lbl h">Cards</div>
@@ -1460,6 +1461,7 @@ function openAppSettings() {
   segSet('compact', v => { S.settings.compact = v === 'on'; });
   segSet('slimnav', v => { S.settings.slimNav = v === 'on'; });
   segSet('navtop', v => { S.settings.navTop = v === 'on'; });
+  segSet('navpin', v => { S.settings.navPin = v === 'on'; renderNav(); });
   segSet('introalways', v => { S.settings.introAlways = v === 'on'; try { S.settings.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { } });
   $('#setName').addEventListener('input', e => { S.settings.userName = e.target.value.trim().slice(0, 40); S.settings.nameAsked = true; save(); if (ui.view === 'home') renderHome(); });
   const showTab = k => { ui.setTab = k; $$('[data-st]', drawer).forEach(el => { el.hidden = el.dataset.st !== k; }); };
