@@ -1550,7 +1550,7 @@ body.full .fullbtn{display:block;opacity:.8}
 .speechbar.spshut .spc.on{cursor:pointer}
 /* Flow: the round bar at the top (round, + Round, Share, Save, More) hides until you point at it.
    Flow settings → Round bar → Always shown turns this off (html.ftopshow). */
-html:not(.ftopshow) #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease 1.2s,opacity .18s ease 1.2s,margin .18s ease 1.2s} /* stays 1.2 s after you move away */
+html:not(.ftopshow) #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease .6s,opacity .18s ease .6s,margin .18s ease .6s} /* stays .6 s after you move away */
 html:not(.ftopshow) #v-flow .ftop:hover,html:not(.ftopshow) #v-flow .ftop:focus-within,html:not(.ftopshow) #v-flow .ftop:has(details[open]){max-height:120px;opacity:1;margin-bottom:0;overflow:visible;transition-delay:0s}
 body.touring #v-flow .ftop{max-height:none!important;opacity:1!important;overflow:visible!important}
 @media (hover:none){#v-flow .ftop{max-height:none!important;opacity:1!important;overflow:visible!important;margin-bottom:0!important}}
@@ -1808,3 +1808,13 @@ html[data-ui=bold] .stat{border-width:2px}
 /* page rules that name a page by id need this to get the softer lines too (the Flow keeps its own colored lines) */
 html:is([data-ui=modern],[data-ui=soft],[data-ui=paper]) :is(#v-calendar,#v-cards,#v-drills,#v-engine,#v-files,#v-home,#v-judge,#v-map,#v-notes,#v-prefs,#v-prep,#v-rfds,#v-roundprep,#v-tasks,#v-tourn,#v-tracker) *{border-color:var(--line)}
 html[data-ui=modern] :is(#v-calendar,#v-cards,#v-drills,#v-engine,#v-files,#v-home,#v-judge,#v-map,#v-notes,#v-prefs,#v-prep,#v-rfds,#v-roundprep,#v-tasks,#v-tourn,#v-tracker) :is(.homep,.hstat,.card,.panel){border-radius:12px}
+
+/* first launch: pick a background and a style (public/boot.js) */
+#lookpick{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:blur(6px);opacity:0;transition:opacity .25s}
+#lookpick.on{opacity:1}
+#lookpick .lp-card{width:min(560px,92vw);max-height:92vh;overflow:auto;background:var(--bg);border:1px solid var(--fg);padding:28px 30px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 70px rgba(0,0,0,.18)}
+#lookpick h2{font-size:26px;letter-spacing:-.02em}
+#lookpick .note{font-size:13px;opacity:.75}
+#lookpick .actions{display:flex;justify-content:flex-end;margin-top:6px}
+html[data-ui=modern] #lookpick .lp-card,html[data-ui=soft] #lookpick .lp-card{border-radius:18px;border-color:var(--line)}
+html.tint[data-ui=modern] .seg button.on,html.tint[data-ui=modern][data-theme=dark] .seg button.on{color:var(--fg)}
