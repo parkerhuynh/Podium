@@ -28,7 +28,7 @@ function cardRun([f, t], inline) {
   let st = f & 1 ? `font-size:${CARD_PT.under}pt;text-decoration:underline;` : f & 2 ? `font-size:${CARD_PT.under}pt;` : `font-size:${CARD_PT.small}pt;`;
   if (f & 2) st += 'font-weight:bold;';
   if ((f & 3) === 3) st += 'border:1pt solid #000;';
-  if (f & 4) st += 'background:#ffff00;';
+  if (f & 4) st += `background:${(typeof HL_COLORS !== 'undefined' && HL_COLORS[hlName()] && HL_COLORS[hlName()][0]) || '#00ffff'};`;
   return `<span style="${st}">${x}</span>`;
 }
 function citeRunsOf(card) {

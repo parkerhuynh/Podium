@@ -254,11 +254,16 @@ function openKeys() {
       [k('Space'), 'Starts or stops speed words, the timer, the WPM test or a recording.'], [k('←') + ' ' + k('→'), 'Back or ahead in speed words, the next card or tongue twister.'],
       [k('↑') + ' ' + k('↓'), 'Faster or slower in speed words.'], [k('Esc'), 'Leaves focus mode.'],
     ])}
-    ${sec('Card cutter (while typing in the doc)', [[k('F2'), 'Pastes plain text.'], [k('F3'), 'Condenses the selected paragraphs, or the card’s text, into one. ' + k('Shift+F3') + ' changes case.'],
-      [k('F4') + ' ' + k('F5') + ' ' + k('F6') + ' ' + k('F7'), 'Pocket, Hat, Block, Tag. ' + k(MODK + 'F7') + ' makes an analytic. Press again to go back to text.'],
-      [k('F8'), 'Cite (the author and date). ' + k('Alt+F8') + ' copies the cite of the card above. ' + k('Alt+Shift+F8') + ' makes a new card from the selected text.'],
-      [k('F9') + ' or ' + k(MODK + 'U'), 'Underline.'], [k('F10'), 'Emphasis.'], [k('F11'), 'Highlight.'], [k('F12'), 'Clears formatting (a second press clears highlighting too).'],
-      [k(MODK + 'B'), 'Bold.'], [k(MODK + '8'), 'Shrinks what isn’t underlined in the card, or grows it back.'], [k('`'), 'Sends the card to your speech doc.'], [k(MODK + 'Z'), 'Undo.']])}
+    ${sec('Card cutter (while typing in the doc)', [[k('F1'), 'Cite (the author and date). ' + k('Alt+F1') + ' copies the cite of the card above; ' + k('Alt+Shift+F1') + ' makes a new card from the selected text.'],
+      [k('F2'), 'Pastes plain text.'], [k('F3'), 'Condenses the selected paragraphs, or the card’s text, into one. ' + k('Shift+F3') + ' changes case.'],
+      [k('F4') + ' ' + k('F5') + ' ' + k('F6') + ' ' + k('F7'), 'Block, Hat, Pocket, Tag. Press again to go back to text.'],
+      [k(MODK + 'F8') + ' ' + k(MODK + ']'), 'Undertag, analytic.'],
+      [k('F8'), 'Highlight.'], [k('F9'), 'Underline.'], [k('F10'), 'Emphasis.'], [k('F12'), 'Clears formatting (a second press clears highlighting too).'],
+      [k(MODK + '/'), 'Shrinks what isn’t underlined in the card, or grows it back.'], [k(MODK + '\\'), 'Create reference: copies the card as a “for reference” excerpt.'],
+      [k('`') + ' ' + k(MODK + '\''), 'Sends the card to your speech doc, at your cursor there or at its end.'],
+      [k(MODK + 'N') + ' ' + k(MODK + 'O') + ' ' + k(MODK + 'S'), 'New doc, open a file, save as Word. ' + k(MODK + 'Shift+S') + ' Save as, ' + k(MODK + 'Alt+S') + ' saves the speech doc.'],
+      [k('Ctrl+L') + ' ' + k('Ctrl+T'), 'Types “Extend 1NC [ ]:” or “2AC [ ]:”.'], [k(cxMacroKey('R')) + ' ' + k('Ctrl+E') + ' ' + k(cxMacroKey('A')), 'Puts ‘ ’, [ ] or [AT: ] around the selection, or types them.'],
+      [k(MODK + 'B') + ' ' + k(MODK + 'U') + ' ' + k(MODK + 'Z'), 'Bold, underline, undo.']])}
     ${sec('Flow', [['Flow has its own keys for writing and marking.', '<button class="link" data-keysflow>How to flow</button>']])}`, 'keys');
   $('[data-keysflow]', drawer)?.addEventListener('click', () => { go('flow'); openFlowHelp(); });
 }
