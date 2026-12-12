@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, windows-latest]
+        os: [macos-latest, windows-latest] # Apple-chip Mac; electron-builder still makes both the arm64 and x64 dmgs
     runs-on: ${{ matrix.os }}
     defaults:
       run:
