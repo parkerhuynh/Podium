@@ -1819,3 +1819,13 @@ html[data-ui=modern] :is(#v-calendar,#v-cards,#v-drills,#v-engine,#v-files,#v-ho
 #lookpick .actions{display:flex;justify-content:flex-end;margin-top:6px}
 html[data-ui=modern] #lookpick .lp-card,html[data-ui=soft] #lookpick .lp-card{border-radius:18px;border-color:var(--line)}
 html.tint[data-ui=modern] .seg button.on,html.tint[data-ui=modern][data-theme=dark] .seg button.on{color:var(--fg)}
+/* live transcript (Drills › Record) */
+.rectx{border:1px solid var(--line,var(--fg));padding:10px 12px;margin-top:10px}
+.rectxh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rectx p{margin:6px 0 0;max-height:9.5em;overflow:auto;font-size:15px;line-height:1.55}
+.rectx p i{opacity:.55;font-style:normal}
+.rectxsaved summary{cursor:pointer;list-style:none}.rectxsaved summary::-webkit-details-marker{display:none}
+.rectxsaved summary .lbl::after{content:' ▸'}.rectxsaved[open] summary .lbl::after{content:' ▾'}
+.rectxsaved p{max-height:14em;overflow:auto;font-size:14px;line-height:1.55;margin:6px 0;white-space:pre-wrap}
+.rectxsaved .actions{display:flex;gap:12px}
+#txProg .recmeter{width:100%;height:6px;background:var(--line,#ddd);margin:6px 0 12px}#txProg .recmeter i{display:block;height:100%;background:var(--accent)}

@@ -494,6 +494,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabSignIn(b.user, b.pass)); }
   if (p === '/api/tabroom/signout' && m === 'POST') return send(res, 200, tabSignOut());
   if (p.startsWith('/api/rec/')) return recApi(req, res, u, p, m);
+  if (p.startsWith('/api/stt/')) return sttApi(req, res, p, m);
   if (p === '/api/drill/doc' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, drillDoc(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
@@ -690,6 +691,7 @@ const server = http.createServer(async (req, res) => {
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) return send(res, 403, 'Forbidden', 'text/plain');
     const u = new URL(req.url, ORIGIN);
     if (u.pathname.startsWith('/api/') || u.pathname === '/auth/google' || u.pathname === '/oauth/callback') return await handleApi(req, res, u);
+    if (u.pathname.startsWith('/stt/')) return await sttServe(req, res, u);
     serveStatic(req, res, u);
   } catch (e) {
     if (!res.headersSent) send(res, e.status || 500, { error: e.message });
@@ -2057,6 +2059,83 @@ function pickFolder(prompt = 'Choose a folder for Podium to search') {
     else if (process.platform === 'win32') execFile('powershell', ['-NoProfile', '-STA', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "${prompt}"; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }`], { timeout: 300000, windowsHide: true }, done);
     else execFile('zenity', ['--file-selection', '--directory', '--title=' + prompt], { timeout: 300000 }, done);
   });
+}
+
+/* ---------------- Live transcripts: a speech-to-text model that runs on this computer (no Claude, nothing uploaded) ----------------
+   Installed once, on request: the transformers.js runtime (from npm) and the Whisper tiny English model (from Hugging Face),
+   about 65 MB, kept in data/stt. After that it works offline. */
+const STT_DIR = path.join(DATA, 'stt');
+const STT_PKG = 'https://registry.npmjs.org/@huggingface/transformers/-/transformers-3.8.1.tgz';
+const STT_RUNTIME = ['transformers.min.js', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'];
+const STT_MODEL = 'onnx-community/whisper-tiny.en';
+const STT_HF = process.env.STT_HF || 'https://huggingface.co';
+const STT_FILES = ['config.json', 'generation_config.json', 'preprocessor_config.json', 'tokenizer.json', 'tokenizer_config.json',
+  'onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'];
+let STTJOB = null;
+const sttModelFile = rel => path.join(STT_DIR, 'models', ...rel.split('/'));
+const sttReady = () => STT_RUNTIME.every(f => fs.existsSync(path.join(STT_DIR, f))) && STT_FILES.every(f => fs.existsSync(sttModelFile(STT_MODEL + '/' + f)));
+function sttStatus() { return { ready: sttReady(), busy: !!(STTJOB && !STTJOB.done), pct: STTJOB ? STTJOB.pct : 0, step: STTJOB ? STTJOB.step : '', error: STTJOB && STTJOB.error || '' }; }
+// Pull named files out of a .tgz without any library: gunzip, then walk the 512-byte tar headers.
+function sttUntar(tgz, want) {
+  const buf = require('zlib').gunzipSync(tgz), out = {};
+  for (let o = 0; o + 512 <= buf.length;) {
+    const h = buf.subarray(o, o + 512); if (!h[0]) break;
+    const str = (a, b) => h.subarray(a, b).toString('utf8').replace(/\0.*$/s, '');
+    const name = (str(345, 500) ? str(345, 500) + '/' : '') + str(0, 100), size = parseInt(str(124, 136).trim(), 8) || 0;
+    const base = name.replace(/^package\/dist\//, '');
+    if (name.startsWith('package/dist/') && want.includes(base)) out[base] = buf.subarray(o + 512, o + 512 + size);
+    o += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+async function sttFetch(u, onBytes) {
+  const r = await fetch(u, { headers: { 'User-Agent': CL_UA() }, signal: AbortSignal.timeout(600000) });
+  if (!r.ok) { const e = new Error((u.startsWith(STT_HF) ? 'Hugging Face' : 'npm') + ' answered ' + r.status); e.code = r.status; throw e; }
+  const parts = []; const rd = r.body.getReader();
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(Buffer.from(value)); onBytes && onBytes(value.length); }
+  return Buffer.concat(parts);
+}
+function sttWrite(f, buf) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', buf); fs.renameSync(f + '.tmp', f); }
+async function sttInstall() {
+  if (STTJOB && !STTJOB.done) return;
+  const job = STTJOB = { pct: 0, step: 'Getting the speech engine', done: false, error: '' };
+  const TOTAL = 65e6; let got = 0; const tick = n => { got += n; job.pct = Math.min(99, Math.round(got / TOTAL * 100)); };
+  try {
+    if (!STT_RUNTIME.every(f => fs.existsSync(path.join(STT_DIR, f)))) {
+      const files = sttUntar(await sttFetch(STT_PKG, tick), STT_RUNTIME);
+      for (const f of STT_RUNTIME) { if (!files[f]) throw new Error('the speech engine download was missing ' + f); sttWrite(path.join(STT_DIR, f), files[f]); }
+    } else got += 11e6;
+    job.step = 'Getting the speech model';
+    for (const f of STT_FILES) {
+      const dest = sttModelFile(STT_MODEL + '/' + f);
+      if (!fs.existsSync(dest)) sttWrite(dest, await sttFetch(`${STT_HF}/${STT_MODEL}/resolve/main/${f}`, tick));
+    }
+    job.pct = 100; job.step = 'Ready';
+  } catch (e) { job.error = e.message || String(e); }
+  job.done = true;
+}
+const STT_TYPES = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.onnx': 'application/octet-stream' };
+// /stt/<runtime file> and /stt/models/<model>/<file>. A model file not downloaded yet is fetched once from Hugging Face and kept.
+async function sttServe(req, res, u) {
+  let rel; try { rel = decodeURIComponent(u.pathname.slice(5)); } catch { return send(res, 400, 'Bad request', 'text/plain'); }
+  if (!/^[\w./-]+$/.test(rel) || rel.split('/').some(x => x === '..' || x === '.' || !x)) return send(res, 400, 'Bad request', 'text/plain');
+  const type = STT_TYPES[path.extname(rel)] || 'application/octet-stream';
+  let f;
+  if (rel.startsWith('models/')) {
+    const m = rel.slice(7); if (!m.startsWith(STT_MODEL + '/')) return send(res, 404, 'Not found', 'text/plain');
+    f = sttModelFile(m);
+    if (!fs.existsSync(f)) {
+      try { sttWrite(f, await sttFetch(`${STT_HF}/${STT_MODEL}/resolve/main/${m.slice(STT_MODEL.length + 1)}`)); }
+      catch (e) { return send(res, e.code === 404 ? 404 : 502, 'Not found', 'text/plain'); }
+    }
+  } else { if (!STT_RUNTIME.includes(rel)) return send(res, 404, 'Not found', 'text/plain'); f = path.join(STT_DIR, rel); }
+  fs.readFile(f, (err, buf) => err ? send(res, 404, 'Not found', 'text/plain') : send(res, 200, buf, type, { 'Cache-Control': 'max-age=86400' }));
+}
+async function sttApi(req, res, p, m) {
+  if (p === '/api/stt/status' && m === 'GET') return send(res, 200, sttStatus());
+  if (p === '/api/stt/install' && m === 'POST') { sttInstall(); return send(res, 200, sttStatus()); }
+  if (p === '/api/stt/remove' && m === 'POST') { if (STTJOB && !STTJOB.done) return send(res, 200, { error: 'Still downloading' }); try { fs.rmSync(STT_DIR, { recursive: true, force: true }); } catch { } STTJOB = null; return send(res, 200, sttStatus()); }
+  return send(res, 404, { error: 'Not found' });
 }
 
 /* ---------------- speech recordings (Drills > Record) ---------------- */
