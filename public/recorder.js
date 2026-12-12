@@ -5,6 +5,7 @@
 const REC = { mode: null, stream: null, mr: null, chunks: [], t0: 0, civ: 0, list: null, sel: null, count: 0, saving: false, err: null, devs: { cams: [], mics: [] }, meter: null };
 const recUA = navigator.userAgent, recMac = /Mac/.test(navigator.platform || recUA), recWin = /Win/.test(navigator.platform || recUA);
 const recElectron = /Electron\//.test(recUA);
+const recWeb = !!window.PODIUM_WEB; // the browser version keeps recordings in the browser, saved whole at the end
 // Podium apps built before the recorder can't ask macOS for the camera, and macOS closes an app that tries.
 const recOldApp = recElectron && recMac && !/PodiumMedia\//.test(recUA) && !window.podiumApp;
 const recBridge = () => (window.podiumApp && window.podiumApp.media) || null;
@@ -146,7 +147,8 @@ function recType(video) {
   const tries = video
     ? [['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'], ['video/mp4', 'mp4'], ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm']]
     : [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg']];
-  for (const [t, ext] of tries) if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return { type: t, ext };
+  // after MP4 recording stalled once on this computer, use WebM (it plays in Podium and in browsers)
+  for (const [t, ext] of tries) if ((!recS().webm || !/mp4/.test(t)) && window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return { type: t, ext };
   return { type: '', ext: video ? 'webm' : 'webm' };
 }
 
@@ -469,13 +471,41 @@ function recStart() {
   catch (e) { return recMsg('Couldn’t start recording: ' + esc(e.message)); }
   REC.mr = mr; REC.chunks = []; REC.ext = t.ext; REC.t0 = Date.now(); REC.at = new Date();
   REC.speech = recSpeech(); REC.autoStopped = false; REC.for = recS().for || ''; REC.liveMarks = [];
-  mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+  // Each second goes to disk while you record (a hidden part file), so a crash or a stuck save can't lose it.
+  // If that fails (or in the browser version), the whole recording is saved at the end as before.
+  const live = REC.live = { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join(''), ext: t.ext, q: Promise.resolve(), ok: !recWeb, sent: 0 };
+  mr.ondataavailable = e => {
+    if (!e.data || !e.data.size) return; REC.chunks.push(e.data);
+    if (!live.ok) return; const part = e.data;
+    live.q = live.q.then(async () => {
+      if (!live.ok) return;
+      try { const r = await fetch(`/api/rec/part?id=${live.id}&ext=${live.ext}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: part }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status); live.sent += part.size; }
+      catch { live.ok = false; }
+    });
+  };
   const speech = REC.speech, target = REC.for, marks = REC.liveMarks;
-  mr.onstop = () => recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at, speech, target, marks);
+  mr.onerror = e => { if (REC.mr !== mr) return; recMsg('The recorder stopped: ' + esc((e.error && e.error.message) || 'unknown error') + '. What was recorded is being saved.'); try { mr.stop(); } catch { } };
+  mr.onstop = () => mr.saved || (mr.saved = true, recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at, speech, target, marks));
   mr.start(1000);
+  setTimeout(() => { if (REC.mr === mr && !REC.chunks.length && mr.state === 'recording') try { mr.requestData(); } catch { } }, 3000);
+  // If nothing has come out of the recorder after 8 seconds, it's stuck (it happens with MP4 on some Macs): start over
+  // in WebM, and remember to use WebM on this computer.
+  setTimeout(() => {
+    if (REC.mr !== mr || mr.saved || REC.chunks.length) return;
+    mr.saved = true; try { mr.stop(); } catch { } REC.mr = null; REC.live = null;
+    if (/mp4|m4a/.test(t.ext)) { recS().webm = true; save(); toast('The recorder got stuck, so it started again in a format that works here'); return recStart(); }
+    recMsg('The recorder isn’t getting anything from the camera or microphone. <button class="link" data-rec="retry">Try again</button>' + recDiag()); drBody();
+  }, 8000);
   drBody();
 }
-function recStop() { if (REC.mr && REC.mr.state === 'recording') { REC.saving = true; REC.mr.stop(); clearInterval(REC.civ); drBody(); } }
+function recStop() {
+  const mr = REC.mr; if (!mr || mr.state !== 'recording') return;
+  REC.saving = true; clearInterval(REC.civ);
+  try { mr.stop(); } catch { }
+  drBody();
+  // If the recorder never says it stopped, save what it gave so far, so the button can't stay stuck on Saving.
+  setTimeout(() => { if (mr.saved || REC.mr !== mr) return; mr.onstop && mr.onstop(); }, 4000);
+}
 function recClock() {
   clearInterval(REC.civ);
   const paint = () => {
@@ -490,15 +520,18 @@ function recClock() {
   if (REC.mr && REC.mr.state === 'recording') { paint(); REC.civ = setInterval(paint, 250); }
 }
 async function recSave(blob, ext, at, speech, target, marks) {
-  REC.mr = null; REC.chunks = [];
+  REC.mr = null; REC.chunks = []; const live = REC.live; REC.live = null;
   const pad = n => String(n).padStart(2, '0'), h = at.getHours() % 12 || 12;
   const lead = String((speech && speech.name) || 'Speech').replace(/[^\w ]+/g, '').trim() || 'Speech';
   const name = `${lead} ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${h}.${pad(at.getMinutes())}.${pad(at.getSeconds())} ${at.getHours() < 12 ? 'AM' : 'PM'}.${ext}`;
   let r;
-  const ac = new AbortController(), slow = setTimeout(() => ac.abort(), 180000);
-  try { const res = await fetch('/api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal: ac.signal }); r = await res.json(); }
-  catch (e) { r = { error: e.name === 'AbortError' ? 'saving took too long' : e.message }; }
-  clearTimeout(slow);
+  if (live) { await live.q; if (live.ok && live.sent === blob.size) { try { r = await api('POST', '/api/rec/finish', { id: live.id, ext: live.ext, name }); } catch (e) { r = { error: e.message }; } } }
+  if (!r || r.error) { // the whole recording at once
+    const ac = new AbortController(), slow = setTimeout(() => ac.abort(), 180000);
+    try { const res = await fetch('/api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal: ac.signal }); r = await res.json(); }
+    catch (e) { r = { error: e.name === 'AbortError' ? 'saving took too long' : e.message }; }
+    clearTimeout(slow);
+  }
   REC.saving = false;
   if (!r || r.error) {
     // don't lose it: offer it as a download instead

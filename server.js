@@ -2061,6 +2061,18 @@ function recFile(name, team) {
 function recList(team) {
   const dir = team ? recTeamDir() : recDir(); let items = [];
   if (!dir) return { dir: '', items };
+  // a recording that was cut off (Podium closed or crashed while recording) is kept as a recovered recording
+  if (!team) try {
+    for (const n of fs.readdirSync(dir)) {
+      const mm = /^\.rec-[a-z0-9]+\.(\w+)\.part$/.exec(n); if (!mm) continue;
+      const f = path.join(dir, n), st = fs.statSync(f); if (Date.now() - st.mtimeMs < 120e3) continue; // still being recorded
+      if (!st.size) { fs.rmSync(f, { force: true }); continue; }
+      const d = new Date(st.mtimeMs), pad = x => String(x).padStart(2, '0');
+      let to = `Recovered ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} at ${d.getHours() % 12 || 12}.${pad(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}.${mm[1]}`;
+      for (let i = 2; fs.existsSync(path.join(dir, to)); i++) to = to.replace(/( \(\d+\))?(\.\w+)$/, ` (${i})$2`);
+      fs.renameSync(f, path.join(dir, to));
+    }
+  } catch { }
   // deleted recordings wait a day in .deleted (for Undo), then go for good
   try { const bin = path.join(dir, '.deleted'); for (const n of fs.readdirSync(bin)) { const f = path.join(bin, n); if (Date.now() - fs.statSync(f).mtimeMs > 864e5) fs.rmSync(f, { force: true }); } } catch { }
   try {
@@ -2128,6 +2140,35 @@ async function recApi(req, res, u, p, m) {
     }
     res.writeHead(200, { ...head, 'Content-Length': size });
     return fs.createReadStream(f).pipe(res);
+  }
+  // Saving while you record: each second of the recording is added to a hidden .part file, and Stop gives it its name.
+  // If Podium closes or crashes mid-recording, the part is kept and shows up as a recovered recording.
+  if (p === '/api/rec/part' && m === 'POST') {
+    const id = String(u.searchParams.get('id') || ''), ext = String(u.searchParams.get('ext') || '').toLowerCase();
+    if (!/^[a-z0-9]{8,32}$/.test(id) || !REC_EXT.includes('.' + ext)) return send(res, 400, { error: 'Bad recording' });
+    const dir = recDir(); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
+    const f = path.join(dir, `.rec-${id}.${ext}.part`);
+    try { const st = fs.existsSync(f) && fs.statSync(f); if (st && st.size > 4e9) return send(res, 200, { error: 'That recording is over 4 GB' }); } catch { }
+    return new Promise(done => {
+      const out = fs.createWriteStream(f, { flags: 'a' }); let over = false;
+      const fail = msg => { if (over) return; over = true; out.destroy(); send(res, 200, { error: msg }); done(); };
+      req.on('error', () => fail('Part of the recording didn’t arrive')); req.on('aborted', () => fail('Part of the recording didn’t arrive'));
+      out.on('error', e => fail('Couldn’t save: ' + e.message));
+      out.on('finish', () => { if (over) return; over = true; let size = 0; try { size = fs.statSync(f).size; } catch { } send(res, 200, { ok: true, size }); done(); });
+      req.pipe(out);
+    });
+  }
+  if (p === '/api/rec/finish' && m === 'POST') {
+    const b = await readBody(req), id = String(b.id || ''), ext = String(b.ext || '').toLowerCase(), dir = recDir();
+    if (!/^[a-z0-9]{8,32}$/.test(id) || !REC_EXT.includes('.' + ext)) return send(res, 400, { error: 'Bad recording' });
+    const part = path.join(dir, `.rec-${id}.${ext}.part`);
+    let size = 0; try { size = fs.statSync(part).size; } catch { return send(res, 200, { error: 'The recording’s file isn’t there' }); }
+    if (!size) { fs.rm(part, { force: true }, () => { }); return send(res, 200, { error: 'The recording was empty' }); }
+    let n = recSafe(b.name); if (!n || path.extname(n).toLowerCase() !== '.' + ext) n = 'Speech.' + ext;
+    const e2 = path.extname(n), base = n.slice(0, -e2.length);
+    for (let i = 2; fs.existsSync(path.join(dir, n)); i++) n = `${base} (${i})${e2}`;
+    try { fs.renameSync(part, path.join(dir, n)); } catch (e) { return send(res, 200, { error: 'Couldn’t save: ' + e.message }); }
+    return send(res, 200, { ok: true, name: n, dir, size });
   }
   if (p === '/api/rec/save' && m === 'POST') {
     // the body is the recording itself, streamed to disk
