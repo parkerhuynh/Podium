@@ -1,0 +1,56 @@
+/* ---------------- Card cutter (cutter.js) ---------------- */
+#v-cut{padding-bottom:0}
+.cxwrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px;align-items:start}
+.cxside{position:sticky;top:0;max-height:calc(100vh - 40px);overflow:auto;display:flex;flex-direction:column;gap:6px;padding-top:4px}
+.cxdocs{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.cxdoc{display:block;width:100%;text-align:left;padding:6px 8px;font:13px var(--sans,inherit);border:1px solid transparent;background:none;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.cxdoc:hover{border-color:color-mix(in srgb,var(--fg) 25%,transparent)}
+.cxdoc.on{background:var(--fg);color:var(--bg)}
+.cxdoc.cxnew{opacity:.7;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em}
+.cxstar{margin-right:5px}
+.cxolh{margin-top:4px}
+.cxol{display:flex;flex-direction:column}
+.cxoli{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:3px 6px;font:12px/1.35 var(--sans,inherit);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cxoli:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.cxoli.l1{font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em;margin-top:6px}
+.cxoli.l2{font-weight:700;padding-left:12px}
+.cxoli.l3{font-weight:600;padding-left:20px;text-decoration:underline;text-underline-offset:3px}
+.cxoli.l4{padding-left:30px;opacity:.85}
+.cxoli.an{font-style:italic}
+.cxmain{min-width:0}
+.cxhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:2px 0 10px}
+.cxname{flex:1;min-width:200px;font:700 22px var(--sans,inherit);border:0;border-bottom:1px solid transparent;background:none;color:inherit;padding:4px 0}
+.cxname:hover,.cxname:focus{border-bottom-color:color-mix(in srgb,var(--fg) 35%,transparent);outline:none}
+.cxdocacts{display:flex;gap:6px;align-items:center}
+.cxsrc{margin-bottom:8px}
+.cxtools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0}
+.cxgrp{display:inline-flex;gap:4px;flex-wrap:wrap}
+.cxtools .btn{padding:5px 8px;font-size:12px}
+.cxtools .btn kbd{opacity:.5;margin-left:3px;font-size:10px}
+.cxtools .grow{flex:1}
+.cxpaper{max-width:940px}
+.cxed.cmcard{min-height:60vh;max-width:none;outline:none;padding:22px 28px;white-space:pre-wrap;word-wrap:break-word}
+.cxed:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--fg) 25%,transparent)}
+.cxed p{margin:0;line-height:1.3;font-size:11pt}
+.cxed h1{font-size:26pt;text-align:center;margin:18px 0 6px;font-family:inherit;font-weight:700;text-transform:none;letter-spacing:0}
+.cxed h2{font-size:22pt;text-align:center;margin:16px 0 6px;font-family:inherit;font-weight:700;text-transform:none;letter-spacing:0}
+.cxed h3{font-size:16pt;text-align:center;text-decoration:underline double;margin:14px 0 4px;font-family:inherit;font-weight:700;text-transform:none;letter-spacing:0}
+.cxed h4{font-size:13pt;margin:12px 0 2px;font-family:inherit;font-weight:700;text-transform:none;letter-spacing:0;line-height:1.2}
+.cxed h4.an{font-weight:600;font-style:italic}
+.cxed h1:first-child,.cxed h2:first-child,.cxed h3:first-child,.cxed h4:first-child{margin-top:0}
+.cxed .u{text-decoration:underline}
+.cxed .b{font-weight:700}
+.cxed .u.b{outline:1pt solid currentColor;outline-offset:-1px}
+.cxed .hl{background:#ffff00}
+.cxed .ct{font-weight:700;font-size:13pt}
+.cxed .sm{font-size:8pt}
+.cxed p[data-hint]:only-child::before{content:'Paste a card, open a Word file, or get an article above. F4–F7 make Pocket, Hat, Block and Tag; F8 cite, F9 underline, F10 emphasis, F11 highlight, F12 clear.';color:#999;font-size:11pt;pointer-events:none}
+.cxcardbar{position:sticky;bottom:0;z-index:3;display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--bg);padding:10px 0 14px;border-top:1px solid color-mix(in srgb,var(--fg) 15%,transparent);max-width:940px}
+.cxcardbar .btn{padding:5px 9px;font-size:12px}
+.cxcardbar .btn kbd{opacity:.5;margin-left:3px}
+.cxbarname{max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:4px}
+.cxcardbar select{max-width:240px}
+.cxnotes{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.cxnotes .btn{text-align:left}
+@media (max-width:900px){.cxwrap{grid-template-columns:1fr}.cxside{position:static;max-height:none}.cxol{display:none}.cxolh{display:none}}
+@media (max-width:700px){.cxtools kbd,.cxcardbar kbd{display:none}.cxtools{position:static;gap:6px}.cxtools .btn,.cxcardbar .btn{padding:4px 7px;font-size:11px}.cxcardbar{position:static}.cxed.cmcard{padding:14px 14px;min-height:50vh}.cxname{font-size:18px}}

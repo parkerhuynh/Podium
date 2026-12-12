@@ -500,6 +500,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/notes/import' && m === 'POST') { const b = await readBody(req); return send(res, 200, await notesImport(b)); }
   if (p === '/api/notes/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, notesDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
+  if (p === '/api/cut/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, cutDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
   if (p === '/api/rfds/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, rfdDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
   if (p === '/api/cut/save' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutSave(b)); } catch (e) { return send(res, 200, { error: 'Couldn’t save: ' + (e.code === 'EEXIST' ? 'that file already exists.' : e.code === 'EBUSY' || e.code === 'EPERM' ? 'the file is open or locked.' : e.message) }); } }
   if (p === '/api/cut/cardmirror' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cardToCM(b.card || {})); }
@@ -1426,6 +1427,22 @@ function notesDocx(b) {
   }
   const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(NOTE_STYLES) : d]));
+}
+/* ---------------- Card cutter: a cut file as a Verbatim-style Word file ---------------- */
+// b: { title, paras: [{ level: 0 body | 1 pocket | 2 hat | 3 block | 4 tag, an: analytic, runs: [[flags, text]] }] }
+// flags 1 underline, 2 bold (underlined too: emphasis, boxed), 4 highlight, 8 cite (bold, 13pt), 16 shrunk (8pt)
+function cutDocx(b) {
+  const rpr = f => (f & 2 || f & 8 ? '<w:b/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '')
+    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? '<w:highlight w:val="yellow"/>' : '');
+  let body = '';
+  for (const p of Array.isArray(b.paras) ? b.paras.slice(0, 50000) : []) {
+    const lv = Math.max(0, Math.min(4, +p.level || 0)), runs = (Array.isArray(p.runs) ? p.runs : []).filter(r => Array.isArray(r) && r[1]);
+    if (lv) { body += `<w:p><w:pPr><w:pStyle w:val="Heading${lv}"/></w:pPr>${wrun(runs.map(r => String(r[1])).join(''), p.an ? '<w:i/>' : '')}</w:p>`; continue; }
+    body += `<w:p>${runs.map(([f, t]) => wrun(String(t), rpr(+f || 0))).join('')}</w:p>`;
+  }
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const styles = NEW_STYLES.replace(/Times New Roman/g, 'Calibri');
+  return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(styles) : d]));
 }
 // Adds a card to the end of a Word file (before its section settings), using the file's own tag style.
 function appendDocx(buf, card) {
