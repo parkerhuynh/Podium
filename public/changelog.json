@@ -1,4 +1,20 @@
 [
+  { "v": "3.1.0", "date": "2026-12-12", "items": [
+    "Live transcripts in Drills › Record: tick Live transcript and your words are written out as you speak, then saved with the recording with a word count. It runs on your computer with a small speech model (about 65 MB, downloaded once), uses no Claude, and nothing is uploaded. The browser version uses your browser's speech recognition.",
+    "Speech scorer for recorded drills: words a minute, filler words and pauses, worked out from the transcript with no AI.",
+    "Recorder fixes: each recording saves to disk while you record, so a crash can't lose it (cut-off recordings come back as Recovered); if a Mac's recorder gets stuck it starts again in a format that works; and Stop can't leave the button frozen.",
+    "Tournament day mode: your next round, judge, opponent, timer and partner chat on one screen.",
+    "Partner chat with your team, kept with each round, and a coach view for the whole team.",
+    "Daily drill goal and practice streak on Home.",
+    "Automatic daily backups with one-click restore (Settings → About), plus safer saving: your data is written safely and falls back to the last good copy if a save is cut off.",
+    "Safer updates: an update only installs once its release is out, and Settings → Updates can go back to the version before. If Podium crashes it restarts itself and keeps a crash log.",
+    "Card cutter is now a full document editor with menus, a ribbon, page view, read mode and zoom.",
+    "Card cutting keys follow the team formatting guide (F1 cite, F4–F7 block, hat, pocket and tag, F8 highlight, F9 underline, F10 emphasis, F12 clear, Cmd/Ctrl+F8 undertag), and cites are written in the guide's format.",
+    "Highlight is blue by default, including in the intro.",
+    "Files search is ready the moment you open it: Podium keeps its index of your folders up to date in the background instead of rescanning each time.",
+    "Modern is now the default look. The original look is still there as Classic in Settings → Look.",
+    "UI polish: smooth page transitions, friendlier empty pages, pin your favorite pages, a text size slider, stacked notifications, a better phone layout, a Get set up checklist on Home, and hold ⌘ (Ctrl on Windows) to see every shortcut."
+  ] },
   { "v": "3.0.7", "date": "2026-12-12", "items": [
     "The Prep page is now the Card cutter: cut cards in docs with Pockets, Hats, Blocks and tags using the F-keys debaters know (F2 paste plain, F3 condense, F4–F7 headings, F8 cite, F9 underline, F10 emphasis, F11 highlight, F12 clear), get an article from a link as a card with its cite written, open Word files, and download the whole doc as Word.",
     "The Card cutter works with the rest of Podium: Card search and Files can add cards to it, Flow's ~ sends to its speech doc, Flow it puts a doc's tags on your round, and cards copy into Notes or save into your Word files.",
