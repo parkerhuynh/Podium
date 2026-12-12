@@ -1281,7 +1281,8 @@ function applyFlowLook() {
   const c = S.settings.flowColors || {}, dark = document.documentElement.dataset.theme === 'dark';
   for (const [k] of FLOW_COLORS) { const v = c[k] && (c[k][dark ? 'dark' : 'light'] || c[k].light); if (v) el.style.setProperty('--' + k, v); else el.style.removeProperty('--' + k); }
   if (c.drop) el.style.setProperty('--drop-bg', `color-mix(in srgb,${(c.drop[dark ? 'dark' : 'light'] || c.drop.light)} ${dark ? 12 : 7}%,transparent)`); else el.style.removeProperty('--drop-bg');
-  for (const [k] of FLOW_STYLES) if (k) el.classList.toggle('fs-' + k, S.settings.flowStyle === k);
+  const fst = S.settings.flowStyle || ({ modern: 'modern', soft: 'modern', paper: 'paper', terminal: 'terminal' })[S.settings.uiPack] || '';
+  for (const [k] of FLOW_STYLES) if (k) el.classList.toggle('fs-' + k, fst === k);
   const font = (FLOW_FONTS.find(x => x[0] === S.settings.flowFont) || FLOW_FONTS[0])[2];
   if (font) el.style.setProperty('--ffont', font); else el.style.removeProperty('--ffont');
 }
@@ -1876,7 +1877,7 @@ async function openFlowSettings() {
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
     <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div>
     <div><div class="lbl h">Look</div>
-      <div class="lbl">Style</div><div class="fstyles">${FLOW_STYLES.map(([k, n]) => `<button type="button" class="fstyle ${k === (st.flowStyle || '') ? 'on' : ''}" data-fstyle="${k}"><span class="fsprev fsp-${k || 'default'}"><i></i><i></i><i></i></span>${esc(n)}</button>`).join('')}</div>
+      <div class="lbl">Style</div><div class="fstyles">${FLOW_STYLES.map(([k, n]) => `<button type="button" class="fstyle ${k === (st.flowStyle === 'plain' ? '' : st.flowStyle || '') ? 'on' : ''}" data-fstyle="${k}"><span class="fsprev fsp-${k || 'default'}"><i></i><i></i><i></i></span>${esc(n)}</button>`).join('')}</div>
       <label><span class="lbl">Flow font</span><select id="fFont">${FLOW_FONTS.map(([k, n]) => `<option value="${k}" ${k === (st.flowFont || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <div class="fcolors">${FLOW_COLORS.map(([k, n]) => `<label class="fcol"><input type="color" data-fcol="${k}" value="${flowColorNow(k)}"><span>${n}</span></label>`).join('')}</div>
       <p class="note">Colors are kept separately for light and dark mode. <button class="link" id="fLookReset">Back to Podium’s colors and font</button></p></div>
@@ -1901,7 +1902,7 @@ async function openFlowSettings() {
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
   segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
   $('#fsMacros').addEventListener('click', openMacros);
-  $$('[data-fstyle]', drawer).forEach(b => b.addEventListener('click', () => { st.flowStyle = b.dataset.fstyle || undefined; if (!st.flowStyle) delete st.flowStyle; save(); applyFlowLook(); $$('[data-fstyle]', drawer).forEach(x => x.classList.toggle('on', x === b)); }));
+  $$('[data-fstyle]', drawer).forEach(b => b.addEventListener('click', () => { st.flowStyle = b.dataset.fstyle || (st.uiPack ? 'plain' : undefined); if (!st.flowStyle) delete st.flowStyle; /* 'plain': Podium's own look even with another app style */ save(); applyFlowLook(); $$('[data-fstyle]', drawer).forEach(x => x.classList.toggle('on', x === b)); }));
   $('#fFont').addEventListener('change', e => { st.flowFont = e.target.value; save(); applyFlowLook(); });
   $$('[data-fcol]', drawer).forEach(inp => inp.addEventListener('input', () => {
     const c = st.flowColors = st.flowColors || {}, k = inp.dataset.fcol, mode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';

@@ -1550,8 +1550,8 @@ body.full .fullbtn{display:block;opacity:.8}
 .speechbar.spshut .spc.on{cursor:pointer}
 /* Flow: the round bar at the top (round, + Round, Share, Save, More) hides until you point at it.
    Flow settings → Round bar → Always shown turns this off (html.ftopshow). */
-html:not(.ftopshow) #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease,opacity .18s ease,margin .18s ease}
-html:not(.ftopshow) #v-flow .ftop:hover,html:not(.ftopshow) #v-flow .ftop:focus-within,html:not(.ftopshow) #v-flow .ftop:has(details[open]){max-height:120px;opacity:1;margin-bottom:0;overflow:visible}
+html:not(.ftopshow) #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease 1.2s,opacity .18s ease 1.2s,margin .18s ease 1.2s} /* stays 1.2 s after you move away */
+html:not(.ftopshow) #v-flow .ftop:hover,html:not(.ftopshow) #v-flow .ftop:focus-within,html:not(.ftopshow) #v-flow .ftop:has(details[open]){max-height:120px;opacity:1;margin-bottom:0;overflow:visible;transition-delay:0s}
 body.touring #v-flow .ftop{max-height:none!important;opacity:1!important;overflow:visible!important}
 @media (hover:none){#v-flow .ftop{max-height:none!important;opacity:1!important;overflow:visible!important;margin-bottom:0!important}}
 
@@ -1708,3 +1708,103 @@ html.tint.hc .nav .v .ic{color:inherit;stroke:currentColor}
 
 #v-flow .stab.stabadd{min-width:30px;padding:0 10px;justify-content:center;font:16px/1 var(--mono);opacity:.6;flex:none}
 #v-flow .stab.stabadd:hover{opacity:1}
+
+/* ================= UI packs (Settings → Look → Style): the whole app's look. Podium is the default. ================= */
+/* Modern: soft lines, rounded corners, light shadows, plain text labels */
+html[data-ui=modern]{--line:color-mix(in srgb,var(--fg) 13%,transparent);--soft:color-mix(in srgb,var(--fg) 4%,var(--bg))}
+html[data-ui=modern] body *{border-color:var(--line)}
+html[data-ui=modern] .nav{background:var(--soft);border-right-color:var(--line)}
+html[data-ui=modern] .nav .v{font:500 13px var(--sans);text-transform:none;letter-spacing:0;margin:1px 10px;width:calc(100% - 20px);padding:8px 12px;border-radius:9px}
+html[data-ui=modern] .nav .v:hover:not(.on){text-decoration:none;background:color-mix(in srgb,var(--fg) 7%,transparent)}
+html[data-ui=modern] .nav .v.on{background:var(--accent-bg);color:var(--fg);box-shadow:none;font-weight:600}
+html[data-ui=modern] .navgrp,html[data-ui=modern] .lbl{text-transform:none;letter-spacing:.01em;font-family:var(--sans);font-weight:600;opacity:.7}
+html[data-ui=modern] .lbl.h{border-bottom-color:var(--line)}
+html[data-ui=modern] .btn{border-radius:8px;font:500 12.5px var(--sans);text-transform:none;letter-spacing:0;padding:7px 14px;border-color:var(--line);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+html[data-ui=modern] .btn:hover{background:var(--soft)}
+html[data-ui=modern] .btn.solid{background:var(--accent);border-color:var(--accent);color:#fff}
+html[data-ui=modern] .btn.solid:hover{filter:brightness(1.08);background:var(--accent);color:#fff}
+html[data-ui=modern] .seg{border-radius:9px;overflow:hidden;border-color:var(--line);background:var(--soft);padding:2px;gap:2px}
+html[data-ui=modern] .seg button{border:0!important;border-radius:7px;font:500 12px var(--sans);text-transform:none;letter-spacing:0}
+html[data-ui=modern] .seg button.on{background:var(--bg);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+html[data-ui=modern] .drawer{border-left:0;border-radius:16px 0 0 16px}html[data-ui=modern] .drawer.on{box-shadow:-20px 0 60px rgba(0,0,0,.14)}
+html[data-ui=modern] .drawer textarea,html[data-ui=modern] .drawer select{border-radius:8px}
+html[data-ui=modern] .fmenul,html[data-ui=modern] .fctx{border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.16);overflow:hidden}
+html[data-ui=modern] .toast{border-radius:10px;font-family:var(--sans)}
+html[data-ui=modern] .stat{border:1px solid var(--line);border-radius:12px;margin:0 8px 8px 0}
+html[data-ui=modern] h1{font-weight:700;letter-spacing:-.03em}
+html[data-ui=modern] select{border-radius:8px}
+html[data-ui=modern] ::selection{background:var(--accent-bg);color:inherit}
+
+/* Soft: warm and rounded, with pastel blocks */
+html[data-ui=soft]{--bg:#fbf8f3;--line:color-mix(in srgb,var(--fg) 12%,transparent);--soft:color-mix(in srgb,var(--accent) 7%,var(--bg))}
+html[data-ui=soft][data-theme=dark]{--bg:#18161a}
+html[data-ui=soft] body *{border-color:var(--line)}
+html[data-ui=soft] .nav{background:var(--soft)}
+html[data-ui=soft] .nav .v{font:500 13px var(--sans);text-transform:none;letter-spacing:0;margin:2px 10px;width:calc(100% - 20px);padding:9px 14px;border-radius:999px}
+html[data-ui=soft] .nav .v.on{background:var(--accent);color:#fff;box-shadow:none}
+html[data-ui=soft] .nav .v.on .ic{color:#fff;stroke:#fff}
+html[data-ui=soft] .navgrp,html[data-ui=soft] .lbl{text-transform:none;letter-spacing:0;font-family:var(--sans);font-weight:600}
+html[data-ui=soft] .btn{border-radius:999px;font:500 12.5px var(--sans);text-transform:none;letter-spacing:0;padding:7px 16px;background:var(--soft)}
+html[data-ui=soft] .btn.solid{background:var(--accent);border-color:var(--accent);color:#fff}
+html[data-ui=soft] .seg{border-radius:999px;overflow:hidden}
+html[data-ui=soft] .seg button{font:500 12px var(--sans);text-transform:none;letter-spacing:0;border-color:var(--line)!important}
+html[data-ui=soft] .seg button.on{background:var(--accent);color:#fff}
+html[data-ui=soft] .drawer{border-radius:22px 0 0 22px;border-left:0}html[data-ui=soft] .drawer.on{box-shadow:-16px 0 50px rgba(0,0,0,.12)}
+html[data-ui=soft] .fmenul,html[data-ui=soft] .fctx,html[data-ui=soft] .toast{border-radius:16px}
+html[data-ui=soft] .stat{border:0;background:var(--soft);border-radius:18px;margin:0 8px 8px 0}
+html[data-ui=soft] h1{font-weight:700}
+
+/* Paper: a printed notebook, with serif headings */
+html[data-ui=paper]{--bg:#f6f1e4;--fg:#2b2620;--line:color-mix(in srgb,#2b2620 22%,transparent)}
+html[data-ui=paper][data-theme=dark]{--bg:#1d1a15;--fg:#e9e1cf;--line:color-mix(in srgb,#e9e1cf 20%,transparent)}
+html[data-ui=paper] body *{border-color:var(--line)}
+html[data-ui=paper] h1,html[data-ui=paper] h2,html[data-ui=paper] .drawer h2{font-family:Georgia,"Iowan Old Style","Times New Roman",serif;font-weight:600;letter-spacing:-.01em}
+html[data-ui=paper] h1{font-size:34px;font-style:italic}
+html[data-ui=paper] .nav{background:color-mix(in srgb,var(--fg) 4%,var(--bg))}
+html[data-ui=paper] .nav .v{font:14px Georgia,serif;text-transform:none;letter-spacing:0}
+html[data-ui=paper] .nav .v.on{background:transparent;color:var(--fg);box-shadow:inset 3px 0 0 var(--accent);font-weight:700;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:5px}
+html[data-ui=paper] .navgrp,html[data-ui=paper] .lbl{font-family:Georgia,serif;font-style:italic;text-transform:none;letter-spacing:0;font-size:12px}
+html[data-ui=paper] .btn{font:13px Georgia,serif;text-transform:none;letter-spacing:0;border-radius:3px}
+html[data-ui=paper] .seg button{font:13px Georgia,serif;text-transform:none;letter-spacing:0}
+html[data-ui=paper] .view{background-image:repeating-linear-gradient(transparent 0 27px,color-mix(in srgb,var(--accent) 9%,transparent) 27px 28px)}
+
+/* Terminal: green type on black, all monospace */
+html[data-ui=terminal]{--bg:#0a0d0a;--fg:#7dff9a;--accent:#7dff9a;--accent-bg:rgba(125,255,154,.14);color-scheme:dark;--sans:var(--mono)}
+html[data-ui=terminal] body *{border-color:color-mix(in srgb,#7dff9a 35%,transparent)}
+html[data-ui=terminal] body{text-shadow:0 0 6px rgba(125,255,154,.25)}
+html[data-ui=terminal] .nav .v.on{background:#7dff9a;color:#0a0d0a;text-shadow:none}
+html[data-ui=terminal] .nav .v.on .ic{color:#0a0d0a;stroke:#0a0d0a}
+html[data-ui=terminal].tint .nav .v .ic{color:var(--fg);stroke:var(--fg)}
+html[data-ui=terminal] .btn.solid,html[data-ui=terminal] .seg button.on{background:#7dff9a;color:#0a0d0a;text-shadow:none}
+html[data-ui=terminal] h1::before{content:"> ";opacity:.6}
+
+/* Bold: thick lines, heavy type, a bright highlight */
+html[data-ui=bold] .nav{border-right-width:3px}
+html[data-ui=bold] .nav .v{font-weight:700}
+html[data-ui=bold] .nav .v.on{background:var(--accent);color:#fff;box-shadow:4px 4px 0 var(--fg)}
+html[data-ui=bold] .nav .v.on .ic{color:#fff;stroke:#fff}
+html[data-ui=bold] h1{font-size:38px;font-weight:800;letter-spacing:-.04em;text-transform:uppercase}
+html[data-ui=bold] .btn,html[data-ui=bold] .seg{border-width:2px;box-shadow:3px 3px 0 var(--fg);font-weight:700}
+html[data-ui=bold] .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--fg)}
+html[data-ui=bold] .btn.solid,html[data-ui=bold] .seg button.on{background:var(--accent);color:#fff;border-color:var(--fg)}
+html[data-ui=bold] .lbl.h{border-bottom-width:3px}
+html[data-ui=bold] .drawer{border-left-width:3px}
+html[data-ui=bold] .stat{border-width:2px}
+
+/* the Look picker */
+.uipacks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.uipack{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:left;font:11px var(--mono);padding:6px;border:1px solid transparent}
+.uipack.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.uiprev{display:flex;height:46px;border:1px solid var(--fg);overflow:hidden}
+.uiprev i{width:30%;border-right:1px solid}.uiprev b{flex:1;display:flex;flex-direction:column;gap:5px;padding:7px}
+.uiprev b::before,.uiprev b::after{content:"";display:block;height:5px;width:70%;background:currentColor;opacity:.7}
+.uiprev b::after{width:40%;height:9px;opacity:1;background:var(--accent)}
+.uip-podium{background:#fff;color:#000}.uip-podium i{background:#fff;border-color:#000}.uip-podium b::after{background:#000}
+.uip-modern{background:#fff;color:#333;border-radius:8px;border-color:#ddd}.uip-modern i{background:#f3f4f6;border-color:#e5e7eb}.uip-modern b::after{border-radius:4px}
+.uip-soft{background:#fbf8f3;color:#444;border-radius:12px;border-color:#e9e2d6}.uip-soft i{background:#efe9f8;border-color:transparent}.uip-soft b::after{border-radius:9px}
+.uip-paper{background:#f6f1e4;color:#2b2620;border-color:#cbbfa6}.uip-paper i{background:#efe8d6;border-color:#cbbfa6}
+.uip-terminal{background:#0a0d0a;color:#7dff9a;border-color:#2c5a36}.uip-terminal i{background:#0a0d0a;border-color:#2c5a36}.uip-terminal b::after{background:#7dff9a}
+.uip-bold{background:#fff;color:#000;border-width:2px;box-shadow:3px 3px 0 #000}.uip-bold i{background:#fff;border-color:#000;border-width:2px}
+/* page rules that name a page by id need this to get the softer lines too (the Flow keeps its own colored lines) */
+html:is([data-ui=modern],[data-ui=soft],[data-ui=paper]) :is(#v-calendar,#v-cards,#v-drills,#v-engine,#v-files,#v-home,#v-judge,#v-map,#v-notes,#v-prefs,#v-prep,#v-rfds,#v-roundprep,#v-tasks,#v-tourn,#v-tracker) *{border-color:var(--line)}
+html[data-ui=modern] :is(#v-calendar,#v-cards,#v-drills,#v-engine,#v-files,#v-home,#v-judge,#v-map,#v-notes,#v-prefs,#v-prep,#v-rfds,#v-roundprep,#v-tasks,#v-tourn,#v-tracker) :is(.homep,.hstat,.card,.panel){border-radius:12px}
