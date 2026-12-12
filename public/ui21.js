@@ -30,7 +30,7 @@ function renderHome() {
       <section class="homep"><div class="hph"><b>Tournaments</b><button class="link" data-h="tourn">Open</button></div>
         ${steps.length ? `<div class="lbl h">Steps due soon</div>${steps.slice(0, 6).map(({ t, p }) => `<label class="homestep ${p.due < td ? 'late' : ''}"><input type="checkbox" data-hstep="${t.id}|${p.id}"><span>${esc(p.text)}<span class="lbl">${esc(t.name)} · ${p.due < td ? 'was due ' : 'due '}${esc(upFmt(p.due))}</span></span></label>`).join('')}` : ''}
         ${ts.length ? (steps.length ? '' : `<p class="note">${ahead.length || live.length ? 'Nothing to do before your tournaments right now.' : 'No tournaments coming up.'}</p>`) : '<p class="note">Add the tournaments you’re going to and they count down here.</p>'}
-        <div class="actions"><button class="btn" data-h="upcoming">Find one on Tabroom</button></div></section>
+        <div class="actions"><button class="btn" data-h="upcoming">Find one on Tabroom</button>${ts.length ? '<button class="btn" data-h="day" title="Next round, judge, opponent, timer and partner chat on one screen">Tournament day mode</button>' : ''}</div></section>
       <section class="homep"><div class="hph"><b>File checklists</b><button class="link" data-h="tasks">Open</button></div>
         ${lists.length ? lists.slice(0, 5).map(l => { const d = l.parts.filter(p => p.done).length; return `<button class="homelist" data-h="tasks"><span>${esc(l.name)}</span><span class="fcbar"><i style="width:${Math.round(d / l.parts.length * 100)}%"></i></span><span class="lbl">${d}/${l.parts.length}</span></button>`; }).join('') : '<p class="note">No files in progress.</p>'}</section>
       <section class="homep"><div class="hph"><b>Flow</b><button class="link" data-h="flow">Open</button></div>
@@ -68,6 +68,7 @@ function homeStats() {
   S.tasks.forEach(t => { if (t.done && t.doneAt) days.add(ymd(new Date(t.doneAt))); });
   (S.sessions || []).forEach(x => days.add(ymd(new Date(x.start))));
   ((S.drill || {}).tests || []).forEach(x => days.add(ymd(new Date(x.at))));
+  Object.entries((S.drill || {}).days || {}).forEach(([k, v]) => { if (v >= 60) days.add(k); }); // a minute or more of drills (streak.js)
   let streak = 0; const d = new Date(); if (!days.has(ymd(d))) d.setDate(d.getDate() - 1);
   while (days.has(ymd(d))) { streak++; d.setDate(d.getDate() - 1); }
   const tests = ((S.drill || {}).tests || []).slice(-10), wpm = tests.length ? Math.round(tests.reduce((a, x) => a + x.wpm, 0) / tests.length) : 0;
@@ -193,6 +194,7 @@ function cmdkItems() {
   for (const n of (S.notes || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))) add('Note', ntTitle(n), ntWhen(n.updated), () => { nu.id = n.id; nu.open = true; go('notes'); });
   if (pageOn('map')) for (const b of S.boards || []) add('Map', b.name, 'Research map board', () => { ui.boardId = b.id; go('map'); });
   for (const t of S.tasks.filter(t => !t.done)) add('Task', t.title, t.date ? upFmt(t.date) : '', () => openTask(t.id));
+  for (const f of window.CMDK_EXTRA || []) { try { f(add); } catch { } } // more actions from later files (day.js, chat.js, coach.js, backup.js…)
   return out;
 }
 const CK = { q: '', i: 0, list: [] };

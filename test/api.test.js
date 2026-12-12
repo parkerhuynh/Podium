@@ -51,6 +51,19 @@ test('a damaged state.json falls back to the last good copy instead of starting 
   assert.match(fs.readFileSync(path.join(P.data, 'crash.log'), 'utf8'), /state\.json unreadable/);
 });
 
+test('backups: back up now, restore one, and undo the restore', async () => {
+  await P.req('PUT', '/api/state', { tasks: [{ id: 'k', title: 'Keep me' }] });
+  const now = await P.req('POST', '/api/backups/now', {}); assert.ok(now.json.ok, JSON.stringify(now.json));
+  await P.req('PUT', '/api/state', { tasks: [{ id: 'k', title: 'Keep me' }, { id: 'n', title: 'Added later' }] });
+  const list = (await P.req('GET', '/api/backups')).json.items;
+  const b = list.find(x => x.name === now.json.name); assert.ok(b); assert.equal(b.kind, 'manual'); assert.equal(b.sum.tasks, 1);
+  const r = await P.req('POST', '/api/backups/restore', { name: b.name }); assert.ok(r.json.ok && r.json.before);
+  assert.equal((await P.req('GET', '/api/state')).json.tasks.length, 1);
+  await P.req('POST', '/api/backups/restore', { name: r.json.before });
+  assert.equal((await P.req('GET', '/api/state')).json.tasks.length, 2);
+  assert.ok((await P.req('POST', '/api/backups/restore', { name: '../state.json' })).json.error);
+});
+
 test('other websites can’t change anything', async () => {
   assert.equal((await P.req('PUT', '/api/state', { x: 1 }, { Origin: 'https://evil.example' })).status, 403);
   assert.equal((await P.req('POST', '/api/quit', '', { Origin: 'https://evil.example' })).status, 403);

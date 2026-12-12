@@ -477,14 +477,49 @@ function loadState() {
 }
 function saveState(state) {
   try { if (fs.existsSync(STATE_FILE)) { JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); fs.copyFileSync(STATE_FILE, STATE_GOOD); } } catch { } // keep the old copy only if it was whole
+  // Once a day, the data as it was before today's first change is kept in data/backups (the last 30 days).
+  backupState('daily');
   writeJSON(STATE_FILE, state);
-  const day = new Date().toISOString().slice(0, 10);
-  const b = path.join(BACKUPS, `state-${day}.json`);
-  if (!fs.existsSync(b)) {
+  backupState('daily'); // the very first save of a new install has nothing before it: keep that one
+}
+/* ---------------- backups: one a day, kept 30 days; restore any of them in one click ---------------- */
+const BACKUP_RE = /^state-(\d{4}-\d{2}-\d{2})(?:-(manual|before-restore)-(\d+))?\.json$/;
+function backupState(kind) {
+  try {
+    if (!fs.existsSync(STATE_FILE)) return null;
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const name = kind === 'daily' ? `state-${day}.json` : `state-${day}-${kind}-${Date.now()}.json`, b = path.join(BACKUPS, name);
+    if (kind === 'daily' && fs.existsSync(b)) return null;
     fs.copyFileSync(STATE_FILE, b);
-    const old = fs.readdirSync(BACKUPS).filter(f => f.startsWith('state-')).sort();
-    old.slice(0, Math.max(0, old.length - 30)).forEach(f => fs.unlinkSync(path.join(BACKUPS, f)));
-  }
+    pruneBackups();
+    return name;
+  } catch { return null; }
+}
+function pruneBackups() {
+  const all = fs.readdirSync(BACKUPS).filter(f => BACKUP_RE.test(f));
+  const daily = all.filter(f => !BACKUP_RE.exec(f)[2]).sort(), extra = all.filter(f => BACKUP_RE.exec(f)[2]).sort();
+  daily.slice(0, Math.max(0, daily.length - 30)).forEach(f => { try { fs.unlinkSync(path.join(BACKUPS, f)); } catch { } });
+  extra.slice(0, Math.max(0, extra.length - 10)).forEach(f => { try { fs.unlinkSync(path.join(BACKUPS, f)); } catch { } });
+}
+// What a backup holds, counted, so you can tell them apart before you restore one.
+function backupSummary(o) {
+  const n = k => Array.isArray(o && o[k]) ? o[k].length : 0;
+  return { tasks: n('tasks'), flows: n('flows'), tourns: n('tourns'), rfds: n('rfds'), notes: n('notes'), prefSheets: n('prefSheets'), cutDocs: n('cutDocs') };
+}
+function listBackups() {
+  return fs.readdirSync(BACKUPS).filter(f => BACKUP_RE.test(f)).map(f => {
+    const m = BACKUP_RE.exec(f), st = fs.statSync(path.join(BACKUPS, f));
+    let sum = null; try { sum = backupSummary(JSON.parse(fs.readFileSync(path.join(BACKUPS, f), 'utf8'))); } catch { }
+    return { name: f, day: m[1], kind: m[2] || 'daily', at: m[3] ? +m[3] : st.mtimeMs, size: st.size, sum };
+  }).sort((a, b) => b.at - a.at);
+}
+function restoreBackup(name) {
+  if (!BACKUP_RE.test(String(name || ''))) return { error: 'Not a backup' };
+  const f = path.join(BACKUPS, name);
+  let data; try { data = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return { error: 'That backup can’t be read' }; }
+  const before = backupState('before-restore'); // so a restore can be undone
+  writeJSON(STATE_FILE, data);
+  return { ok: true, before };
 }
 
 /* ---------------- google ---------------- */
@@ -679,6 +714,13 @@ async function handleApi(req, res, u) {
     const b = await readBody(req);
     if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
     saveState(b); return send(res, 200, { ok: true });
+  }
+  if (p === '/api/backups' && m === 'GET') return send(res, 200, { dir: BACKUPS, items: listBackups() });
+  if (p === '/api/backups/now' && m === 'POST') { const name = backupState('manual'); return send(res, 200, name ? { ok: true, name } : { error: 'Nothing to back up yet' }); }
+  if (p === '/api/backups/restore' && m === 'POST') { const b = await readBody(req); return send(res, 200, restoreBackup(b.name)); }
+  if (p === '/api/backups/file' && m === 'GET') {
+    const n = u.searchParams.get('name') || ''; if (!BACKUP_RE.test(n) || !fs.existsSync(path.join(BACKUPS, n))) return send(res, 404, { error: 'Not found' });
+    return send(res, 200, fs.readFileSync(path.join(BACKUPS, n)), 'application/json', { 'Content-Disposition': `attachment; filename="Podium backup ${n.replace(/^state-|\.json$/g, '')}.json"` });
   }
 
   if (p === '/api/cards/search' || p === '/api/cards/card') {
