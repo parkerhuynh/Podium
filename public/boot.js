@@ -296,7 +296,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
   function pickLook() {
     return new Promise(done => {
       if (typeof UI_PACKS === 'undefined' || typeof S === 'undefined') return done();
-      const mode = () => (typeof themeMode === 'function' ? themeMode() : 'system'), pack = () => S.settings.uiPack || 'podium';
+      const mode = () => (typeof themeMode === 'function' ? themeMode() : 'system'), pack = () => (typeof uiPack === 'function' ? uiPack() : 'modern');
       const box = document.createElement('div'); box.id = 'lookpick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'lookH');
       const paint = () => {
         box.innerHTML = `<div class="lp-card"><div class="lbl">Welcome to Podium</div><h2 id="lookH">How should it look?</h2>
@@ -314,7 +314,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
       box.onclick = e => {
         const m = e.target.closest('[data-lpm]'), pk = e.target.closest('[data-lpp]');
         if (m && typeof setTheme === 'function') { setTheme(m.dataset.lpm); paint(); return box.querySelector(`[data-lpm="${m.dataset.lpm}"]`).focus(); }
-        if (pk) { const v = pk.dataset.lpp; if (v === 'podium') delete S.settings.uiPack; else S.settings.uiPack = v; if (typeof applyA11y === 'function') applyA11y(); paint(); return box.querySelector(`[data-lpp="${v}"]`).focus(); }
+        if (pk) { const v = pk.dataset.lpp; S.settings.uiPack = v; if (typeof applyA11y === 'function') applyA11y(); paint(); return box.querySelector(`[data-lpp="${v}"]`).focus(); }
         if (e.target.closest('[data-lpgo]')) close();
       };
     });

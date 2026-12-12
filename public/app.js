@@ -1334,7 +1334,9 @@ function applyLogo() {
 }
 /* ================= accessibility ================= */
 // The whole app's look (Settings → Look → Style). The Flow follows it unless you picked a Flow style of your own.
-const UI_PACKS = [['podium', 'Podium'], ['modern', 'Modern'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold']];
+// Modern is the default; Classic is Podium's original black-and-white look.
+const UI_PACKS = [['modern', 'Modern'], ['classic', 'Classic'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold']];
+const uiPack = () => { const p = S.settings.uiPack; return p === 'podium' ? 'classic' : UI_PACKS.some(x => x[0] === p) ? p : 'modern'; };
 function applyA11y() {
   const h = document.documentElement, st = S.settings;
   h.style.zoom = st.textSize && st.textSize !== 1 ? st.textSize : '';
@@ -1343,7 +1345,7 @@ function applyA11y() {
   h.classList.toggle('compact', !!st.compact);
   h.classList.toggle('slimnav', !!st.slimNav);
   h.classList.toggle('navtop', !!st.navTop);
-  if (st.uiPack && st.uiPack !== 'podium') h.dataset.ui = st.uiPack; else delete h.dataset.ui;
+  const pack = uiPack(); if (pack !== 'classic') h.dataset.ui = pack; else delete h.dataset.ui;
   if (typeof applyFlowLook === 'function') applyFlowLook();
   h.classList.toggle('tint', st.tint !== false); // a little color: each sidebar group's icons, solid buttons, picked options
   { let g = -1; const nav = $('.nav'); if (nav) for (const el of nav.children) { if (el.classList.contains('navgrp')) g++; else if (el.classList.contains('v')) el.dataset.g = g; } }
@@ -1388,7 +1390,7 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
     <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
-    <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${(S.settings.uiPack || 'podium') === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
+    <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
     <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
     <label data-st="look"><span class="lbl">On Flow and Card search</span>${seg('navpin', [['off', 'Hide the sidebar until I point at it'], ['on', 'Always show the sidebar']], S.settings.navPin ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
@@ -1449,7 +1451,7 @@ function openAppSettings() {
   segSet('pgmap', v => { S.settings.showMap = v === 'on'; if (ui.view === 'map' && v !== 'on') go('home'); });
   segSet('pgpil', v => { S.settings.cutPilcrows = v === 'on'; });
   $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
-  $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v === 'podium' ? undefined : b.dataset.v; if (!S.settings.uiPack) delete S.settings.uiPack; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
+  $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   segSet('tint', v => { S.settings.tint = v === 'on'; });
   segSet('navpin', v => { S.settings.navPin = v === 'on'; renderNav(); });
   segSet('introalways', v => { S.settings.introAlways = v === 'on'; try { S.settings.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { } });

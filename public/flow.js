@@ -1266,7 +1266,7 @@ function answerArg(f, sh, s) {
   return startEdit();
 }
 /* ---------- Flow look: colors and font (Flow settings → Look) ---------- */
-const FLOW_STYLES = [['', 'Podium (default)'], ['modern', 'Modern'], ['excel', 'Spreadsheet (like Excel)'], ['paper', 'Legal pad'], ['compact', 'Compact'], ['terminal', 'Terminal'], ['ink', 'High contrast ink']];
+const FLOW_STYLES = [['', 'Classic'], ['modern', 'Modern'], ['excel', 'Spreadsheet (like Excel)'], ['paper', 'Legal pad'], ['compact', 'Compact'], ['terminal', 'Terminal'], ['ink', 'High contrast ink']];
 const FLOW_COLORS = [['aff', 'Aff'], ['neg', 'Neg'], ['star', 'Star'], ['drop', 'Dropped'], ['ext', 'Extended']];
 const FLOW_FONTS = [['', 'Podium (default)', ''], ['mono', 'Monospace', 'var(--mono)'], ['sans', 'Sans serif', 'system-ui,-apple-system,"Segoe UI",Arial,sans-serif'],
   ['serif', 'Serif', 'Georgia,"Times New Roman",serif'], ['calibri', 'Calibri (like Verbatim)', 'Calibri,Carlito,Arial,sans-serif']];
@@ -1275,13 +1275,15 @@ function flowColorNow(k) {
   if (/^#[0-9a-f]{6}$/i.test(v)) return v;
   const m = v.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i); return m ? '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3] : '#000000';
 }
+// the Flow's style: yours if you picked one ('plain' = Classic), otherwise the one that matches the app's style
+const flowStyleNow = () => { const f = S.settings.flowStyle; if (f) return f === 'plain' ? '' : f; return ({ modern: 'modern', soft: 'modern', paper: 'paper', terminal: 'terminal' })[typeof uiPack === 'function' ? uiPack() : ''] || ''; };
 function applyFlowLook() {
   document.documentElement.classList.toggle('ftopshow', !!S.settings.flowTopShow);
   const el = $('#v-flow'); if (!el) return;
   const c = S.settings.flowColors || {}, dark = document.documentElement.dataset.theme === 'dark';
   for (const [k] of FLOW_COLORS) { const v = c[k] && (c[k][dark ? 'dark' : 'light'] || c[k].light); if (v) el.style.setProperty('--' + k, v); else el.style.removeProperty('--' + k); }
   if (c.drop) el.style.setProperty('--drop-bg', `color-mix(in srgb,${(c.drop[dark ? 'dark' : 'light'] || c.drop.light)} ${dark ? 12 : 7}%,transparent)`); else el.style.removeProperty('--drop-bg');
-  const fst = S.settings.flowStyle || ({ modern: 'modern', soft: 'modern', paper: 'paper', terminal: 'terminal' })[S.settings.uiPack] || '';
+  const fst = flowStyleNow();
   for (const [k] of FLOW_STYLES) if (k) el.classList.toggle('fs-' + k, fst === k);
   const font = (FLOW_FONTS.find(x => x[0] === S.settings.flowFont) || FLOW_FONTS[0])[2];
   if (font) el.style.setProperty('--ffont', font); else el.style.removeProperty('--ffont');
@@ -1877,7 +1879,7 @@ async function openFlowSettings() {
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
     <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div>
     <div><div class="lbl h">Look</div>
-      <div class="lbl">Style</div><div class="fstyles">${FLOW_STYLES.map(([k, n]) => `<button type="button" class="fstyle ${k === (st.flowStyle === 'plain' ? '' : st.flowStyle || '') ? 'on' : ''}" data-fstyle="${k}"><span class="fsprev fsp-${k || 'default'}"><i></i><i></i><i></i></span>${esc(n)}</button>`).join('')}</div>
+      <div class="lbl">Style</div><div class="fstyles">${FLOW_STYLES.map(([k, n]) => `<button type="button" class="fstyle ${k === flowStyleNow() ? 'on' : ''}" data-fstyle="${k}"><span class="fsprev fsp-${k || 'default'}"><i></i><i></i><i></i></span>${esc(n)}</button>`).join('')}</div>
       <label><span class="lbl">Flow font</span><select id="fFont">${FLOW_FONTS.map(([k, n]) => `<option value="${k}" ${k === (st.flowFont || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <div class="fcolors">${FLOW_COLORS.map(([k, n]) => `<label class="fcol"><input type="color" data-fcol="${k}" value="${flowColorNow(k)}"><span>${n}</span></label>`).join('')}</div>
       <p class="note">Colors are kept separately for light and dark mode. <button class="link" id="fLookReset">Back to Podium’s colors and font</button></p></div>
@@ -1902,7 +1904,7 @@ async function openFlowSettings() {
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
   segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
   $('#fsMacros').addEventListener('click', openMacros);
-  $$('[data-fstyle]', drawer).forEach(b => b.addEventListener('click', () => { st.flowStyle = b.dataset.fstyle || (st.uiPack ? 'plain' : undefined); if (!st.flowStyle) delete st.flowStyle; /* 'plain': Podium's own look even with another app style */ save(); applyFlowLook(); $$('[data-fstyle]', drawer).forEach(x => x.classList.toggle('on', x === b)); }));
+  $$('[data-fstyle]', drawer).forEach(b => b.addEventListener('click', () => { st.flowStyle = b.dataset.fstyle || (uiPack() !== 'classic' ? 'plain' : undefined); if (!st.flowStyle) delete st.flowStyle; /* 'plain': Podium's own look even with another app style */ save(); applyFlowLook(); $$('[data-fstyle]', drawer).forEach(x => x.classList.toggle('on', x === b)); }));
   $('#fFont').addEventListener('change', e => { st.flowFont = e.target.value; save(); applyFlowLook(); });
   $$('[data-fcol]', drawer).forEach(inp => inp.addEventListener('input', () => {
     const c = st.flowColors = st.flowColors || {}, k = inp.dataset.fcol, mode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
