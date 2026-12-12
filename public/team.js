@@ -119,7 +119,11 @@ function teamMsg(m) {
   if (m.t === 'tm') n = tmMerge(m.col, m.items, who);
   if (m.t === 'tdel') n = tmDel(m.col, m.ids, who);
   if (m.t === 'tfull') { for (const [col, ids] of Object.entries(m.dels || {})) n += tmDel(col, ids, ''); for (const [col, items] of Object.entries(m.cols || {})) n += tmMerge(col, items, ''); }
-  if (n) { tmSaveShadow(); save(); teamRepaint(); }
+  if (n) {
+    tmSaveShadow(); save(); teamRepaint();
+    // say so, at most every 20 seconds, so a burst of changes is one message
+    if (m.t !== 'tfull' && Date.now() - (TM.told || 0) > 20000) { TM.told = Date.now(); toast(`${who} sent ${n === 1 ? 'a change' : n + ' changes'} · synced`); }
+  }
 }
 // Redraw what changed, but not under your cursor while you type.
 function teamRepaint() {

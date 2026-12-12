@@ -176,7 +176,8 @@ const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'cards'];
 // 0 the tenth, then - = [ and ] for the eleventh to fourteenth. Every page also has a ⌘K entry.
 // Pages turned off in Settings → Pages (Research map is off unless you turn it on) are hidden and skipped, so the keys move up.
 const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
-const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home' && !b.hidden);
+// pinned pages move to the top of the sidebar but keep their keys: data-ord is each page's shipped place (polish.js)
+const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home' && !b.hidden).sort((a, b) => (+a.dataset.ord || 0) - (+b.dataset.ord || 0));
 const navKeyView = k => { const i = NAV_KEYS.indexOf(k); return i < 0 ? undefined : navPages()[i]?.dataset.view; };
 const navKeyFor = v => v === 'home' ? 'H' : NAV_KEYS[navPages().findIndex(b => b.dataset.view === v)] || '';
 // the sidebar's key labels and tooltips come from the same list, so they can't drift from what the keys do
@@ -298,7 +299,7 @@ function renderTasks() {
   const done = all.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   let html = groups.filter(([, l]) => l.length).map(([name, l]) =>
     `<div class="group"><div class="lbl"><span>${name}</span><span>${l.length}</span></div>${l.map(taskRow).join('')}</div>`).join('');
-  if (!open.length) html = `<div class="emptyx"><b>${done.length ? 'All done.' : 'No tasks yet.'}</b><span>Type one in the box above and press Enter. Give it a date to see it on Calendar and Home.</span></div>`;
+  if (!open.length) html = `<div class="emptyx"><b>${done.length ? 'All done.' : 'No tasks yet.'}</b><span>Type one in the box above and press Enter. Give it a date to see it on Calendar and Home.</span>${done.length ? '' : `<div class="actions"><button class="btn solid" type="button" onclick="document.getElementById('addTitle').focus()">${ic('plus')} Add your first task</button><button class="btn" type="button" onclick="document.getElementById('fcType')?.focus()">Start a file checklist</button></div>`}</div>`;
   if (done.length) html += `<div class="group"><div class="lbl"><span>Done · ${done.length}</span><button data-act="showdone">${ui.showDone ? 'hide' : 'show'}</button></div>${ui.showDone ? done.slice(0, 100).map(taskRow).join('') : ''}</div>`;
   $('#taskList').innerHTML = html;
   if (typeof renderFileCheck === 'function') renderFileCheck();
@@ -680,7 +681,7 @@ function renderTracker() {
   [...S.sessions].sort((a, b) => b.start - a.start).slice(0, 120).forEach(s => { (byDay[sessDay(s)] ||= []).push(s); });
   $('#log').innerHTML = Object.entries(byDay).map(([d, l]) => `<div class="day"><div class="dh"><span>${d === td ? 'Today' : fmtDate(d)}</span><span>${fmtHM(l.reduce((a, s) => a + s.end - s.start, 0))}</span></div>
     ${l.map(s => `<div class="sess" data-id="${s.id}"><span class="tm">${fmtTime(hhmm(new Date(s.start)))}–${fmtTime(hhmm(new Date(s.end)))}</span><span class="lb">${esc(s.label)}</span><span class="c ${catIdx(s.cat) === 0 ? 'd' : ''}">${esc(catName(s.cat).slice(0, 4))}</span><span class="du">${fmtHM(s.end - s.start)}</span><button class="icon" data-del title="Delete">×</button></div>`).join('')}</div>`).join('')
-    || '<div class="empty">No time logged yet. Press Start, or ▶ on any task.</div>';
+    || `<div class="emptyx"><b>No time logged yet.</b><span>Type what you’re working on and press Start, or ▶ on any task. Forgot to time it? Add the minutes on the right.</span><div class="actions"><button class="btn solid" type="button" onclick="document.getElementById('tLabel').focus()">Start timing</button></div></div>`;
 }
 function tick() {
   const t = S.timer;
