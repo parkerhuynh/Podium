@@ -115,7 +115,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
 #boot .bt-card.cut2 .x{font-size:8px;opacity:.55}
 #boot .bt-card .u{background:linear-gradient(#111,#111) 0 100%/0% 1.5px no-repeat;transition:background-size .55s ease var(--d,0s)}
 #boot .bt-card.cut1 .u{background-size:100% 1.5px}
-#boot .bt-card .h{color:#000;background:linear-gradient(var(--hl,#ff0),var(--hl,#ff0)) 0 0/0% calc(100% - 2px) no-repeat;transition:background-size .5s cubic-bezier(.5,0,.3,1) var(--d,0s)}
+#boot .bt-card .h{color:#000;background:linear-gradient(#0ff,#0ff) 0 0/0% calc(100% - 2px) no-repeat;transition:background-size .5s cubic-bezier(.5,0,.3,1) var(--d,0s)}
 #boot .bt-card.cut3 .h{background-size:100% calc(100% - 2px)}
 #boot .bt-card .e{display:inline-block;outline:1px solid transparent;outline-offset:0;transition:outline-color .3s var(--d,0s)}
 #boot .bt-card.cut4 .e{font-weight:700;outline-color:#000;animation:btEm .45s var(--d,0s) cubic-bezier(.2,1.6,.4,1) both}
@@ -296,7 +296,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
   function pickLook() {
     return new Promise(done => {
       if (typeof UI_PACKS === 'undefined' || typeof S === 'undefined') return done();
-      const mode = () => (typeof themeMode === 'function' ? themeMode() : 'system'), pack = () => S.settings.uiPack || 'podium';
+      const mode = () => (typeof themeMode === 'function' ? themeMode() : 'system'), pack = () => (typeof uiPack === 'function' ? uiPack() : 'modern');
       const box = document.createElement('div'); box.id = 'lookpick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'lookH');
       const paint = () => {
         box.innerHTML = `<div class="lp-card"><div class="lbl">Welcome to Podium</div><h2 id="lookH">How should it look?</h2>
@@ -314,7 +314,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
       box.onclick = e => {
         const m = e.target.closest('[data-lpm]'), pk = e.target.closest('[data-lpp]');
         if (m && typeof setTheme === 'function') { setTheme(m.dataset.lpm); paint(); return box.querySelector(`[data-lpm="${m.dataset.lpm}"]`).focus(); }
-        if (pk) { const v = pk.dataset.lpp; if (v === 'podium') delete S.settings.uiPack; else S.settings.uiPack = v; if (typeof applyA11y === 'function') applyA11y(); paint(); return box.querySelector(`[data-lpp="${v}"]`).focus(); }
+        if (pk) { const v = pk.dataset.lpp; S.settings.uiPack = v; if (typeof applyA11y === 'function') applyA11y(); paint(); return box.querySelector(`[data-lpp="${v}"]`).focus(); }
         if (e.target.closest('[data-lpgo]')) close();
       };
     });

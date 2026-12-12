@@ -5,6 +5,7 @@
 const REC = { mode: null, stream: null, mr: null, chunks: [], t0: 0, civ: 0, list: null, sel: null, count: 0, saving: false, err: null, devs: { cams: [], mics: [] }, meter: null };
 const recUA = navigator.userAgent, recMac = /Mac/.test(navigator.platform || recUA), recWin = /Win/.test(navigator.platform || recUA);
 const recElectron = /Electron\//.test(recUA);
+const recWeb = !!window.PODIUM_WEB; // the browser version keeps recordings in the browser, saved whole at the end
 // Podium apps built before the recorder can't ask macOS for the camera, and macOS closes an app that tries.
 const recOldApp = recElectron && recMac && !/PodiumMedia\//.test(recUA) && !window.podiumApp;
 const recBridge = () => (window.podiumApp && window.podiumApp.media) || null;
@@ -146,7 +147,8 @@ function recType(video) {
   const tries = video
     ? [['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'], ['video/mp4', 'mp4'], ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm']]
     : [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg']];
-  for (const [t, ext] of tries) if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return { type: t, ext };
+  // after MP4 recording stalled once on this computer, use WebM (it plays in Podium and in browsers)
+  for (const [t, ext] of tries) if ((!recS().webm || !/mp4/.test(t)) && window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return { type: t, ext };
   return { type: '', ext: video ? 'webm' : 'webm' };
 }
 
@@ -241,6 +243,7 @@ function recHTML() {
           <span class="recopts">
             <label class="chk"><input type="checkbox" data-recopt="countdown" ${r.countdown ? 'checked' : ''}> 3-second countdown</label>
             ${r.mode === 'video' ? `<label class="chk"><input type="checkbox" data-recopt="mirror" ${r.mirror ? 'checked' : ''}> Mirror</label>` : ''}
+            <label class="chk" title="Writes out what you say as you record. Runs on this computer, no Claude."><input type="checkbox" data-recopt="tx" ${r.tx ? 'checked' : ''} ${rec ? 'disabled' : ''}> Live transcript</label>
           </span>
         </div>
         <div class="recdevs">
@@ -253,7 +256,7 @@ function recHTML() {
         <div class="recdevs">
           ${r.mode === 'video' && REC.devs.cams.length > 1 ? `<label><span class="lbl">Camera</span><select data-recdev="cam">${REC.devs.cams.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.cam ? 'selected' : ''}>${esc(d.label || 'Camera')}</option>`).join('')}</select></label>` : ''}
           ${REC.devs.mics.length > 1 ? `<label><span class="lbl">Microphone</span><select data-recdev="mic">${REC.devs.mics.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.mic ? 'selected' : ''}>${esc(d.label || 'Microphone')}</option>`).join('')}</select></label>` : ''}
-        </div>`}
+        </div>${r.tx || (rec && REC.tx) ? txHTML() : ''}`}
       <p class="note">${REC.saving ? 'Saving…' : sel ? 'Space plays and pauses, M marks the moment. Recordings are files on your computer, so you can also open them in QuickTime, Photos or any video player.' : 'Press the red button or Space to record, and again to stop. Each recording saves itself to your computer and plays right back. Nothing is uploaded.'}</p>
     </div>
     <aside class="recside">
@@ -297,6 +300,7 @@ function recReviewHTML(n) {
       ${REC_QUICK.map(q => `<button class="btn" data-recquick="${esc(q)}">${esc(q)}</button>`).join('')}
     </div>
     ${marks.length ? `<ol class="recmarks">${marks.map(x => { const i = (m.marks || []).indexOf(x); return `<li><button class="link" data-recseek="${x.t}">${recFmtT(x.t)}</button><input data-recnote="${i}" value="${esc(x.note || '')}" placeholder="What happened here?" aria-label="Note at ${recFmtT(x.t)}"><button class="link" data-recunmark="${i}" aria-label="Remove this mark">×</button></li>`; }).join('')}</ol>` : '<p class="note">Mark moments to look at again: press M (or a button above) while it plays. M while recording marks the moment too.</p>'}
+    ${m.transcript ? `<details class="rectxsaved"><summary><span class="lbl">Transcript · ${txWords(m.transcript)} words</span></summary><p>${esc(m.transcript)}</p><div class="actions"><button class="link" data-rec="txcopy">Copy</button><button class="link" data-rec="txdel">Delete transcript</button></div></details>` : ''}
     <div class="recwpm"><label><span class="lbl">Words in this speech</span><input data-recwords value="${m.words || ''}" inputmode="numeric" placeholder="e.g. 1450" size="7"></label>
       <label><span class="lbl">or words a minute</span><input data-recwpm value="${!m.words && m.wpm ? m.wpm : ''}" inputmode="numeric" placeholder="e.g. 290" size="5"></label>
       <span class="recwpmv">${wpm ? `<b>${wpm}</b> wpm${dur ? ' over ' + recFmtT(dur) : ''}` : dur ? 'Length ' + recFmtT(dur) : ''}</span></div>
@@ -451,6 +455,96 @@ function recOff() {
   clearInterval(REC.cdi); REC.count = 0;
 }
 
+/* --- live transcript: the words you say, written out as you record. No Claude: the browser version uses the browser's
+   own speech recognition; the app uses a small speech model (Whisper tiny) that runs on this computer. --- */
+const txWebSR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+const txEngine = () => recWeb ? (txWebSR() ? 'web' : '') : 'local';
+const txWords = t => (String(t || '').match(/[A-Za-z0-9’']+/g) || []).length;
+let TXI = null; REC.txS = {}; // whether the speech model is downloaded: null = not asked yet
+async function txInfo(force) { if (recWeb) return { ready: !!txWebSR() }; if (!TXI || force) TXI = await api('GET', './api/stt/status').catch(() => ({ ready: false })); return TXI; }
+function txHTML() {
+  const t = REC.tx, on = REC.mr && REC.mr.state === 'recording';
+  const body = t ? esc(t.final.filter(Boolean).join(' ')) + (t.partial ? ` <i>${esc(t.partial)}</i>` : '') : '';
+  const st = t && t.status ? `<span class="lbl">${esc(t.status)}</span>` : '';
+  return `<div class="rectx" id="recTx" aria-live="polite"><div class="rectxh"><span class="lbl">Live transcript${t && (t.final.length || t.partial) ? ' · ' + txWords(t.final.join(' ') + ' ' + t.partial) + ' words' : ''}</span>${st}</div>
+    <p>${body || `<span class="note">${on ? 'Listening…' : 'Your words show up here as you speak. They’re saved with the recording.'}</span>`}</p></div>`;
+}
+function txPaint() { const el = $('#recTx'); if (!el) return; const d = document.createElement('div'); d.innerHTML = txHTML(); el.replaceWith(d.firstElementChild); const p = $('#recTx p'); if (p) p.scrollTop = p.scrollHeight; }
+function txWorker() {
+  if (REC.sttW) return REC.sttW;
+  const w = REC.sttW = new Worker('./stt-worker.js', { type: 'module' });
+  w.onmessage = e => {
+    const d = e.data || {}, t = REC.txS[d.sid]; // the transcript this message belongs to
+    if (d.ready) { for (const x of Object.values(REC.txS)) if (x.status === 'Loading the speech model…') { x.status = ''; if (REC.tx === x) txPaint(); } return; }
+    if (!t) return;
+    if (d.error) { t.status = 'The speech model had a problem: ' + d.error; t.status = t.status.slice(0, 160); txPaint(); }
+    if (d.partial !== undefined) { t.partial = d.partial; if (t.status === 'Loading the speech model…') t.status = ''; }
+    if (d.final !== undefined) { if (d.final) t.final.push(d.final); t.partial = ''; if (t.status === 'Loading the speech model…') t.status = ''; }
+    if (d.done) { delete REC.txS[d.sid]; t.finish(); }
+    if (REC.tx === t) txPaint();
+  };
+  w.onerror = e => { REC.sttW = null; for (const t of Object.values(REC.txS)) { t.status = 'The speech model couldn’t start' + (e.message ? ': ' + e.message : '') + '.'; t.finish(); if (REC.tx === t) txPaint(); } REC.txS = {}; };
+  return w;
+}
+// Begins a transcript for the recording that just started. Returns it; t.done resolves to the text when it's finished.
+function txStart() {
+  const eng = txEngine(); if (!eng || !REC.stream || !REC.stream.getAudioTracks().length) return null;
+  let finish; const t = { final: [], partial: '', status: '', done: new Promise(ok => finish = ok) };
+  t.finish = () => { if (t.ended) return; t.ended = true; finish(t.final.concat(t.partial ? [t.partial] : []).filter(Boolean).join(' ').trim()); };
+  REC.tx = t;
+  if (eng === 'web') {
+    const SR = txWebSR(), sr = new SR(); sr.continuous = true; sr.interimResults = true; sr.lang = navigator.language || 'en-US';
+    sr.onresult = e => { let p = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) t.final.push(x[0].transcript.trim()); else p += x[0].transcript; } t.partial = p.trim(); if (REC.tx === t) txPaint(); };
+    sr.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'network') { t.status = 'This browser won’t do speech recognition here' + (e.error === 'network' ? ' (it needs the internet)' : '') + '.'; t.dead = true; txPaint(); } };
+    sr.onend = () => { if (!t.stopping && !t.dead) { try { sr.start(); } catch { } } else t.finish(); };
+    t.stop = () => { t.stopping = true; try { sr.stop(); } catch { t.finish(); } setTimeout(t.finish, 3000); };
+    try { sr.start(); } catch (e) { t.status = 'Speech recognition didn’t start.'; t.finish(); }
+    return t;
+  }
+  // The app: send the microphone to the speech model in a background worker
+  let w; try { w = txWorker(); } catch (e) { t.status = 'The speech model couldn’t start.'; t.finish(); return t; }
+  t.sid = (REC.txN = (REC.txN || 0) + 1); REC.txS[t.sid] = t;
+  t.status = REC.sttReady ? '' : 'Loading the speech model…'; REC.sttReady = true;
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), src = ac.createMediaStreamSource(new MediaStream(REC.stream.getAudioTracks()));
+    const sp = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
+    sp.onaudioprocess = e => { if (!t.stopping) w.postMessage({ audio: new Float32Array(e.inputBuffer.getChannelData(0)) }); };
+    src.connect(sp); sp.connect(mute); mute.connect(ac.destination);
+    w.postMessage({ start: true, rate: ac.sampleRate, sid: t.sid });
+    t.stop = () => { if (t.stopping) return; t.stopping = true; try { sp.disconnect(); src.disconnect(); ac.close(); } catch { } w.postMessage({ flush: true }); setTimeout(t.finish, 45000); };
+  } catch (e) { t.status = 'Couldn’t listen to the microphone for the transcript.'; t.finish(); }
+  return t;
+}
+function txStop(t) { if (t && t.stop) t.stop(); else if (t) t.finish(); }
+// Turning it on in the app downloads the speech model once (asked first).
+async function txToggle(box) {
+  if (!box.checked) { recS().tx = false; save(); return drBody(); }
+  if (!txEngine()) { box.checked = false; return toast('This browser can’t do live transcripts. Try Chrome or Edge, or the Podium app.'); }
+  const i = await txInfo(true);
+  if (i.ready) { recS().tx = true; save(); if (!recWeb) txWorker().postMessage({ load: true }); return drBody(); }
+  box.checked = false; txSetup();
+}
+function txSetup() {
+  openDrawer(`<div class="lbl">Drills · Record</div><h2>Live transcripts</h2>
+    <p>Podium can write out what you say while you record, and keep the words with the recording (handy for word counts and reviewing a speech).</p>
+    <p>It uses a small speech model that runs on this computer. It doesn’t use Claude and nothing you say is uploaded. The model is about <b>65 MB</b>, downloaded once from Hugging Face; after that it works offline.</p>
+    <p class="note">It understands English. It’s quick, not perfect: fast spreading and debate jargon can come out wrong, so treat the word count as close, not exact.</p>
+    <div id="txProg"></div>
+    <div class="actions"><button class="btn solid" id="txGet">Download and turn on</button></div>`, 'rec');
+  const go = $('#txGet');
+  go.onclick = async () => {
+    go.disabled = true; await api('POST', './api/stt/install').catch(() => { });
+    const poll = async () => {
+      const s = await txInfo(true), el = $('#txProg'); if (!el) return;
+      if (s.ready) { recS().tx = true; save(); closeDrawer(); toast('Live transcripts are on'); txWorker().postMessage({ load: true }); if (DR.tab === 'rec') drBody(); return; }
+      if (s.error) { el.innerHTML = `<p class="note">The download stopped: ${esc(s.error)}. Check your internet and try again.</p>`; go.disabled = false; go.textContent = 'Try again'; return; }
+      el.innerHTML = `<div class="lbl">${esc(s.step || 'Downloading')} · ${s.pct || 0}%</div><div class="recmeter"><i style="width:${s.pct || 0}%"></i></div>`;
+      setTimeout(poll, 700);
+    };
+    poll();
+  };
+}
+
 /* --- recording --- */
 function recGo() {
   if (REC.mr && REC.mr.state === 'recording') return recStop();
@@ -469,13 +563,41 @@ function recStart() {
   catch (e) { return recMsg('Couldn’t start recording: ' + esc(e.message)); }
   REC.mr = mr; REC.chunks = []; REC.ext = t.ext; REC.t0 = Date.now(); REC.at = new Date();
   REC.speech = recSpeech(); REC.autoStopped = false; REC.for = recS().for || ''; REC.liveMarks = [];
-  mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
-  const speech = REC.speech, target = REC.for, marks = REC.liveMarks;
-  mr.onstop = () => recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at, speech, target, marks);
+  // Each second goes to disk while you record (a hidden part file), so a crash or a stuck save can't lose it.
+  // If that fails (or in the browser version), the whole recording is saved at the end as before.
+  const live = REC.live = { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join(''), ext: t.ext, q: Promise.resolve(), ok: !recWeb, sent: 0 };
+  mr.ondataavailable = e => {
+    if (!e.data || !e.data.size) return; REC.chunks.push(e.data);
+    if (!live.ok) return; const part = e.data;
+    live.q = live.q.then(async () => {
+      if (!live.ok) return;
+      try { const r = await fetch(`./api/rec/part?id=${live.id}&ext=${live.ext}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: part }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status); live.sent += part.size; }
+      catch { live.ok = false; }
+    });
+  };
+  const speech = REC.speech, target = REC.for, marks = REC.liveMarks, tx = recS().tx ? txStart() : null; if (!tx) REC.tx = null;
+  mr.onerror = e => { if (REC.mr !== mr) return; recMsg('The recorder stopped: ' + esc((e.error && e.error.message) || 'unknown error') + '. What was recorded is being saved.'); try { mr.stop(); } catch { } };
+  mr.onstop = () => mr.saved || (mr.saved = true, (txStop(tx), recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at, speech, target, marks, tx)));
   mr.start(1000);
+  setTimeout(() => { if (REC.mr === mr && !REC.chunks.length && mr.state === 'recording') try { mr.requestData(); } catch { } }, 3000);
+  // If nothing has come out of the recorder after 8 seconds, it's stuck (it happens with MP4 on some Macs): start over
+  // in WebM, and remember to use WebM on this computer.
+  setTimeout(() => {
+    if (REC.mr !== mr || mr.saved || REC.chunks.length) return;
+    mr.saved = true; try { mr.stop(); } catch { } REC.mr = null; REC.live = null; txStop(tx);
+    if (/mp4|m4a/.test(t.ext)) { recS().webm = true; save(); toast('The recorder got stuck, so it started again in a format that works here'); return recStart(); }
+    recMsg('The recorder isn’t getting anything from the camera or microphone. <button class="link" data-rec="retry">Try again</button>' + recDiag()); drBody();
+  }, 8000);
   drBody();
 }
-function recStop() { if (REC.mr && REC.mr.state === 'recording') { REC.saving = true; REC.mr.stop(); clearInterval(REC.civ); drBody(); } }
+function recStop() {
+  const mr = REC.mr; if (!mr || mr.state !== 'recording') return;
+  REC.saving = true; clearInterval(REC.civ);
+  try { mr.stop(); } catch { }
+  drBody();
+  // If the recorder never says it stopped, save what it gave so far, so the button can't stay stuck on Saving.
+  setTimeout(() => { if (mr.saved || REC.mr !== mr) return; mr.onstop && mr.onstop(); }, 4000);
+}
 function recClock() {
   clearInterval(REC.civ);
   const paint = () => {
@@ -489,16 +611,19 @@ function recClock() {
   };
   if (REC.mr && REC.mr.state === 'recording') { paint(); REC.civ = setInterval(paint, 250); }
 }
-async function recSave(blob, ext, at, speech, target, marks) {
-  REC.mr = null; REC.chunks = [];
+async function recSave(blob, ext, at, speech, target, marks, tx) {
+  REC.mr = null; REC.chunks = []; const live = REC.live; REC.live = null;
   const pad = n => String(n).padStart(2, '0'), h = at.getHours() % 12 || 12;
   const lead = String((speech && speech.name) || 'Speech').replace(/[^\w ]+/g, '').trim() || 'Speech';
   const name = `${lead} ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${h}.${pad(at.getMinutes())}.${pad(at.getSeconds())} ${at.getHours() < 12 ? 'AM' : 'PM'}.${ext}`;
   let r;
-  const ac = new AbortController(), slow = setTimeout(() => ac.abort(), 180000);
-  try { const res = await fetch('./api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal: ac.signal }); r = await res.json(); }
-  catch (e) { r = { error: e.name === 'AbortError' ? 'saving took too long' : e.message }; }
-  clearTimeout(slow);
+  if (live) { await live.q; if (live.ok && live.sent === blob.size) { try { r = await api('POST', './api/rec/finish', { id: live.id, ext: live.ext, name }); } catch (e) { r = { error: e.message }; } } }
+  if (!r || r.error) { // the whole recording at once
+    const ac = new AbortController(), slow = setTimeout(() => ac.abort(), 180000);
+    try { const res = await fetch('./api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal: ac.signal }); r = await res.json(); }
+    catch (e) { r = { error: e.name === 'AbortError' ? 'saving took too long' : e.message }; }
+    clearTimeout(slow);
+  }
   REC.saving = false;
   if (!r || r.error) {
     // don't lose it: offer it as a download instead
@@ -509,6 +634,12 @@ async function recSave(blob, ext, at, speech, target, marks) {
   }
   toast('Saved: ' + recBase(r.name));
   if ((speech && speech.name) || target || (marks && marks.length)) { recMeta()[r.name] = { ...(speech && speech.name ? { sp: speech.name } : {}), ...(target ? { for: target } : {}), ...(marks && marks.length ? { marks } : {}) }; save(); }
+  // The transcript finishes a moment after the recording (the last few seconds are still being written out).
+  if (tx) tx.done.then(text => {
+    if (!text) return; const m = recMeta(), name = r.name, cur = m[name] || {};
+    cur.transcript = text.slice(0, 200000); cur.words = txWords(text); m[name] = cur; save();
+    if (REC.sel === name && DR.tab === 'rec' && ui.view === 'drills') recPaintReview();
+  });
   REC.list = null; REC.sel = r.name;
   if (DR.tab === 'rec' && ui.view === 'drills') { drBody(); const p = $('#recPlay'); if (p) p.play().catch(() => { }); }
   await recLoad();
@@ -566,6 +697,8 @@ async function recDel() {
     if (a === 'teamrefresh') return recTeamLoad().then(drBody);
     if (a === 'teamfolder' || a === 'teamreveal') { const tr = a === 'teamreveal' && recTeamSel(); return api('POST', './api/rec/reveal', { team: true, name: tr ? tr.file : '' }).then(r => r.error && toast(r.error)).catch(e => toast(e.message)); }
     if (a === 'rename') return recRename();
+    if (a === 'txcopy') { const t = (recMeta()[REC.sel] || {}).transcript; if (t) navigator.clipboard.writeText(t).then(() => toast('Transcript copied')).catch(() => toast('Couldn’t copy')); return; }
+    if (a === 'txdel') { const cur = recMeta()[REC.sel]; if (cur) { delete cur.transcript; save(); recPaintReview(); } return; }
     if (a === 'del') return recDel();
     if (a === 'reveal') return api('POST', './api/rec/reveal', { name: REC.sel }).then(r => r.error && toast(r.error)).catch(e => toast(e.message));
     if (a === 'folder') return api('POST', './api/rec/reveal', {}).catch(e => toast(e.message));
@@ -582,7 +715,7 @@ async function recDel() {
       if (e.target.hasAttribute('data-recwords')) { if (n) cur.words = n; else delete cur.words; } else { if (n) { cur.wpm = n; delete cur.words; } else delete cur.wpm; }
       m[REC.sel] = cur; save(); recPaintReview(); const ch = $('.recchart'), t = document.createElement('div'); t.innerHTML = recWpmChart(); if (ch) ch.replaceWith(...t.childNodes); else drBody(); return;
     }
-    const o = e.target.dataset.recopt; if (o) { recS()[o] = e.target.checked; save(); if (o === 'mirror') { const l = $('#recLive'); if (l) l.classList.toggle('mirror', e.target.checked); } return; }
+    const o = e.target.dataset.recopt; if (o === 'tx') return txToggle(e.target); if (o) { recS()[o] = e.target.checked; save(); if (o === 'mirror') { const l = $('#recLive'); if (l) l.classList.toggle('mirror', e.target.checked); } return; }
     const d = e.target.dataset.recdev; if (d) { recS()[d] = e.target.value; save(); recOff(); return recPreview(); }
     const st = e.target.dataset.recset, r = recS();
     if (st === 'fmt') { r.fmt = e.target.value; if (!(recFmts()[r.fmt].speeches || []).some(x => x[0] === r.sp) && r.sp !== 'custom') r.sp = ''; save(); return drBody(); }

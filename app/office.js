@@ -295,11 +295,13 @@ function notesDocx(b) {
   return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(NOTE_STYLES) : d]));
 }
 function cutDocx(b) {
+  const hl = ['yellow', 'cyan', 'green', 'magenta', 'lightGray'].includes(b.hl) ? b.hl : { aqua: 'cyan', lime: 'green', fuchsia: 'magenta', silver: 'lightGray' }[b.hl] || 'cyan';
   const rpr = f => (f & 2 || f & 8 ? '<w:b/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '')
-    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? '<w:highlight w:val="yellow"/>' : '');
+    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? `<w:highlight w:val="${hl}"/>` : '');
   let body = '';
   for (const p of Array.isArray(b.paras) ? b.paras.slice(0, 50000) : []) {
-    const lv = Math.max(0, Math.min(4, +p.level || 0)), runs = (Array.isArray(p.runs) ? p.runs : []).filter(r => Array.isArray(r) && r[1]);
+    const lv = Math.max(0, Math.min(5, +p.level || 0)), runs = (Array.isArray(p.runs) ? p.runs : []).filter(r => Array.isArray(r) && r[1]);
+    if (lv === 5) { body += `<w:p>${wrun(runs.map(r => String(r[1])).join(''), '<w:sz w:val="24"/>')}</w:p>`; continue; } // undertag: 12pt
     if (lv) { body += `<w:p><w:pPr><w:pStyle w:val="Heading${lv}"/></w:pPr>${wrun(runs.map(r => String(r[1])).join(''), p.an ? '<w:i/>' : '')}</w:p>`; continue; }
     body += `<w:p>${runs.map(([f, t]) => wrun(String(t), rpr(+f || 0))).join('')}</w:p>`;
   }

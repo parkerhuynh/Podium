@@ -453,13 +453,13 @@ function tDayHTML(t, home) {
   const nx = tNext4Me(t), n = Math.round((parseYmd(today()) - parseYmd(t.date)) / 86400000) + 1, days = t.end ? Math.round((parseYmd(t.end) - parseYmd(t.date)) / 86400000) + 1 : 1;
   const head = `<div class="lbl">${home ? esc(t.name) + ' · ' : ''}Tournament day${days > 1 ? ` · day ${n} of ${days}` : ''}</div>`;
   if (!t.me) return `<div class="tnday">${head}<p>Add your team code in <button class="link" data-tn="edit" data-tid="${t.id}">Details</button> to see your next round here.</p></div>`;
-  if (!nx) return `<div class="tnday">${head}<p>No pairing for <b>${esc(t.me)}</b> yet. ${t.tabroom ? 'It comes in from Tabroom once it’s posted.' : 'Paste the pairings when they’re out.'}</p></div>`;
+  if (!nx) return `<div class="tnday">${head}<p>No pairing for <b>${esc(t.me)}</b> yet. ${t.tabroom ? 'It comes in from Tabroom once it’s posted.' : 'Paste the pairings when they’re out.'} <button class="link" data-dyopen="${t.id}">Day mode</button></p></div>`;
   const fl = tFlowFor(t, nx.r, nx.p), sn = typeof sideNames === 'function' ? sideNames({ format: (S.settings || {}).flowFormat || 'hs' }) : ['Aff', 'Neg'];
   return `<div class="tnday ${nx.done ? 'over' : ''}">${head}
     <div class="tndayrow"><span class="tndayr">${esc(nx.r.name)}</span><b class="${nx.side === 'A' ? 'aff' : 'neg'}">${esc(nx.side === 'A' ? sn[0] : sn[1])}</b> vs <b>${esc(nx.opp)}</b>
       <span class="lbl">${esc([tschool(t, nx.opp), nx.p.room ? 'Room ' + nx.p.room : '', nx.p.judge ? 'Judge ' + nx.p.judge : ''].filter(Boolean).join(' · '))}</span></div>
     ${nx.done ? `<p>${nx.won ? 'You won' : 'You lost'}${nx.p.ballots ? ' ' + esc(nx.p.ballots) : ''}. The next pairing shows here once it’s out.</p>` : ''}
-    <div class="actions">${fl ? `<button class="btn ${nx.done ? '' : 'solid'}" data-tnflow="${fl.id}">Open the flow</button>` : nx.done ? '' : `<button class="btn solid" data-tn="dayflow" data-tid="${t.id}">Start the flow</button>`}${!nx.done && typeof rpGo === 'function' ? `<button class="btn" ${rpGo({ tourn: t.name, round: nx.r.name, side: nx.side === 'A' ? 'aff' : 'neg', opp: nx.opp, judge: nx.p.judge || '' })}>Prep sheet</button>` : ''}</div></div>`;
+    <div class="actions">${fl ? `<button class="btn ${nx.done ? '' : 'solid'}" data-tnflow="${fl.id}">Open the flow</button>` : nx.done ? '' : `<button class="btn solid" data-tn="dayflow" data-tid="${t.id}">Start the flow</button>`}${!nx.done && typeof rpGo === 'function' ? `<button class="btn" ${rpGo({ tourn: t.name, round: nx.r.name, side: nx.side === 'A' ? 'aff' : 'neg', opp: nx.opp, judge: nx.p.judge || '' })}>Prep sheet</button>` : ''}<button class="btn" data-dyopen="${t.id}" title="Next round, judge, opponent, timer and partner chat on one screen">Day mode</button></div></div>`;
 }
 function tDayFlow(t) {
   const nx = tNext4Me(t); if (!nx) return;

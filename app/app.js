@@ -176,7 +176,8 @@ const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'cards'];
 // 0 the tenth, then - = [ and ] for the eleventh to fourteenth. Every page also has a ⌘K entry.
 // Pages turned off in Settings → Pages (Research map is off unless you turn it on) are hidden and skipped, so the keys move up.
 const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
-const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home' && !b.hidden);
+// pinned pages move to the top of the sidebar but keep their keys: data-ord is each page's shipped place (polish.js)
+const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home' && !b.hidden).sort((a, b) => (+a.dataset.ord || 0) - (+b.dataset.ord || 0));
 const navKeyView = k => { const i = NAV_KEYS.indexOf(k); return i < 0 ? undefined : navPages()[i]?.dataset.view; };
 const navKeyFor = v => v === 'home' ? 'H' : NAV_KEYS[navPages().findIndex(b => b.dataset.view === v)] || '';
 // the sidebar's key labels and tooltips come from the same list, so they can't drift from what the keys do
@@ -298,7 +299,7 @@ function renderTasks() {
   const done = all.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   let html = groups.filter(([, l]) => l.length).map(([name, l]) =>
     `<div class="group"><div class="lbl"><span>${name}</span><span>${l.length}</span></div>${l.map(taskRow).join('')}</div>`).join('');
-  if (!open.length) html = `<div class="emptyx"><b>${done.length ? 'All done.' : 'No tasks yet.'}</b><span>Type one in the box above and press Enter. Give it a date to see it on Calendar and Home.</span></div>`;
+  if (!open.length) html = `<div class="emptyx"><b>${done.length ? 'All done.' : 'No tasks yet.'}</b><span>Type one in the box above and press Enter. Give it a date to see it on Calendar and Home.</span>${done.length ? '' : `<div class="actions"><button class="btn solid" type="button" onclick="document.getElementById('addTitle').focus()">${ic('plus')} Add your first task</button><button class="btn" type="button" onclick="document.getElementById('fcType')?.focus()">Start a file checklist</button></div>`}</div>`;
   if (done.length) html += `<div class="group"><div class="lbl"><span>Done · ${done.length}</span><button data-act="showdone">${ui.showDone ? 'hide' : 'show'}</button></div>${ui.showDone ? done.slice(0, 100).map(taskRow).join('') : ''}</div>`;
   $('#taskList').innerHTML = html;
   if (typeof renderFileCheck === 'function') renderFileCheck();
@@ -680,7 +681,7 @@ function renderTracker() {
   [...S.sessions].sort((a, b) => b.start - a.start).slice(0, 120).forEach(s => { (byDay[sessDay(s)] ||= []).push(s); });
   $('#log').innerHTML = Object.entries(byDay).map(([d, l]) => `<div class="day"><div class="dh"><span>${d === td ? 'Today' : fmtDate(d)}</span><span>${fmtHM(l.reduce((a, s) => a + s.end - s.start, 0))}</span></div>
     ${l.map(s => `<div class="sess" data-id="${s.id}"><span class="tm">${fmtTime(hhmm(new Date(s.start)))}–${fmtTime(hhmm(new Date(s.end)))}</span><span class="lb">${esc(s.label)}</span><span class="c ${catIdx(s.cat) === 0 ? 'd' : ''}">${esc(catName(s.cat).slice(0, 4))}</span><span class="du">${fmtHM(s.end - s.start)}</span><button class="icon" data-del title="Delete">×</button></div>`).join('')}</div>`).join('')
-    || '<div class="empty">No time logged yet. Press Start, or ▶ on any task.</div>';
+    || `<div class="emptyx"><b>No time logged yet.</b><span>Type what you’re working on and press Start, or ▶ on any task. Forgot to time it? Add the minutes on the right.</span><div class="actions"><button class="btn solid" type="button" onclick="document.getElementById('tLabel').focus()">Start timing</button></div></div>`;
 }
 function tick() {
   const t = S.timer;
@@ -1253,7 +1254,7 @@ function cardRuns(c) {
 }
 const readWords = c => ((c.highlighted_text || '').trim().match(/\S+/g) || []).length;
 const HL_COLORS = { yellow: ['#ffff00', 'yellow', 'Yellow'], green: ['#00ff00', 'lime', 'Green'], cyan: ['#00ffff', 'aqua', 'Blue'], pink: ['#ff00ff', 'fuchsia', 'Pink'], gray: ['#c0c0c0', 'silver', 'Gray'], mono: ['', '', 'B&W'] };
-const hlName = () => HL_COLORS[S.settings.hl] ? S.settings.hl : 'yellow';
+const hlName = () => HL_COLORS[S.settings.hl] ? S.settings.hl : 'cyan'; // blue, as the team formatting guide wants
 function applyHl() {
   const k = hlName(); document.documentElement.dataset.hl = k;
   if (HL_COLORS[k][0]) document.documentElement.style.setProperty('--hl', HL_COLORS[k][0]);
@@ -1334,7 +1335,9 @@ function applyLogo() {
 }
 /* ================= accessibility ================= */
 // The whole app's look (Settings → Look → Style). The Flow follows it unless you picked a Flow style of your own.
-const UI_PACKS = [['podium', 'Podium'], ['modern', 'Modern'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold']];
+// Modern is the default; Classic is Podium's original black-and-white look.
+const UI_PACKS = [['modern', 'Modern'], ['classic', 'Classic'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold']];
+const uiPack = () => { const p = S.settings.uiPack; return p === 'podium' ? 'classic' : UI_PACKS.some(x => x[0] === p) ? p : 'modern'; };
 function applyA11y() {
   const h = document.documentElement, st = S.settings;
   h.style.zoom = st.textSize && st.textSize !== 1 ? st.textSize : '';
@@ -1343,7 +1346,7 @@ function applyA11y() {
   h.classList.toggle('compact', !!st.compact);
   h.classList.toggle('slimnav', !!st.slimNav);
   h.classList.toggle('navtop', !!st.navTop);
-  if (st.uiPack && st.uiPack !== 'podium') h.dataset.ui = st.uiPack; else delete h.dataset.ui;
+  const pack = uiPack(); if (pack !== 'classic') h.dataset.ui = pack; else delete h.dataset.ui;
   if (typeof applyFlowLook === 'function') applyFlowLook();
   h.classList.toggle('tint', st.tint !== false); // a little color: each sidebar group's icons, solid buttons, picked options
   { let g = -1; const nav = $('.nav'); if (nav) for (const el of nav.children) { if (el.classList.contains('navgrp')) g++; else if (el.classList.contains('v')) el.dataset.g = g; } }
@@ -1388,7 +1391,7 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
     <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
-    <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${(S.settings.uiPack || 'podium') === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
+    <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
     <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
     <label data-st="look"><span class="lbl">On Flow and Card search</span>${seg('navpin', [['off', 'Hide the sidebar until I point at it'], ['on', 'Always show the sidebar']], S.settings.navPin ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
@@ -1425,7 +1428,8 @@ function openAppSettings() {
     <div data-st="updates"><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
-      <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Your tasks, maps and Google connection are never touched.</p></div>
+      <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Each one is tried before it replaces anything, and your tasks, maps and Google connection are never touched.</p>
+      ${G.update && G.update.previous ? `<p class="note" style="margin-top:10px">Something wrong since the last update? Go back to v${esc(G.update.previous)}. Your work stays as it is.</p><div class="actions" style="margin-top:6px"><button class="btn" data-a="rollback">Go back to v${esc(G.update.previous)}</button></div>` : ''}</div>
     ${G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' ? `<div data-st="updates"><div class="lbl h">Mac app</div>
       <p class="note">${G.update.macApp ? 'Podium is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Podium in your Applications folder and Dock so it opens like any other app, with no Terminal window.'}</p>
       <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div>
@@ -1449,7 +1453,7 @@ function openAppSettings() {
   segSet('pgmap', v => { S.settings.showMap = v === 'on'; if (ui.view === 'map' && v !== 'on') go('home'); });
   segSet('pgpil', v => { S.settings.cutPilcrows = v === 'on'; });
   $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
-  $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v === 'podium' ? undefined : b.dataset.v; if (!S.settings.uiPack) delete S.settings.uiPack; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
+  $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   segSet('tint', v => { S.settings.tint = v === 'on'; });
   segSet('navpin', v => { S.settings.navPin = v === 'on'; renderNav(); });
   segSet('introalways', v => { S.settings.introAlways = v === 'on'; try { S.settings.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { } });
@@ -1474,6 +1478,14 @@ function openAppSettings() {
     if (a === 'setexport') return exportSettings();
     if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', './api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
+    if (a === 'rollback') {
+      if (!confirm(`Go back to Podium v${G.update?.previous}? Podium restarts. Turn off automatic updates too if you want to stay there.`)) return;
+      await settle(); const r = await api('POST', './api/rollback').catch(e => ({ ok: false, error: e.message }));
+      if (!r.ok) return toast(r.error || 'Couldn’t go back');
+      toast(`Going back to v${r.version}…`);
+      for (let i = 0; i < 40; i++) { await new Promise(ok => setTimeout(ok, 500)); try { const u = await api('GET', './api/update-check?local=1'); if (u.current === r.version) return location.reload(); } catch { } }
+      return;
+    }
     if (a === 'quit') { await settle(); api('POST', './api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
     if (used(id) && !confirm(`Move everything in “${catName(id)}” to “${cats().find(c => c.id !== id).name}”?`)) return;

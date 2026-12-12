@@ -10,7 +10,7 @@
    Nothing here uses Claude. */
 (function () {
 'use strict';
-const VERSION = '3.0.7';
+const VERSION = '3.1.0';
 window.PODIUM_WEB = { version: VERSION };
 document.documentElement.classList.add('web');
 const BASE = new URL('./', document.currentScript ? document.currentScript.src : location.href);
@@ -36,6 +36,29 @@ const recGet = n => idb('recs', 'readonly', s => s.get(n));
 const recPut = r => idb('recs', 'readwrite', s => s.put(r));
 const recDel = n => idb('recs', 'readwrite', s => s.delete(n));
 window.PODIUM_WEB.recGet = recGet;
+
+/* ---------- backups: the data as it was before each day's first change, kept 30 days ---------- */
+const BK_RE = /^state-(\d{4}-\d{2}-\d{2})(?:-(manual|before-restore)-(\d+))?\.json$/;
+const kvKeys = () => idb('kv', 'readonly', s => s.getAllKeys());
+const bkDay = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+async function bkTake(kind) {
+  const day = bkDay(), name = kind === 'daily' ? `state-${day}.json` : `state-${day}-${kind}-${Date.now()}.json`;
+  if (kind === 'daily' && (await kvGet('bkLast')) === day) return null;
+  const cur = await kvGet('state'); if (!cur) return null;
+  await kvSet('backup:' + name, cur); if (kind === 'daily') await kvSet('bkLast', day);
+  const keys = (await kvKeys()).filter(k => typeof k === 'string' && k.startsWith('backup:')).map(k => k.slice(7)).filter(n => BK_RE.test(n));
+  const daily = keys.filter(n => !BK_RE.exec(n)[2]).sort(), extra = keys.filter(n => BK_RE.exec(n)[2]).sort();
+  for (const n of [...daily.slice(0, Math.max(0, daily.length - 30)), ...extra.slice(0, Math.max(0, extra.length - 10))]) await idb('kv', 'readwrite', s => s.delete('backup:' + n));
+  return name;
+}
+async function bkList() {
+  const keys = (await kvKeys()).filter(k => typeof k === 'string' && k.startsWith('backup:')).map(k => k.slice(7)).filter(n => BK_RE.test(n)), out = [];
+  for (const n of keys) {
+    const m = BK_RE.exec(n), o = await kvGet('backup:' + n), c = k => Array.isArray(o && o[k]) ? o[k].length : 0;
+    out.push({ name: n, day: m[1], kind: m[2] || 'daily', at: m[3] ? +m[3] : new Date(m[1] + 'T00:00:00').getTime(), size: JSON.stringify(o || {}).length, sum: { tasks: c('tasks'), flows: c('flows'), tourns: c('tourns'), rfds: c('rfds'), notes: c('notes'), prefSheets: c('prefSheets'), cutDocs: c('cutDocs') } });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
 // Ask the browser to keep this data (it may otherwise clear it when the phone runs low on space).
 if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => { });
 
@@ -91,7 +114,19 @@ async function route(url, init) {
   switch (p) {
     case '/api/state':
       if (m === 'GET') return json((await kvGet('state')) || {});
-      await kvSet('state', await bodyJSON(init)); return json({ ok: true });
+      await bkTake('daily'); await kvSet('state', await bodyJSON(init)); return json({ ok: true });
+    // daily backups, in this browser too (see server.js backupState)
+    case '/api/backups': return json({ dir: 'this browser', web: true, items: await bkList() });
+    case '/api/backups/now': { const n = await bkTake('manual'); return json(n ? { ok: true, name: n } : { error: 'Nothing to back up yet' }); }
+    case '/api/backups/restore': {
+      const name = String((await bodyJSON(init)).name || ''), data = BK_RE.test(name) ? await kvGet('backup:' + name) : null;
+      if (!data) return json({ error: 'That backup isn’t there any more' });
+      const before = await bkTake('before-restore'); await kvSet('state', data); return json({ ok: true, before });
+    }
+    case '/api/backups/file': {
+      const n = q('name') || '', data = BK_RE.test(n) ? await kvGet('backup:' + n) : null;
+      return data ? file(JSON.stringify(data, null, 2), 'application/json') : fail('Not found', 404);
+    }
     case '/api/update-check': return json({ current: VERSION, latest: VERSION, update: false, auto: false, platform: 'web', shell: 'web' });
     case '/api/update-notes': return json({ current: VERSION, notes: [] });
     case '/api/google/status': return json({ configured: false, connected: false, web: true });
