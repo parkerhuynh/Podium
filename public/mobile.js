@@ -2,14 +2,25 @@
    Under 700px wide (a phone, or a very narrow window) the sidebar doesn't fit. A bar along the bottom has the pages you
    use most in a round, and "More" opens the whole sidebar as a full-screen menu (every page, Team sync, light/dark). */
 (function () {
-  const TABS = [['home', 'home', 'Home'], ['flow', 'flow', 'Flow'], ['drills', 'drill', 'Drills'], ['tasks', 'tasks', 'Tasks']];
+  // Home, then your pinned pages (Settings → Pages, or ☆ in the sidebar), then Flow, Drills and Tasks, three in all
+  const DEF = ['flow', 'drills', 'tasks'];
+  let TABS = [];
   const bar = document.createElement('nav');
   bar.className = 'mtabs'; bar.setAttribute('aria-label', 'Pages');
-  bar.innerHTML = TABS.map(([v, i, l]) => `<button type="button" data-mt="${v}"><i data-ic="${i}"></i><span>${l}</span></button>`).join('')
-    + '<button type="button" data-mt="more" aria-haspopup="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>More</span></button>';
   document.body.appendChild(bar);
+  function build() {
+    const pins = (typeof S !== 'undefined' && S.settings && Array.isArray(S.settings.pins)) ? S.settings.pins : [];
+    const btn = v => document.querySelector(`.nav .v[data-view="${v}"]`);
+    const pick = [...new Set([...pins, ...DEF])].filter(v => btn(v) && !btn(v).hidden).slice(0, 3);
+    TABS = [['home', 'Home'], ...pick.map(v => [v, btn(v).querySelector('span').textContent])];
+    bar.innerHTML = TABS.map(([v, l]) => { const svg = btn(v) && btn(v).querySelector('svg.ic, i[data-ic]'); return `<button type="button" data-mt="${v}">${svg ? svg.outerHTML : ''}<span>${l}</span></button>`; }).join('')
+      + '<button type="button" data-mt="more" aria-haspopup="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>More</span></button>';
+    if (typeof paintIcons === 'function') paintIcons(bar);
+    sync();
+  }
+  window.refreshMobileTabs = build;
   const nav = document.querySelector('.nav');
-  const open = on => { document.body.classList.toggle('navopen', on); bar.querySelector('[data-mt="more"]').setAttribute('aria-expanded', on); sync(); };
+  const open = on => { document.body.classList.toggle('navopen', on); bar.querySelector('[data-mt="more"]')?.setAttribute('aria-expanded', on); sync(); };
   bar.addEventListener('click', e => {
     const b = e.target.closest('[data-mt]'); if (!b) return;
     if (b.dataset.mt === 'more') return open(!document.body.classList.contains('navopen'));
@@ -23,6 +34,6 @@
     bar.querySelectorAll('[data-mt]').forEach(b => b.classList.toggle('on', menu ? b.dataset.mt === 'more' : b.dataset.mt === v || (b.dataset.mt === 'more' && !TABS.some(t => t[0] === v))));
   }
   if (typeof go === 'function') { const go0 = go; go = function () { const r = go0.apply(this, arguments); sync(); return r; }; }
-  const paint = () => { if (typeof paintIcons === 'function') paintIcons(bar); sync(); };
+  const paint = () => { build(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
 })();
