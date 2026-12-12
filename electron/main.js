@@ -132,6 +132,22 @@ function createWindow() {
     if (/^https:\/\/accounts\.google\.com\//.test(url)) return;
     e.preventDefault(); shell.openExternal(url);
   });
+  // If the page itself crashes (out of memory, a graphics fault), note why in app.log and load it again, so the window
+  // never sits blank or gone while Podium keeps running in the background.
+  const note = msg => { try { fs.appendFileSync(path.join(HOME_DIR, 'app.log'), new Date().toISOString() + ' ' + msg + '\n'); } catch { } };
+  let crashes = [];
+  win.webContents.on('render-process-gone', (e, d) => {
+    note('page stopped: ' + (d && d.reason) + ' (exit ' + (d && d.exitCode) + ')');
+    if (quitting || !d || d.reason === 'clean-exit') return;
+    crashes = crashes.filter(t => Date.now() - t < 60000); crashes.push(Date.now());
+    if (crashes.length > 3) { dialog.showErrorBox('Podium keeps crashing', `Quit Podium (⌘Q) and open it again. What happened is noted in ${path.join(HOME_DIR, 'app.log')}.`); return; }
+    if (!win.isDestroyed()) { win.loadURL(ORIGIN + '/'); win.show(); }
+  });
+  win.on('unresponsive', () => {
+    note('page not responding');
+    dialog.showMessageBox(win, { type: 'warning', message: 'Podium isn’t responding', detail: 'Wait a little, or reload the page. Your saved work stays.', buttons: ['Wait', 'Reload'], defaultId: 0, cancelId: 0 })
+      .then(r => { if (r.response === 1 && !win.isDestroyed()) win.webContents.forcefullyCrashRenderer(); // the handler above loads it again }).catch(() => { });
+  });
   win.on('close', e => { if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   win.on('closed', () => { win = null; });
 }
