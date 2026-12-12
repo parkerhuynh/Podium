@@ -2102,7 +2102,8 @@ async function recApi(req, res, u, p, m) {
     const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     const head = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', ...SEC_HEADERS };
     if (r && size && (r[1] !== '' || r[2] !== '')) {
-      let a = r[1] === '' ? size - +r[2] : +r[1], b = r[1] !== '' && r[2] !== '' ? +r[2] : size - 1;
+      // an open-ended range gets 4 MB at a time, so each answer ends and frees its connection (the player asks for more)
+      let a = r[1] === '' ? size - +r[2] : +r[1], b = r[1] !== '' && r[2] !== '' ? +r[2] : r[1] !== '' ? Math.min(size - 1, +r[1] + 4 * 1024 * 1024 - 1) : size - 1;
       a = Math.max(0, a); b = Math.min(size - 1, b);
       if (a > b) { res.writeHead(416, { 'Content-Range': `bytes */${size}`, ...SEC_HEADERS }); return res.end(); }
       res.writeHead(206, { ...head, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
