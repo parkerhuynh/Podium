@@ -72,7 +72,7 @@ function fcardRow(c, i) {
       ${!open && c.snippet ? `<div class="fssnip">${fmark(esc(c.snippet))}</div>` : ''}</div>
     </div>
     ${open ? `<div class="fsbody">${open === 1 ? 'Loading…' : open.error ? esc(open.error) : cardBox(open)}
-      <div class="actions"><button class="btn solid" data-fcopy="${i}">Copy card</button><button class="btn" data-fofile="${i}">Open file</button><button class="btn" data-freveal="${i}">Show in folder</button></div></div>` : ''}
+      <div class="actions"><button class="btn solid" data-fcopy="${i}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-fcut="${i}">Add to Card cutter</button>` : ''}<button class="btn" data-fofile="${i}">Open file</button><button class="btn" data-freveal="${i}">Show in folder</button></div></div>` : ''}
   </div>`;
 }
 function ffileRow(f, i) {
@@ -154,7 +154,7 @@ document.addEventListener('keydown', e => {
   if (e.target.matches?.('[data-fopen]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-fpos],[data-fscan],[data-ffolders],[data-fpick],[data-funfold],[data-faddpath],[data-faddsug],[data-fopen],[data-fcopy],[data-fofile],[data-freveal],[data-fin],[data-fclear],[data-seg="fskind"] button');
+  const t = e.target.closest('[data-fpos],[data-fscan],[data-ffolders],[data-fpick],[data-funfold],[data-faddpath],[data-faddsug],[data-fopen],[data-fcopy],[data-fcut],[data-fofile],[data-freveal],[data-fin],[data-fclear],[data-seg="fskind"] button');
   if (!t) return;
   const r = fs_.res, item = i => r && (fs_.all || r.results)[+i];
   if (t.closest('[data-seg="fskind"]')) { fs_.kind = t.dataset.v; return fsearch(); }
@@ -176,6 +176,7 @@ document.addEventListener('click', async e => {
     if (fs_.open[key]) paintFiles();
     return;
   }
+  if (t.dataset.fcut !== undefined) { const c = item(t.dataset.fcut), card = fs_.open[c.file + '#' + c.ci]; if (card && card.text !== undefined) cutAddCards([card]); return; }
   if (t.dataset.fcopy !== undefined) { const c = item(t.dataset.fcopy), card = fs_.open[c.file + '#' + c.ci]; if (card && card.text !== undefined) fcopy(c, card); return; }
   if (t.dataset.fofile !== undefined || t.dataset.freveal !== undefined) {
     const f = item(t.dataset.fofile ?? t.dataset.freveal);

@@ -10,7 +10,7 @@
    Nothing here uses Claude. */
 (function () {
 'use strict';
-const VERSION = '3.0.6';
+const VERSION = '3.0.7';
 window.PODIUM_WEB = { version: VERSION };
 document.documentElement.classList.add('web');
 const BASE = new URL('./', document.currentScript ? document.currentScript.src : location.href);
@@ -108,6 +108,7 @@ async function route(url, init) {
     }
     case '/api/rfds/docx': return file(PodiumOffice.rfdDocx(await bodyJSON(init)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     case '/api/notes/docx': return file(PodiumOffice.notesDocx(await bodyJSON(init)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    case '/api/cut/docx': return file(PodiumOffice.cutDocx(await bodyJSON(init)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     case '/api/notes/import': { try { return json(await PodiumOffice.notesImport(await bodyJSON(init))); } catch { return json({ error: 'Couldn’t read that Word file.' }); } }
     case '/api/drill/doc': { const b = await bodyJSON(init); try { return json(await PodiumOffice.drillDoc(String(b.name || ''), String(b.data || ''))); } catch { return json({ error: 'Couldn’t read that file.' }); } }
     case '/api/prefs/import': {

@@ -294,6 +294,19 @@ function notesDocx(b) {
   const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(NOTE_STYLES) : d]));
 }
+function cutDocx(b) {
+  const rpr = f => (f & 2 || f & 8 ? '<w:b/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '')
+    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? '<w:highlight w:val="yellow"/>' : '');
+  let body = '';
+  for (const p of Array.isArray(b.paras) ? b.paras.slice(0, 50000) : []) {
+    const lv = Math.max(0, Math.min(4, +p.level || 0)), runs = (Array.isArray(p.runs) ? p.runs : []).filter(r => Array.isArray(r) && r[1]);
+    if (lv) { body += `<w:p><w:pPr><w:pStyle w:val="Heading${lv}"/></w:pPr>${wrun(runs.map(r => String(r[1])).join(''), p.an ? '<w:i/>' : '')}</w:p>`; continue; }
+    body += `<w:p>${runs.map(([f, t]) => wrun(String(t), rpr(+f || 0))).join('')}</w:p>`;
+  }
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const styles = NEW_STYLES.replace(/Times New Roman/g, 'Calibri');
+  return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(styles) : d]));
+}
 /* ---- end of the server.js copies ---- */
 async function unzipText(bytes, want) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = {};
@@ -316,6 +329,7 @@ window.PodiumOffice = {
   safeFileName: n => safeFileName(n),
   rfdDocx: b => rfdDocx(b),
   notesDocx: b => notesDocx(b),
+  cutDocx: b => cutDocx(b),
   // Notes import: a Word file works here; a Google Docs link needs the desktop app (Google doesn't let pages fetch it).
   async notesImport(b) {
     if (!b || !b.data) return { error: 'In the browser, open the doc in Google Docs, use File → Download → Microsoft Word, then pick that file here. Importing by link needs the Podium desktop app.' };

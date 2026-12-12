@@ -118,7 +118,7 @@ function askName(after) {
     if (h === 'sample' && typeof sampleRound === 'function') return sampleRound();
     if (h === 'upcoming') { tu.id = 'upcoming'; return go('tourn'); }
     if (h === 'newround') { go('flow'); return openRoundForm(); }
-    if (h === 'cut') { ui.prepTab = 'cutting'; return go('prep'); }
+    if (h === 'cut') return go(pageOn('cut') ? 'cut' : 'cards');
     if (h === 'drillroutine') { DR.tab = 'drills'; go('drills'); DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); return drTimerGo(true); }
     if (h === 'drillspeed') { DR.tab = 'speed'; return go('drills'); }
     if (h === 'drills') { DR.tab = (S.drill && S.drill.tests && S.drill.tests.length) ? DR.tab : 'test'; return go('drills'); }
@@ -154,7 +154,13 @@ function cmdkItems() {
   const drill = (tab, then) => () => { DR.tab = tab; go('drills'); if (then) then(); };
   add('Do', 'New task', '', () => { go('tasks'); setTimeout(() => $('#addTitle')?.focus(), 30); }, 'N', 'add todo');
   add('Do', 'New round', 'Start a flow', () => { go('flow'); openRoundForm(); });
-  add('Do', 'Cut a card', 'Debate prep', () => { ui.prepTab = 'cutting'; go('prep'); });
+  if (pageOn('cut')) {
+    add('Do', 'Cut a card', 'Card cutter', () => go('cut'), '', 'cardmirror verbatim cutter evidence underline highlight');
+    add('Do', 'New cut file', 'Card cutter', () => { go('cut'); $('[data-cx=new]')?.click(); }, '', 'doc verbatim');
+    add('Do', 'Get an article to cut', 'Card cutter', () => { go('cut'); setTimeout(() => $('#cxUrl')?.focus(), 30); }, '', 'link url pdf');
+    for (const d of S.cutDocs || []) add('Cut file', d.name, d.id === S.cutSpeech ? 'Speech doc' : 'Card cutter', () => { S.cutDocId = d.id; go('cut'); });
+  }
+  add('Do', 'Turn pages on or off', 'Settings → Pages', () => { ui.setTab = 'pages'; openAppSettings(); }, '', 'research map card cutter hide show sidebar');
   add('Do', 'New tournament', '', () => { go('tourn'); tEdit(); });
   add('Do', 'Find a tournament on Tabroom', 'Upcoming', () => { tu.id = 'upcoming'; go('tourn'); });
   add('Do', 'Start a file checklist', 'DA, CP, K, T…', () => { go('tasks'); setTimeout(() => $('#fcType')?.focus(), 30); });
@@ -185,7 +191,7 @@ function cmdkItems() {
   for (const f of (S.flows || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0))) add('Flow', flowTitle(f), f.date || '', () => { ui.flowId = f.id; ui.sheetId = null; go('flow'); });
   for (const l of S.fileLists || []) add('Checklist', l.name, `${l.parts.filter(p => p.done).length}/${l.parts.length} done`, () => go('tasks'));
   for (const n of (S.notes || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))) add('Note', ntTitle(n), ntWhen(n.updated), () => { nu.id = n.id; nu.open = true; go('notes'); });
-  for (const b of S.boards || []) add('Map', b.name, 'Research map board', () => { ui.boardId = b.id; go('map'); });
+  if (pageOn('map')) for (const b of S.boards || []) add('Map', b.name, 'Research map board', () => { ui.boardId = b.id; go('map'); });
   for (const t of S.tasks.filter(t => !t.done)) add('Task', t.title, t.date ? upFmt(t.date) : '', () => openTask(t.id));
   return out;
 }
@@ -220,7 +226,7 @@ function openCmdk() {
 }
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); return $('#cmdk') ? $('#cmdk').remove() : openCmdk(); }
-  if (e.key === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input,textarea,select,[contenteditable]') && !$('#cmdk') && ui.view !== 'flow' && !(typeof cutHere === 'function' && cutHere())) { e.preventDefault(); go('home'); }
+  if (e.key === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input,textarea,select,[contenteditable]') && !$('#cmdk') && ui.view !== 'flow') { e.preventDefault(); go('home'); }
 }, true);
 
 /* ---------- ?: every keyboard shortcut in one panel ---------- */
@@ -248,7 +254,11 @@ function openKeys() {
       [k('Space'), 'Starts or stops speed words, the timer, the WPM test or a recording.'], [k('←') + ' ' + k('→'), 'Back or ahead in speed words, the next card or tongue twister.'],
       [k('↑') + ' ' + k('↓'), 'Faster or slower in speed words.'], [k('Esc'), 'Leaves focus mode.'],
     ])}
-    ${sec('Cut a card', [[k('F9') + ' or ' + k('U'), 'Underline.'], [k('F10') + ' or ' + k('E'), 'Emphasis.'], [k('F11') + ' or ' + k('H'), 'Highlight.'], [k('F12') + ' or ' + k('X'), 'Clears the formatting.'], [k(MODK + 'Z'), 'Undo.']])}
+    ${sec('Card cutter (while typing in the doc)', [[k('F2'), 'Pastes plain text.'], [k('F3'), 'Condenses the selected paragraphs, or the card’s text, into one. ' + k('Shift+F3') + ' changes case.'],
+      [k('F4') + ' ' + k('F5') + ' ' + k('F6') + ' ' + k('F7'), 'Pocket, Hat, Block, Tag. ' + k(MODK + 'F7') + ' makes an analytic. Press again to go back to text.'],
+      [k('F8'), 'Cite (the author and date). ' + k('Alt+F8') + ' copies the cite of the card above. ' + k('Alt+Shift+F8') + ' makes a new card from the selected text.'],
+      [k('F9') + ' or ' + k(MODK + 'U'), 'Underline.'], [k('F10'), 'Emphasis.'], [k('F11'), 'Highlight.'], [k('F12'), 'Clears formatting (a second press clears highlighting too).'],
+      [k(MODK + 'B'), 'Bold.'], [k(MODK + '8'), 'Shrinks what isn’t underlined in the card, or grows it back.'], [k('`'), 'Sends the card to your speech doc.'], [k(MODK + 'Z'), 'Undo.']])}
     ${sec('Flow', [['Flow has its own keys for writing and marking.', '<button class="link" data-keysflow>How to flow</button>']])}`, 'keys');
   $('[data-keysflow]', drawer)?.addEventListener('click', () => { go('flow'); openFlowHelp(); });
 }

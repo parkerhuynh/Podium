@@ -122,6 +122,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
 @keyframes btEm{0%{transform:scale(1)}45%{transform:scale(1.16)}100%{transform:scale(1)}}
 #boot .bt-card.ff *{transition-delay:0s!important;transition-duration:.25s!important;animation-delay:0s!important;animation-duration:.2s!important}
 #boot .bt-card.reset *{transition:none!important;animation:none!important}
+#boot.replay .bt-card,#boot.replay .bt-steps,#boot.replay .bt-note,#boot.replay .bt-start,#boot.replay .bt-hint.l{display:none}
 #boot .bt-note{margin-top:12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;opacity:0;transition:opacity .5s}
 #boot.ready .bt-note{opacity:.35}
 /* Start pressed */
@@ -169,7 +170,9 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
     } catch { }
   }
 
-  function show(version, finish) {
+  // opts.replay: a replay (Settings › About, or every launch): the boot sequence only, without the card being cut
+  function show(version, finish, opts) {
+    const replay = !!(opts && opts.replay);
     if (!document.getElementById('bootCss')) { const st = document.createElement('style'); st.id = 'bootCss'; st.textContent = CSS; document.head.appendChild(st); }
     const box = document.createElement('div');
     box.id = 'boot'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'bootH');
@@ -191,6 +194,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
       <div class="bt-pct" aria-hidden="true"><span>Booting</span><span class="n">000%</span></div><div class="bt-bar" aria-hidden="true"><i></i></div>
       <button class="bt-skip" type="button" tabindex="-1">Skip ›</button>
       <div class="bt-hint l" aria-hidden="true">Podium${version ? ' ' + version : ''} · first launch</div><div class="bt-hint r" aria-hidden="true">Press Enter</div>`;
+    if (replay) box.classList.add('replay');
     document.body.appendChild(box);
     const $b = s => box.querySelector(s);
     const start = $b('.bt-start'), log = $b('.bt-log'), bar = $b('.bt-bar i'), pct = $b('.bt-pct .n'), ring = $b('.r2'), logo = $b('.bt-logo'), skip = $b('.bt-skip');
@@ -282,10 +286,40 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
       later(() => end(false), DUR + 1250);
     }
     start.onclick = go;
+    if (replay) { later(go, RM() ? 0 : 900); active = box; return; }
     cut(false);
     setTimeout(() => !ready && card.focus({ preventScroll: true }), 80);
     active = box;
   }
+
+  // First launch: pick how Podium looks (light or dark, and a style). Everything can be changed later in Settings › Look.
+  function pickLook() {
+    return new Promise(done => {
+      if (typeof UI_PACKS === 'undefined' || typeof S === 'undefined') return done();
+      const mode = () => (typeof themeMode === 'function' ? themeMode() : 'system'), pack = () => S.settings.uiPack || 'podium';
+      const box = document.createElement('div'); box.id = 'lookpick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'lookH');
+      const paint = () => {
+        box.innerHTML = `<div class="lp-card"><div class="lbl">Welcome to Podium</div><h2 id="lookH">How should it look?</h2>
+          <p class="note">Pick a background and a style. You can change both any time in Settings › Look.</p>
+          <div class="lbl">Background</div><div class="seg lp-mode">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match my computer']].map(([k, n]) => `<button type="button" data-lpm="${k}" class="${mode() === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+          <div class="lbl">Style</div><div class="uipacks">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${pack() === k ? 'on' : ''}" data-lpp="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${n}</button>`).join('')}</div>
+          <div class="actions"><button type="button" class="btn solid" data-lpgo>Continue</button></div></div>`;
+      };
+      paint(); document.body.appendChild(box); requestAnimationFrame(() => box.classList.add('on'));
+      const focusGo = () => { const b = box.querySelector('[data-lpgo]'); b && b.focus({ preventScroll: true }); };
+      setTimeout(focusGo, 60);
+      const keys = e => { if (!box.isConnected) return; e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && !e.target.closest('[data-lpm],[data-lpp]'))) { e.preventDefault(); close(); } };
+      window.addEventListener('keydown', keys, true);
+      const close = () => { window.removeEventListener('keydown', keys, true); try { save(); } catch { } box.classList.remove('on'); setTimeout(() => { box.remove(); done(); }, 250); };
+      box.onclick = e => {
+        const m = e.target.closest('[data-lpm]'), pk = e.target.closest('[data-lpp]');
+        if (m && typeof setTheme === 'function') { setTheme(m.dataset.lpm); paint(); return box.querySelector(`[data-lpm="${m.dataset.lpm}"]`).focus(); }
+        if (pk) { const v = pk.dataset.lpp; if (v === 'podium') delete S.settings.uiPack; else S.settings.uiPack = v; if (typeof applyA11y === 'function') applyA11y(); paint(); return box.querySelector(`[data-lpp="${v}"]`).focus(); }
+        if (e.target.closest('[data-lpgo]')) close();
+      };
+    });
+  }
+  window.pdPickLook = pickLook;
 
   // Called by app.js once the data has loaded. Resolves when the beta notice may show.
   window.pdBootGate = function (wasUser) {
@@ -307,9 +341,9 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
           try { S.settings.booted = true; save(); } catch { }
           if (seamless) document.body.classList.add('fromboot');
           release();
-          // the opening animation runs about two seconds; bring the beta notice in as it ends
-          setTimeout(resolve, RM() ? 0 : 1500);
-        });
+          // the opening animation runs about two seconds; then, on the very first launch, pick a look; then the beta notice
+          setTimeout(() => (seen ? Promise.resolve() : pickLook()).then(resolve), RM() ? 0 : 1700);
+        }, { replay: seen });
       });
     });
   };
@@ -326,7 +360,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
         document.body.insertAdjacentHTML('afterbegin', INTRO);
         document.body.classList.add('intro', 'fromboot');
         setTimeout(() => { document.getElementById('intro')?.remove(); document.body.classList.remove('intro'); }, 2000);
-      });
+      }, { replay: true });
     });
   };
 })();
