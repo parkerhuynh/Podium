@@ -1483,7 +1483,7 @@ body.full .fullbtn{display:block;opacity:.8}
 .recitem{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--fg);border-top:0;text-align:left;background:var(--bg);color:inherit;cursor:pointer}
 .recitem.on{background:var(--fg);color:var(--bg)}
 .recth{flex:none;width:80px;height:45px;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
-.recth video{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.recth video,.recth img{width:100%;height:100%;object-fit:cover;pointer-events:none}
 .recth .ic{width:22px;height:22px;stroke:#fff}
 .recth .ifaud{display:none;position:absolute}
 .recitem.aud .recth video{visibility:hidden}.recitem.aud .recth .ifaud{display:block}
