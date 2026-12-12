@@ -42,8 +42,15 @@ jobs:
             echo "build=false" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  # The tests must pass before a release is built. Apps only update to a version once its release exists,
+  # so a failing test also stops the update from reaching anyone (server.js, isReleased).
+  test:
     needs: version
+    if: needs.version.outputs.build == 'true'
+    uses: ./.github/workflows/test.yml
+
+  build:
+    needs: [version, test]
     if: needs.version.outputs.build == 'true'
     strategy:
       fail-fast: false

@@ -14,7 +14,10 @@ const ORIGIN = `http://${HOST}:${PORT}`;
 const ALLOWED_ORIGINS = [ORIGIN, `http://localhost:${PORT}`];
 const ROOT = __dirname;
 const PUB = path.join(ROOT, 'public');
-const DATA = path.join(ROOT, 'data');
+// PODIUM_DATA moves the data folder (the tests use a throwaway one; an update's trial start uses an empty one).
+const DATA = process.env.PODIUM_DATA ? path.resolve(process.env.PODIUM_DATA) : path.join(ROOT, 'data');
+// A trial start of freshly downloaded code (see verifyStaged): answer requests, touch nothing outside DATA.
+const SELFTEST = !!process.env.PODIUM_SELFTEST;
 // Set when Podium runs inside its desktop app (electron/main.js). The app has its own window and Dock icon,
 // so the browser launcher, the ~/Applications script app and the login item aren't used.
 const DESKTOP = process.env.PODIUM_SHELL === 'electron';
@@ -33,6 +36,25 @@ if (typeof fetch !== 'function') {
 }
 
 fs.mkdirSync(BACKUPS, { recursive: true });
+
+/* ---------------- crashes ---------------- */
+// A bug in one feature shouldn't take the whole app down. Note what went wrong in data/crash.log and keep serving.
+// If errors pile up (more than 5 in a minute), quit instead: the desktop app starts a fresh server (electron/main.js).
+const CRASH_LOG = path.join(DATA, 'crash.log');
+let crashTimes = [];
+function noteCrash(kind, err) {
+  const line = `${new Date().toISOString()} ${kind} (Podium ${(readJSONSync(path.join(ROOT, 'package.json')).version) || '?'}): ${(err && err.stack) || err}\n`;
+  console.error(line.trim());
+  try { const st = fs.statSync(CRASH_LOG); if (st.size > 1e6) fs.renameSync(CRASH_LOG, CRASH_LOG + '.old'); } catch { }
+  try { fs.appendFileSync(CRASH_LOG, line, { mode: 0o600 }); } catch { }
+}
+process.on('uncaughtException', err => {
+  noteCrash('uncaught error', err);
+  if (err && err.code === 'EADDRINUSE') return; // the port handler below deals with these
+  crashTimes = crashTimes.filter(t => Date.now() - t < 60000); crashTimes.push(Date.now());
+  if (crashTimes.length > 5) { noteCrash('quitting', 'too many errors in a minute'); process.exit(70); }
+});
+process.on('unhandledRejection', err => noteCrash('unhandled promise rejection', err));
 // Logos: a free, volunteer-run card database. Search words go there; it uses no Claude.
 const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
 const logosCache = new Map(); // filled from data/logos-cache.json once DATA exists (see loadLogosCache)
@@ -52,26 +74,117 @@ function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); 
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 
 /* ---------------- updates from GitHub ---------------- */
+// How an update reaches you:
+// 1. A new version on main only counts once its release exists (the vX.Y.Z tag the Desktop app workflow makes
+//    after the tests and both installers pass). Until then the update check says you're up to date.
+// 2. The code comes from that tag, not from main, so it is exactly what was tested.
+// 3. The download is unpacked inside Podium's folder and started once on a spare port with an empty data folder
+//    (a "trial start"). If it doesn't start and answer, nothing is changed.
+// 4. Only then is each file or folder swapped in by renaming, and the old ones are kept in .previous/. If the swap
+//    fails part way, the old ones are put back. Files the new version dropped are gone instead of lingering.
+// 5. If the new version keeps crashing right after an update, the desktop app puts .previous/ back (electron/main.js).
 const PKG_URL = process.env.UPDATE_PKG_URL || `https://raw.githubusercontent.com/${REPO}/main/package.json`;
 const NOTES_URL = PKG_URL.replace(/package\.json$/, 'public/changelog.json');
 let notesCache = null;
-const ZIP_URL = process.env.UPDATE_ZIP_URL || `https://codeload.github.com/${REPO}/zip/refs/heads/main`;
+// {v} is the version. With UPDATE_ZIP_URL set (tests), that zip is used and there is no release check.
+const ZIP_URL = process.env.UPDATE_ZIP_URL || `https://codeload.github.com/${REPO}/zip/refs/tags/v{v}`;
+const RELEASED_URL = process.env.UPDATE_RELEASED_URL || (process.env.UPDATE_PKG_URL ? '' : `https://raw.githubusercontent.com/${REPO}/v{v}/package.json`);
+const PREV_DIR = path.join(ROOT, '.previous'), STAGE_DIR = path.join(ROOT, '.update-staging');
+const UPDATE_MARK = path.join(DATA, 'update-pending.json'); // read by electron/main.js to roll back a crashing update
+const KEEP = new Set(['data', 'google-credentials.json', '.git', 'node_modules', '.previous', '.update-staging']);
 const autoUpdateOn = () => { const st = readJSONSync(STATE_FILE); return !(st.settings && st.settings.autoUpdate === false); };
+const released = new Map(); // version -> true once its tag is seen
+async function isReleased(v) {
+  if (!RELEASED_URL || released.get(v)) return true;
+  try {
+    const r = await fetch(RELEASED_URL.replace('{v}', v) + '?t=' + Date.now(), { signal: AbortSignal.timeout(6000), headers: { 'Cache-Control': 'no-cache' } });
+    if (r.ok && (await r.json()).version === v) { released.set(v, true); return true; }
+  } catch { }
+  return false;
+}
+let pendingVersion = null; // on main but not released yet
 async function latestVersion() {
   if (!REPO && !process.env.UPDATE_PKG_URL) return null;
   const r = await fetch(PKG_URL + '?t=' + Date.now(), { signal: AbortSignal.timeout(6000), headers: { 'Cache-Control': 'no-cache' } });
   if (!r.ok) throw new Error('GitHub answered ' + r.status);
-  return (await r.json()).version;
+  const v = (await r.json()).version;
+  if (v && newer(v, PKG.version) && !(await isReleased(v))) { pendingVersion = v; return PKG.version; }
+  pendingVersion = null;
+  return v;
+}
+const freePort = () => new Promise((ok, bad) => { const t = http.createServer(); t.once('error', bad); t.listen(0, HOST, () => { const p = t.address().port; t.close(() => ok(p)); }); });
+// Start the downloaded server.js once on a spare port with an empty data folder, and check that it answers.
+async function verifyStaged(dir, v) {
+  for (const f of ['server.js', 'package.json', 'public/index.html', 'public/app.js']) if (!fs.existsSync(path.join(dir, f))) throw new Error('The download is missing ' + f);
+  execFileSync(process.execPath, ['--check', path.join(dir, 'server.js')], { stdio: 'ignore', timeout: 30000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+  const port = await freePort(), data = fs.mkdtempSync(path.join(os.tmpdir(), 'podium-trial-'));
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', PORT: String(port), PODIUM_DATA: data, PODIUM_SELFTEST: '1', DD_NO_AUTOUPDATE: '1' };
+  delete env.PODIUM_SHELL;
+  const child = spawn(process.execPath, [path.join(dir, 'server.js')], { cwd: dir, env, stdio: 'ignore', windowsHide: true });
+  let exited = null; child.on('exit', c => { exited = c; });
+  try {
+    for (let t0 = Date.now(); Date.now() - t0 < 30000;) {
+      if (exited !== null) throw new Error('The new version quit on its trial start (' + exited + ')');
+      try {
+        const r = await fetch(`http://${HOST}:${port}/api/update-check?local=1`, { signal: AbortSignal.timeout(2000) });
+        const j = await r.json();
+        if (j.current !== v) throw new Error('The new version says it is ' + j.current);
+        const page = await fetch(`http://${HOST}:${port}/`, { signal: AbortSignal.timeout(2000) });
+        if (!page.ok) throw new Error('The new version’s page answered ' + page.status);
+        return true;
+      } catch (e) { if (/new version/.test(e.message)) throw e; }
+      await new Promise(r => setTimeout(r, 250));
+    }
+    throw new Error('The new version didn’t start within 30 seconds');
+  } finally {
+    try { child.kill(); } catch { }
+    try { fs.rmSync(data, { recursive: true, force: true }); } catch { }
+  }
+}
+// On Windows a rename fails while anything (an antivirus scan, say) has a file open: wait a moment and try again.
+function renameRetry(a, b) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(a, b); } catch (e) {
+      if (i >= 10 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * (i + 1));
+    }
+  }
+}
+// Swap each top-level entry of dir into ROOT by renaming, keeping the old ones in .previous/. All or nothing.
+function swapIn(dir, from, to) {
+  fs.rmSync(PREV_DIR, { recursive: true, force: true }); fs.mkdirSync(PREV_DIR);
+  const done = []; // [name, hadOld]. Inside a swapped folder (public/), files the new version dropped are gone too.
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (KEEP.has(name)) continue;
+      const cur = path.join(ROOT, name), had = fs.existsSync(cur);
+      if (had) renameRetry(cur, path.join(PREV_DIR, name));
+      done.push([name, had]);
+      renameRetry(path.join(dir, name), cur);
+    }
+  } catch (e) {
+    // put everything back the way it was
+    for (const [name, had] of done.reverse()) {
+      try {
+        fs.rmSync(path.join(ROOT, name), { recursive: true, force: true });
+        if (had) renameRetry(path.join(PREV_DIR, name), path.join(ROOT, name));
+      } catch { }
+    }
+    throw new Error('Couldn’t replace Podium’s files (' + e.message + '). Nothing was changed.');
+  }
+  fs.writeFileSync(path.join(PREV_DIR, 'VERSION'), String(from));
+  try { fs.writeFileSync(UPDATE_MARK, JSON.stringify({ from, to, at: Date.now() })); } catch { }
 }
 let updating = false;
-// Download the newest code and copy it over this folder. Your data/ folder and
-// google-credentials.json are never touched (the download doesn't contain them, and they're skipped anyway).
+// Download the newest released code, try it, and swap it in. Your data/ folder and google-credentials.json are never touched.
 async function applyUpdate() {
   if (updating) throw new Error('Already updating');
   updating = true;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'debate-desk-'));
   try {
-    const r = await fetch(ZIP_URL, { signal: AbortSignal.timeout(60000) });
+    const want = await latestVersion();
+    if (!want || !newer(want, PKG.version)) throw new Error(pendingVersion ? `Podium ${pendingVersion} is still being built. Try again in a few minutes.` : 'Already up to date');
+    const r = await fetch(ZIP_URL.replace('{v}', want), { signal: AbortSignal.timeout(60000) });
     if (!r.ok) throw new Error('Download failed (' + r.status + ')');
     const zip = path.join(tmp, 'dd.zip');
     fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
@@ -83,15 +196,32 @@ async function applyUpdate() {
     if (!src) throw new Error('The download doesn’t look like Podium');
     const v = readJSONSync(path.join(src, 'package.json')).version;
     if (!v || !newer(v, PKG.version)) throw new Error('Already up to date');
-    const skip = new Set(['data', 'google-credentials.json', '.git', 'node_modules']);
-    fs.cpSync(src, ROOT, { recursive: true, force: true, filter: f => !skip.has(path.relative(src, f).split(path.sep)[0]) });
-    for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(ROOT, f), 0o755); } catch { }
+    if (v !== want && !process.env.UPDATE_ZIP_URL) throw new Error(`The download is ${v}, not ${want}`);
+    // unpack next to the running copy (same disk, so the swap is a rename), without the parts that stay
+    fs.rmSync(STAGE_DIR, { recursive: true, force: true });
+    fs.cpSync(src, STAGE_DIR, { recursive: true, filter: f => !KEEP.has(path.relative(src, f).split(path.sep)[0]) });
+    for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(STAGE_DIR, f), 0o755); } catch { }
+    await verifyStaged(STAGE_DIR, v);
+    swapIn(STAGE_DIR, PKG.version, v);
     if (process.platform === 'darwin' && hasMacApp() && !DESKTOP) try { installMacApp(); } catch { }
     return v;
   } finally {
     updating = false;
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }
+    try { fs.rmSync(STAGE_DIR, { recursive: true, force: true }); } catch { }
   }
+}
+// Put back the version kept in .previous/ (after an update that doesn't work). Returns the version restored.
+function rollBack() {
+  const v = fs.readFileSync(path.join(PREV_DIR, 'VERSION'), 'utf8').trim();
+  for (const name of fs.readdirSync(PREV_DIR)) {
+    if (name === 'VERSION') continue;
+    fs.rmSync(path.join(ROOT, name), { recursive: true, force: true });
+    renameRetry(path.join(PREV_DIR, name), path.join(ROOT, name));
+  }
+  fs.rmSync(PREV_DIR, { recursive: true, force: true });
+  try { fs.rmSync(UPDATE_MARK, { force: true }); } catch { }
+  return v;
 }
 // Start a fresh copy of the server (running the new code) and quit this one.
 function relaunch(open) {
@@ -293,10 +423,14 @@ function lockDown() {
   try { for (const n of fs.readdirSync(DATA)) { const f = path.join(DATA, n); try { if (fs.lstatSync(f).isFile()) fs.chmodSync(f, 0o600); } catch { } } } catch { }
   try { if (fs.existsSync(CRED_FILE)) fs.chmodSync(CRED_FILE, 0o600); } catch { }
 }
+// Write to a temporary file, flush it to the disk, then rename it over the old one: a crash or a power cut
+// mid-save leaves either the old file or the new one, never half of one.
+let tmpN = 0;
 function writeJSON(f, v) {
-  const tmp = f + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(v, null, 2), { mode: 0o600 }); // only you can read your data and sign-in tokens
-  fs.renameSync(tmp, f);
+  const tmp = `${f}.${process.pid}.${++tmpN}.tmp`;
+  const fd = fs.openSync(tmp, 'w', 0o600); // only you can read your data and sign-in tokens
+  try { fs.writeSync(fd, JSON.stringify(v, null, 2)); try { fs.fsyncSync(fd); } catch { } } finally { fs.closeSync(fd); }
+  try { fs.renameSync(tmp, f); } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { } throw e; }
 }
 
 // Other websites may not show Podium inside a frame (click-tricking), guess file types, or see where links came from.
@@ -320,7 +454,29 @@ function readBody(req) {
 }
 
 /* ---------------- state ---------------- */
+// Your saved state. If state.json can't be read (cut short by a disk problem, say), use the last good copy
+// instead of starting empty, because an empty start would then be saved over everything.
+const STATE_GOOD = STATE_FILE + '.bak'; // the copy before the last save
+function loadState() {
+  if (!fs.existsSync(STATE_FILE)) return {};
+  const tries = [STATE_FILE, STATE_GOOD];
+  try { tries.push(...fs.readdirSync(BACKUPS).filter(f => /^state-.*\.json$/.test(f)).sort().reverse().map(f => path.join(BACKUPS, f))); } catch { }
+  for (const f of tries) {
+    try {
+      const v = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        if (f !== STATE_FILE) {
+          noteCrash('state.json unreadable', 'using ' + path.basename(f) + ' instead');
+          try { fs.copyFileSync(STATE_FILE, STATE_FILE + '.broken-' + Date.now()); } catch { }
+        }
+        return v;
+      }
+    } catch { }
+  }
+  return {};
+}
 function saveState(state) {
+  try { if (fs.existsSync(STATE_FILE)) { JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); fs.copyFileSync(STATE_FILE, STATE_GOOD); } } catch { } // keep the old copy only if it was whole
   writeJSON(STATE_FILE, state);
   const day = new Date().toISOString().slice(0, 10);
   const b = path.join(BACKUPS, `state-${day}.json`);
@@ -515,8 +671,14 @@ async function handleApi(req, res, u) {
     return send(res, 200, await sendToSpeechDoc(items));
   }
 
-  if (p === '/api/state' && m === 'GET') return send(res, 200, readJSON(STATE_FILE, {}));
-  if (p === '/api/state' && (m === 'PUT' || m === 'POST')) { saveState(await readBody(req)); return send(res, 200, { ok: true }); }
+  // tests only (trial starts and the test suite): an error outside any request, which must be noted, not fatal
+  if (SELFTEST && p === '/api/selftest/throw' && m === 'POST') { setTimeout(() => { throw new Error('selftest: an error outside a request'); }); return send(res, 200, { ok: true }); }
+  if (p === '/api/state' && m === 'GET') return send(res, 200, loadState());
+  if (p === '/api/state' && (m === 'PUT' || m === 'POST')) {
+    const b = await readBody(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
+    saveState(b); return send(res, 200, { ok: true });
+  }
 
   if (p === '/api/cards/search' || p === '/api/cards/card') {
     const search = p.endsWith('search');
@@ -540,7 +702,9 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/update-check') {
     const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && (DESKTOP || hasMacApp()), pwa: process.platform === 'darwin' && !!macShim(), shell: DESKTOP ? 'electron' : 'browser' };
-    try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } } catch (e) { out.error = e.message; }
+    if (u.searchParams.get('local')) return send(res, 200, out); // just "are you there, which version" (the desktop app's health check, trial starts)
+    try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } if (pendingVersion) out.pending = pendingVersion; } catch (e) { out.error = e.message; }
+    if (fs.existsSync(path.join(PREV_DIR, 'VERSION'))) try { out.previous = fs.readFileSync(path.join(PREV_DIR, 'VERSION'), 'utf8').trim(); } catch { }
     return send(res, 200, out);
   }
 
@@ -560,6 +724,14 @@ async function handleApi(req, res, u) {
   if (p === '/api/update' && m === 'POST') {
     let v;
     try { v = await applyUpdate(); } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    send(res, 200, { ok: true, version: v });
+    setTimeout(() => relaunch(false), 200);
+    return;
+  }
+
+  // Go back to the version before the last update (kept in .previous/), then restart.
+  if (p === '/api/rollback' && m === 'POST') {
+    let v; try { v = rollBack(); } catch (e) { return send(res, 200, { ok: false, error: e.code === 'ENOENT' ? 'There’s no earlier version to go back to' : e.message }); }
     send(res, 200, { ok: true, version: v });
     setTimeout(() => relaunch(false), 200);
     return;
@@ -2545,6 +2717,9 @@ function retireOldLauncher() {
 function start() {
   server.listen(PORT, HOST, () => {
     console.log(`\n  Podium ${PKG.version} is running → ${ORIGIN}`);
+    if (SELFTEST) return; // a trial start: no app shortcuts, no browser window
+    // Running fine a minute after an update: it's a keeper, so the desktop app shouldn't roll it back.
+    if (fs.existsSync(UPDATE_MARK)) setTimeout(() => { try { fs.rmSync(UPDATE_MARK, { force: true }); } catch { } }, 60000).unref();
     console.log(`  Google Calendar: ${creds() ? (readJSON(TOKEN_FILE, null) ? 'connected' : 'ready to connect') : 'not set up (see README.md)'}`);
     if (DESKTOP) return retireOldLauncher();
     console.log('  Leave this window open while you use the app. Ctrl+C to quit.\n');

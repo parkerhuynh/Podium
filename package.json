@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server.js --open",
     "serve": "node server.js",
-    "update": "bash update.command"
+    "update": "bash update.command",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=18"

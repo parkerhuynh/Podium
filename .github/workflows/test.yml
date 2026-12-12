@@ -1,0 +1,55 @@
+# Podium's tests, on every pull request and every update to main. Run them yourself with: npm test
+# - test/static.test.js: every script parses, JSON is valid, versions agree, the changelog has this version,
+#   index.html's files exist, the browser version builds
+# - test/api.test.js: the real server on a spare port with a throwaway data folder: saving and loading,
+#   damaged-file recovery, refusing other websites, every page file served, errors noted instead of fatal
+# - test/update.test.js: the auto-update against a fake GitHub: release gate, trial start, swap, going back
+# - test/pages.test.js: the app in a real browser, every page opened, no script errors
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call: # the Desktop app workflow runs these before it builds a release
+
+permissions:
+  contents: read
+
+# github.workflow is the caller's name when the Desktop app workflow runs these, so the two never cancel each other
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: 22, pages: true }
+          - { os: ubuntu-latest, node: 20 }
+          - { os: macos-latest, node: 22 }
+          - { os: windows-latest, node: 22 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install the test browser
+        if: matrix.pages
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+      - run: npm test
+        shell: bash
+      - name: Server logs (on failure)
+        if: failure()
+        shell: bash
+        run: find "${RUNNER_TEMP:-/tmp}" /tmp -maxdepth 3 \( -name 'server.log' -o -name 'crash.log' \) -path '*podium*' -exec sh -c 'echo "== $1"; tail -50 "$1"' _ {} \; 2>/dev/null || true
