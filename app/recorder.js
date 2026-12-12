@@ -54,6 +54,7 @@ async function recTeamRepaint() {
 function recSideRepaint() {
   const side = $('.recside'); if (!side) return;
   const tmp = document.createElement('div'); tmp.innerHTML = recHTML(); const ns = $('.recside', tmp); if (ns) side.replaceWith(ns);
+  recThPump();
 }
 function recTeamPick(then) {
   openDrawer(`<div class="lbl">Shared recordings</div><h2>Choose a team folder</h2>
@@ -149,6 +150,59 @@ function recType(video) {
   return { type: '', ext: video ? 'webm' : 'webm' };
 }
 
+/* --- thumbnails ---
+// A still picture of each recording, made one at a time and kept on this computer. A live <video> per recording held one of
+// the few connections the browser opens to Podium each, so the recording you'd just made, its playback and saving waited
+// behind them and looked stuck. */
+const REC_TH_KEY = 'podium-recthumbs';
+const recThumbs = (() => { try { return JSON.parse(localStorage.getItem(REC_TH_KEY)) || {}; } catch { return {}; } })();
+const recThKey = x => x.name + '|' + x.size;
+function recThKeep(k, v) {
+  delete recThumbs[k]; recThumbs[k] = v;
+  const ks = Object.keys(recThumbs); for (const o of ks.slice(0, Math.max(0, ks.length - 120))) delete recThumbs[o];
+  try { localStorage.setItem(REC_TH_KEY, JSON.stringify(recThumbs)); } catch { }
+}
+function recThHTML(x, i) {
+  const th = recThumbs[recThKey(x)];
+  if (x.audio || th === 'a') return `<span class="recth">${recIc(REC_IC.mic)}</span>`;
+  if (th) return `<span class="recth"><img src="${th}" alt=""></span>`;
+  return `<span class="recth" ${i < 60 ? `data-recthk="${esc(recThKey(x))}" data-recthn="${esc(x.name)}"` : ''}>${recIc(REC_IC.cam)}</span>`;
+}
+function recThGrab(name) {
+  return new Promise(done => {
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.style.cssText = 'position:fixed;left:-9999px;top:0;width:160px;height:90px;opacity:0;pointer-events:none';
+    let fin = false;
+    const end = val => { if (fin) return; fin = true; clearTimeout(to); v.removeAttribute('src'); try { v.load(); } catch { } v.remove(); done(val); };
+    const to = setTimeout(() => end(null), 10000);
+    v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) return end('a'); v.currentTime = isFinite(v.duration) && v.duration > 0 ? Math.min(0.5, v.duration / 2) : 0.5; });
+    v.addEventListener('seeked', () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 160; c.height = 90;
+        const s = Math.max(160 / v.videoWidth, 90 / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s;
+        c.getContext('2d').drawImage(v, (160 - w) / 2, (90 - h) / 2, w, h); end(c.toDataURL('image/jpeg', 0.6));
+      } catch { end(null); }
+    }, { once: true });
+    document.body.appendChild(v); v.src = recUrl(name);
+  });
+}
+// Makes the missing ones, one at a time, and waits while you record, save or start watching one.
+function recThPump() {
+  clearTimeout(REC.thT);
+  if (REC.thBusy || ui.view !== 'drills' || DR.tab !== 'rec') return;
+  REC.thFail = REC.thFail || new Set();
+  const el = $$('.recth[data-recthk]').find(e => !recThumbs[e.dataset.recthk] && !REC.thFail.has(e.dataset.recthk)); if (!el) return;
+  const play = $('#recPlay');
+  if ((REC.mr && REC.mr.state === 'recording') || REC.saving || REC.count || (REC.sel && play && play.readyState < 3 && !play.error)) { REC.thT = setTimeout(recThPump, 1000); return; }
+  const k = el.dataset.recthk, n = el.dataset.recthn; REC.thBusy = true;
+  recThGrab(n).then(th => {
+    REC.thBusy = false;
+    if (th) recThKeep(k, th); else REC.thFail.add(k);
+    for (const e of $$('.recth[data-recthk]')) if (e.dataset.recthk === k && th) { e.removeAttribute('data-recthk'); e.innerHTML = th === 'a' ? recIc(REC_IC.mic) : `<img src="${th}" alt="">`; if (th === 'a') e.closest('.recitem')?.classList.add('aud'); }
+    REC.thT = setTimeout(recThPump, 50);
+  });
+}
+
 /* --- the page --- */
 function recHTML() {
   const r = recS(), sel = REC.sel, rec = REC.mr && REC.mr.state === 'recording', tsel = recTeamSel(), tmiss = sel && sel.startsWith('team:') && (!tsel || !recTeamHas(tsel));
@@ -214,7 +268,7 @@ function recHTML() {
       ${REC.list && REC.list.items.some(x => (recMeta()[x.name] || {}).for) ? `<label class="recfilter"><span class="lbl">Show</span><select data-recfilter>${['', ...new Set(REC.list.items.map(x => (recMeta()[x.name] || {}).for).filter(Boolean))].map(v => `<option value="${esc(v)}" ${v === (REC.filter || '') ? 'selected' : ''}>${v ? esc(recTargetLabel(v)) : 'All recordings'}</option>`).join('')}</select></label>` : ''}
       <div class="reclist">${!list ? '<p class="note">Loading…</p>' : !list.length ? '<p class="note">Nothing yet. Your recordings show up here.</p>'
         : list.slice(0, 200).map((x, i) => `<button class="recitem ${x.name === sel ? 'on' : ''} ${x.audio ? 'aud' : ''}" data-recsel="${esc(x.name)}">
-            <span class="recth">${x.audio || i >= 40 ? recIc(x.audio ? REC_IC.mic : REC_IC.cam) : `<video src="${recUrl(x.name)}#t=0.5" preload="metadata" muted playsinline tabindex="-1"></video>${recIc(REC_IC.mic, 'ifaud')}`}</span>
+            ${recThHTML(x, i)}
             <span class="recmeta"><b>${esc(recBase(x.name))}</b>${recSharedAs(x.name) ? '<span class="rectag">Shared with team</span>' : ''}${recTags(x.name) ? `<span class="rectag">${recTags(x.name)}</span>` : ''}<span class="lbl">${recWhen(x.at)} · ${recSize(x.size)}</span></span></button>`).join('')}</div>
       ${REC.list ? `<div class="recdir"><span class="lbl">Saved in</span><code title="${esc(REC.list.dir)}">${esc(REC.list.dir)}</code>
         <div class="actions"><button class="link" data-rec="folder">Open folder</button><button class="link" data-rec="pick">Change…</button>${REC.list.custom ? '<button class="link" data-rec="unpick">Use the default</button>' : ''}</div></div>` : ''}
@@ -279,16 +333,19 @@ function recWpmChart() {
 // After the page is drawn (or redrawn): hook the camera and the player back up.
 function recMount() {
   const live = $('#recLive'), play = $('#recPlay'); if (!live) return;
+  // The player that was there before this redraw lets go of its file, and the same recording carries on where it was.
+  const old = REC.playEl; let resume = null;
+  if (old && old !== play) { if (REC.sel && old.dataset.n === REC.sel && old.currentTime) resume = { t: old.currentTime, on: !old.paused }; old.pause(); old.removeAttribute('src'); try { old.load(); } catch { } }
+  REC.playEl = play;
   if (REC.sel) {
-    play.src = recUrl(REC.sel);
-    play.addEventListener('loadedmetadata', () => { if (!play.videoWidth) play.parentElement.classList.add('paud'); recDur(play); }, { once: true });
+    play.dataset.n = REC.sel; play.src = recUrl(REC.sel);
+    play.addEventListener('loadedmetadata', () => { if (!play.videoWidth) play.parentElement.classList.add('paud'); recDur(play); if (resume) { play.currentTime = resume.t; if (resume.on) play.play().catch(() => { }); } }, { once: true });
     play.addEventListener('durationchange', () => recDur(play));
     play.addEventListener('timeupdate', () => { const h = $('#recHead'), d = recDurOf(REC.sel); if (h && d) h.style.left = Math.min(100, play.currentTime / d * 100) + '%'; });
   }
   if (REC.stream) live.srcObject = REC.stream;
   if (!REC.list) recLoad(); else if (!REC.team && recTeamOn()) recTeamLoad().then(recSideRepaint);
-  // a thumbnail with no picture is an audio recording
-  $$('.recth video').forEach(v => v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) v.closest('.recitem').classList.add('aud'); }, { once: true }));
+  recThPump();
   // Usually the new app is installed but the old one is still running: on a Mac, closing the window doesn't quit it.
   if (recOldApp) {
     // the app's own version is in its user agent ("Podium/2.3.1"), which tells which copy is running
@@ -304,7 +361,8 @@ function recMsg(html) { REC.err = html || null; const m = $('#recMsg'); if (m) {
 async function recLoad() {
   try { REC.list = await api('GET', './api/rec/list'); } catch (e) { REC.list = { dir: '', items: [] }; toast('Couldn’t list your recordings: ' + e.message); }
   await recTeamLoad();
-  if (DR.tab === 'rec') drBody();
+  if (DR.tab !== 'rec' || ui.view !== 'drills') return;
+  if ($('.recside') && $('#recPlay')) recSideRepaint(); else drBody();
 }
 
 /* --- camera and mic --- */
@@ -437,8 +495,10 @@ async function recSave(blob, ext, at, speech, target, marks) {
   const lead = String((speech && speech.name) || 'Speech').replace(/[^\w ]+/g, '').trim() || 'Speech';
   const name = `${lead} ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${h}.${pad(at.getMinutes())}.${pad(at.getSeconds())} ${at.getHours() < 12 ? 'AM' : 'PM'}.${ext}`;
   let r;
-  try { const res = await fetch('./api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob }); r = await res.json(); }
-  catch (e) { r = { error: e.message }; }
+  const ac = new AbortController(), slow = setTimeout(() => ac.abort(), 180000);
+  try { const res = await fetch('./api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal: ac.signal }); r = await res.json(); }
+  catch (e) { r = { error: e.name === 'AbortError' ? 'saving took too long' : e.message }; }
+  clearTimeout(slow);
   REC.saving = false;
   if (!r || r.error) {
     // don't lose it: offer it as a download instead
