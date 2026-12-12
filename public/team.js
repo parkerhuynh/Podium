@@ -180,5 +180,5 @@ function openTeam() {
 }
 document.addEventListener('click', e => { const a = e.target.closest('#teamBox [data-team="open"]'); if (a) openTeam(); });
 // share.js hands team messages here (see onShareMsg), and the badge follows the connection.
-setInterval(paintTeam, 5000);
-setTimeout(paintTeam, 1500);
+setInterval(() => paintTeam(), 5000);
+setTimeout(() => paintTeam(), 1500);
