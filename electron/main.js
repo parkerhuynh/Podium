@@ -46,6 +46,8 @@ function prepare() {
     for (const f of ['server.js', 'package.json', 'README.md', 'public']) {
       const src = path.join(BUNDLED, f); if (fs.existsSync(src)) fs.cpSync(src, path.join(APP_DIR, f), { recursive: true, force: true });
     }
+    // an older update's kept copy would roll back past this installer's version
+    for (const f of ['.previous', path.join('data', 'update-pending.json')]) try { fs.rmSync(path.join(APP_DIR, f), { recursive: true, force: true }); } catch { }
   }
   if (!fs.existsSync(path.join(APP_DIR, 'data', 'state.json'))) {
     const old = oldInstall();
@@ -59,7 +61,7 @@ function prepare() {
 
 function ping() {
   return new Promise(ok => {
-    const rq = http.get(ORIGIN + '/api/update-check', { timeout: 1500 }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => { try { ok(JSON.parse(b)); } catch { ok(null); } }); });
+    const rq = http.get(ORIGIN + '/api/update-check?local=1', { timeout: 1500 }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => { try { ok(JSON.parse(b)); } catch { ok(null); } }); });
     rq.on('timeout', () => rq.destroy()); rq.on('error', () => ok(null));
   });
 }
@@ -99,11 +101,59 @@ function endStuckServer() {
 }
 function startServer() {
   const log = fs.openSync(path.join(HOME_DIR, 'server.log'), 'a');
-  server = spawn(process.execPath, [path.join(APP_DIR, 'server.js')], {
+  const child = server = spawn(process.execPath, [path.join(APP_DIR, 'server.js')], {
     cwd: APP_DIR, detached: true, stdio: ['ignore', log, log], windowsHide: true,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PODIUM_SHELL: 'electron' },
   });
   server.unref();
+  // A server that quits with an error (not a normal quit, and not handing over to an updated copy) is started again.
+  child.on('exit', code => { if (code && !quitting && server === child) { note(`server stopped (exit ${code})`); revive('it stopped'); } });
+}
+
+const note = msg => { try { fs.appendFileSync(path.join(HOME_DIR, 'app.log'), new Date().toISOString() + ' ' + msg + '\n'); } catch { } };
+// The server keeps your work on disk; if it stops answering, start it again. If a new version of Podium's code keeps
+// crashing in the minutes after an update, put the version before it back (the updater keeps it in app/.previous).
+const UPDATE_MARK = path.join(APP_DIR, 'data', 'update-pending.json'), PREV = path.join(APP_DIR, '.previous');
+let reviving = false, restarts = [];
+function rollBackCode() {
+  const v = fs.readFileSync(path.join(PREV, 'VERSION'), 'utf8').trim();
+  for (const name of fs.readdirSync(PREV)) {
+    if (name === 'VERSION') continue;
+    fs.rmSync(path.join(APP_DIR, name), { recursive: true, force: true });
+    fs.renameSync(path.join(PREV, name), path.join(APP_DIR, name));
+  }
+  fs.rmSync(PREV, { recursive: true, force: true }); fs.rmSync(UPDATE_MARK, { force: true });
+  return v;
+}
+async function revive(why) {
+  if (reviving || quitting) return;
+  reviving = true;
+  try {
+    restarts = restarts.filter(t => Date.now() - t < 5 * 60000); restarts.push(Date.now());
+    note(`restarting the server: ${why} (${restarts.length} in 5 min)`);
+    if (restarts.length >= 2 && fs.existsSync(UPDATE_MARK) && fs.existsSync(path.join(PREV, 'VERSION'))) {
+      try { note('rolled back to ' + rollBackCode() + ' after the update kept crashing'); } catch (e) { note('rollback failed: ' + e.message); }
+    }
+    if (restarts.length > 5) { // something's badly wrong: stop trying and say so
+      dialog.showErrorBox('Podium keeps stopping', `Quit Podium and open it again. What happened is noted in ${path.join(HOME_DIR, 'server.log')} and ${path.join(APP_DIR, 'data', 'crash.log')}.`);
+      return;
+    }
+    if (await portBusy()) { endStuckServer(); const t0 = Date.now(); while (await portBusy() && Date.now() - t0 < 3000) await new Promise(r => setTimeout(r, 200)); }
+    startServer();
+    if (await waitForServer(30000) && win && !win.isDestroyed()) {
+      // the page saves again by itself; reload it only if it never loaded (it showed an error instead)
+      const alive = await win.webContents.executeJavaScript("typeof flush === 'function' ? (pending && flush(), true) : false").catch(() => false);
+      if (!alive) win.loadURL(ORIGIN + '/');
+    }
+  } finally { reviving = false; }
+}
+function watchServer() {
+  let misses = 0;
+  setInterval(async () => {
+    if (quitting || reviving) return;
+    misses = (await ping()) ? 0 : misses + 1;
+    if (misses >= 6) { misses = 0; revive('it stopped answering'); } // a minute: long enough for an update's restart or a long folder scan
+  }, 10000).unref();
 }
 async function waitForServer(ms) {
   const t0 = Date.now();
@@ -134,7 +184,6 @@ function createWindow() {
   });
   // If the page itself crashes (out of memory, a graphics fault), note why in app.log and load it again, so the window
   // never sits blank or gone while Podium keeps running in the background.
-  const note = msg => { try { fs.appendFileSync(path.join(HOME_DIR, 'app.log'), new Date().toISOString() + ' ' + msg + '\n'); } catch { } };
   let crashes = [];
   win.webContents.on('render-process-gone', (e, d) => {
     note('page stopped: ' + (d && d.reason) + ' (exit ' + (d && d.exitCode) + ')');
@@ -252,6 +301,7 @@ else {
       return app.quit();
     }
     createWindow();
+    watchServer();
   });
   app.on('activate', () => { if (win) win.show(); else if (app.isReady()) createWindow(); });
   app.on('before-quit', () => {

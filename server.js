@@ -14,7 +14,10 @@ const ORIGIN = `http://${HOST}:${PORT}`;
 const ALLOWED_ORIGINS = [ORIGIN, `http://localhost:${PORT}`];
 const ROOT = __dirname;
 const PUB = path.join(ROOT, 'public');
-const DATA = path.join(ROOT, 'data');
+// PODIUM_DATA moves the data folder (the tests use a throwaway one; an update's trial start uses an empty one).
+const DATA = process.env.PODIUM_DATA ? path.resolve(process.env.PODIUM_DATA) : path.join(ROOT, 'data');
+// A trial start of freshly downloaded code (see verifyStaged): answer requests, touch nothing outside DATA.
+const SELFTEST = !!process.env.PODIUM_SELFTEST;
 // Set when Podium runs inside its desktop app (electron/main.js). The app has its own window and Dock icon,
 // so the browser launcher, the ~/Applications script app and the login item aren't used.
 const DESKTOP = process.env.PODIUM_SHELL === 'electron';
@@ -33,6 +36,25 @@ if (typeof fetch !== 'function') {
 }
 
 fs.mkdirSync(BACKUPS, { recursive: true });
+
+/* ---------------- crashes ---------------- */
+// A bug in one feature shouldn't take the whole app down. Note what went wrong in data/crash.log and keep serving.
+// If errors pile up (more than 5 in a minute), quit instead: the desktop app starts a fresh server (electron/main.js).
+const CRASH_LOG = path.join(DATA, 'crash.log');
+let crashTimes = [];
+function noteCrash(kind, err) {
+  const line = `${new Date().toISOString()} ${kind} (Podium ${(readJSONSync(path.join(ROOT, 'package.json')).version) || '?'}): ${(err && err.stack) || err}\n`;
+  console.error(line.trim());
+  try { const st = fs.statSync(CRASH_LOG); if (st.size > 1e6) fs.renameSync(CRASH_LOG, CRASH_LOG + '.old'); } catch { }
+  try { fs.appendFileSync(CRASH_LOG, line, { mode: 0o600 }); } catch { }
+}
+process.on('uncaughtException', err => {
+  noteCrash('uncaught error', err);
+  if (err && err.code === 'EADDRINUSE') return; // the port handler below deals with these
+  crashTimes = crashTimes.filter(t => Date.now() - t < 60000); crashTimes.push(Date.now());
+  if (crashTimes.length > 5) { noteCrash('quitting', 'too many errors in a minute'); process.exit(70); }
+});
+process.on('unhandledRejection', err => noteCrash('unhandled promise rejection', err));
 // Logos: a free, volunteer-run card database. Search words go there; it uses no Claude.
 const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
 const logosCache = new Map(); // filled from data/logos-cache.json once DATA exists (see loadLogosCache)
@@ -52,26 +74,117 @@ function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); 
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 
 /* ---------------- updates from GitHub ---------------- */
+// How an update reaches you:
+// 1. A new version on main only counts once its release exists (the vX.Y.Z tag the Desktop app workflow makes
+//    after the tests and both installers pass). Until then the update check says you're up to date.
+// 2. The code comes from that tag, not from main, so it is exactly what was tested.
+// 3. The download is unpacked inside Podium's folder and started once on a spare port with an empty data folder
+//    (a "trial start"). If it doesn't start and answer, nothing is changed.
+// 4. Only then is each file or folder swapped in by renaming, and the old ones are kept in .previous/. If the swap
+//    fails part way, the old ones are put back. Files the new version dropped are gone instead of lingering.
+// 5. If the new version keeps crashing right after an update, the desktop app puts .previous/ back (electron/main.js).
 const PKG_URL = process.env.UPDATE_PKG_URL || `https://raw.githubusercontent.com/${REPO}/main/package.json`;
 const NOTES_URL = PKG_URL.replace(/package\.json$/, 'public/changelog.json');
 let notesCache = null;
-const ZIP_URL = process.env.UPDATE_ZIP_URL || `https://codeload.github.com/${REPO}/zip/refs/heads/main`;
+// {v} is the version. With UPDATE_ZIP_URL set (tests), that zip is used and there is no release check.
+const ZIP_URL = process.env.UPDATE_ZIP_URL || `https://codeload.github.com/${REPO}/zip/refs/tags/v{v}`;
+const RELEASED_URL = process.env.UPDATE_RELEASED_URL || (process.env.UPDATE_PKG_URL ? '' : `https://raw.githubusercontent.com/${REPO}/v{v}/package.json`);
+const PREV_DIR = path.join(ROOT, '.previous'), STAGE_DIR = path.join(ROOT, '.update-staging');
+const UPDATE_MARK = path.join(DATA, 'update-pending.json'); // read by electron/main.js to roll back a crashing update
+const KEEP = new Set(['data', 'google-credentials.json', '.git', 'node_modules', '.previous', '.update-staging']);
 const autoUpdateOn = () => { const st = readJSONSync(STATE_FILE); return !(st.settings && st.settings.autoUpdate === false); };
+const released = new Map(); // version -> true once its tag is seen
+async function isReleased(v) {
+  if (!RELEASED_URL || released.get(v)) return true;
+  try {
+    const r = await fetch(RELEASED_URL.replace('{v}', v) + '?t=' + Date.now(), { signal: AbortSignal.timeout(6000), headers: { 'Cache-Control': 'no-cache' } });
+    if (r.ok && (await r.json()).version === v) { released.set(v, true); return true; }
+  } catch { }
+  return false;
+}
+let pendingVersion = null; // on main but not released yet
 async function latestVersion() {
   if (!REPO && !process.env.UPDATE_PKG_URL) return null;
   const r = await fetch(PKG_URL + '?t=' + Date.now(), { signal: AbortSignal.timeout(6000), headers: { 'Cache-Control': 'no-cache' } });
   if (!r.ok) throw new Error('GitHub answered ' + r.status);
-  return (await r.json()).version;
+  const v = (await r.json()).version;
+  if (v && newer(v, PKG.version) && !(await isReleased(v))) { pendingVersion = v; return PKG.version; }
+  pendingVersion = null;
+  return v;
+}
+const freePort = () => new Promise((ok, bad) => { const t = http.createServer(); t.once('error', bad); t.listen(0, HOST, () => { const p = t.address().port; t.close(() => ok(p)); }); });
+// Start the downloaded server.js once on a spare port with an empty data folder, and check that it answers.
+async function verifyStaged(dir, v) {
+  for (const f of ['server.js', 'package.json', 'public/index.html', 'public/app.js']) if (!fs.existsSync(path.join(dir, f))) throw new Error('The download is missing ' + f);
+  execFileSync(process.execPath, ['--check', path.join(dir, 'server.js')], { stdio: 'ignore', timeout: 30000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+  const port = await freePort(), data = fs.mkdtempSync(path.join(os.tmpdir(), 'podium-trial-'));
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', PORT: String(port), PODIUM_DATA: data, PODIUM_SELFTEST: '1', DD_NO_AUTOUPDATE: '1' };
+  delete env.PODIUM_SHELL;
+  const child = spawn(process.execPath, [path.join(dir, 'server.js')], { cwd: dir, env, stdio: 'ignore', windowsHide: true });
+  let exited = null; child.on('exit', c => { exited = c; });
+  try {
+    for (let t0 = Date.now(); Date.now() - t0 < 30000;) {
+      if (exited !== null) throw new Error('The new version quit on its trial start (' + exited + ')');
+      try {
+        const r = await fetch(`http://${HOST}:${port}/api/update-check?local=1`, { signal: AbortSignal.timeout(2000) });
+        const j = await r.json();
+        if (j.current !== v) throw new Error('The new version says it is ' + j.current);
+        const page = await fetch(`http://${HOST}:${port}/`, { signal: AbortSignal.timeout(2000) });
+        if (!page.ok) throw new Error('The new version’s page answered ' + page.status);
+        return true;
+      } catch (e) { if (/new version/.test(e.message)) throw e; }
+      await new Promise(r => setTimeout(r, 250));
+    }
+    throw new Error('The new version didn’t start within 30 seconds');
+  } finally {
+    try { child.kill(); } catch { }
+    try { fs.rmSync(data, { recursive: true, force: true }); } catch { }
+  }
+}
+// On Windows a rename fails while anything (an antivirus scan, say) has a file open: wait a moment and try again.
+function renameRetry(a, b) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(a, b); } catch (e) {
+      if (i >= 10 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * (i + 1));
+    }
+  }
+}
+// Swap each top-level entry of dir into ROOT by renaming, keeping the old ones in .previous/. All or nothing.
+function swapIn(dir, from, to) {
+  fs.rmSync(PREV_DIR, { recursive: true, force: true }); fs.mkdirSync(PREV_DIR);
+  const done = []; // [name, hadOld]. Inside a swapped folder (public/), files the new version dropped are gone too.
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (KEEP.has(name)) continue;
+      const cur = path.join(ROOT, name), had = fs.existsSync(cur);
+      if (had) renameRetry(cur, path.join(PREV_DIR, name));
+      done.push([name, had]);
+      renameRetry(path.join(dir, name), cur);
+    }
+  } catch (e) {
+    // put everything back the way it was
+    for (const [name, had] of done.reverse()) {
+      try {
+        fs.rmSync(path.join(ROOT, name), { recursive: true, force: true });
+        if (had) renameRetry(path.join(PREV_DIR, name), path.join(ROOT, name));
+      } catch { }
+    }
+    throw new Error('Couldn’t replace Podium’s files (' + e.message + '). Nothing was changed.');
+  }
+  fs.writeFileSync(path.join(PREV_DIR, 'VERSION'), String(from));
+  try { fs.writeFileSync(UPDATE_MARK, JSON.stringify({ from, to, at: Date.now() })); } catch { }
 }
 let updating = false;
-// Download the newest code and copy it over this folder. Your data/ folder and
-// google-credentials.json are never touched (the download doesn't contain them, and they're skipped anyway).
+// Download the newest released code, try it, and swap it in. Your data/ folder and google-credentials.json are never touched.
 async function applyUpdate() {
   if (updating) throw new Error('Already updating');
   updating = true;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'debate-desk-'));
   try {
-    const r = await fetch(ZIP_URL, { signal: AbortSignal.timeout(60000) });
+    const want = await latestVersion();
+    if (!want || !newer(want, PKG.version)) throw new Error(pendingVersion ? `Podium ${pendingVersion} is still being built. Try again in a few minutes.` : 'Already up to date');
+    const r = await fetch(ZIP_URL.replace('{v}', want), { signal: AbortSignal.timeout(60000) });
     if (!r.ok) throw new Error('Download failed (' + r.status + ')');
     const zip = path.join(tmp, 'dd.zip');
     fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
@@ -83,15 +196,32 @@ async function applyUpdate() {
     if (!src) throw new Error('The download doesn’t look like Podium');
     const v = readJSONSync(path.join(src, 'package.json')).version;
     if (!v || !newer(v, PKG.version)) throw new Error('Already up to date');
-    const skip = new Set(['data', 'google-credentials.json', '.git', 'node_modules']);
-    fs.cpSync(src, ROOT, { recursive: true, force: true, filter: f => !skip.has(path.relative(src, f).split(path.sep)[0]) });
-    for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(ROOT, f), 0o755); } catch { }
+    if (v !== want && !process.env.UPDATE_ZIP_URL) throw new Error(`The download is ${v}, not ${want}`);
+    // unpack next to the running copy (same disk, so the swap is a rename), without the parts that stay
+    fs.rmSync(STAGE_DIR, { recursive: true, force: true });
+    fs.cpSync(src, STAGE_DIR, { recursive: true, filter: f => !KEEP.has(path.relative(src, f).split(path.sep)[0]) });
+    for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(STAGE_DIR, f), 0o755); } catch { }
+    await verifyStaged(STAGE_DIR, v);
+    swapIn(STAGE_DIR, PKG.version, v);
     if (process.platform === 'darwin' && hasMacApp() && !DESKTOP) try { installMacApp(); } catch { }
     return v;
   } finally {
     updating = false;
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }
+    try { fs.rmSync(STAGE_DIR, { recursive: true, force: true }); } catch { }
   }
+}
+// Put back the version kept in .previous/ (after an update that doesn't work). Returns the version restored.
+function rollBack() {
+  const v = fs.readFileSync(path.join(PREV_DIR, 'VERSION'), 'utf8').trim();
+  for (const name of fs.readdirSync(PREV_DIR)) {
+    if (name === 'VERSION') continue;
+    fs.rmSync(path.join(ROOT, name), { recursive: true, force: true });
+    renameRetry(path.join(PREV_DIR, name), path.join(ROOT, name));
+  }
+  fs.rmSync(PREV_DIR, { recursive: true, force: true });
+  try { fs.rmSync(UPDATE_MARK, { force: true }); } catch { }
+  return v;
 }
 // Start a fresh copy of the server (running the new code) and quit this one.
 function relaunch(open) {
@@ -293,10 +423,14 @@ function lockDown() {
   try { for (const n of fs.readdirSync(DATA)) { const f = path.join(DATA, n); try { if (fs.lstatSync(f).isFile()) fs.chmodSync(f, 0o600); } catch { } } } catch { }
   try { if (fs.existsSync(CRED_FILE)) fs.chmodSync(CRED_FILE, 0o600); } catch { }
 }
+// Write to a temporary file, flush it to the disk, then rename it over the old one: a crash or a power cut
+// mid-save leaves either the old file or the new one, never half of one.
+let tmpN = 0;
 function writeJSON(f, v) {
-  const tmp = f + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(v, null, 2), { mode: 0o600 }); // only you can read your data and sign-in tokens
-  fs.renameSync(tmp, f);
+  const tmp = `${f}.${process.pid}.${++tmpN}.tmp`;
+  const fd = fs.openSync(tmp, 'w', 0o600); // only you can read your data and sign-in tokens
+  try { fs.writeSync(fd, JSON.stringify(v, null, 2)); try { fs.fsyncSync(fd); } catch { } } finally { fs.closeSync(fd); }
+  try { fs.renameSync(tmp, f); } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { } throw e; }
 }
 
 // Other websites may not show Podium inside a frame (click-tricking), guess file types, or see where links came from.
@@ -320,15 +454,72 @@ function readBody(req) {
 }
 
 /* ---------------- state ---------------- */
-function saveState(state) {
-  writeJSON(STATE_FILE, state);
-  const day = new Date().toISOString().slice(0, 10);
-  const b = path.join(BACKUPS, `state-${day}.json`);
-  if (!fs.existsSync(b)) {
-    fs.copyFileSync(STATE_FILE, b);
-    const old = fs.readdirSync(BACKUPS).filter(f => f.startsWith('state-')).sort();
-    old.slice(0, Math.max(0, old.length - 30)).forEach(f => fs.unlinkSync(path.join(BACKUPS, f)));
+// Your saved state. If state.json can't be read (cut short by a disk problem, say), use the last good copy
+// instead of starting empty, because an empty start would then be saved over everything.
+const STATE_GOOD = STATE_FILE + '.bak'; // the copy before the last save
+function loadState() {
+  if (!fs.existsSync(STATE_FILE)) return {};
+  const tries = [STATE_FILE, STATE_GOOD];
+  try { tries.push(...fs.readdirSync(BACKUPS).filter(f => /^state-.*\.json$/.test(f)).sort().reverse().map(f => path.join(BACKUPS, f))); } catch { }
+  for (const f of tries) {
+    try {
+      const v = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        if (f !== STATE_FILE) {
+          noteCrash('state.json unreadable', 'using ' + path.basename(f) + ' instead');
+          try { fs.copyFileSync(STATE_FILE, STATE_FILE + '.broken-' + Date.now()); } catch { }
+        }
+        return v;
+      }
+    } catch { }
   }
+  return {};
+}
+function saveState(state) {
+  try { if (fs.existsSync(STATE_FILE)) { JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); fs.copyFileSync(STATE_FILE, STATE_GOOD); } } catch { } // keep the old copy only if it was whole
+  // Once a day, the data as it was before today's first change is kept in data/backups (the last 30 days).
+  backupState('daily');
+  writeJSON(STATE_FILE, state);
+  backupState('daily'); // the very first save of a new install has nothing before it: keep that one
+}
+/* ---------------- backups: one a day, kept 30 days; restore any of them in one click ---------------- */
+const BACKUP_RE = /^state-(\d{4}-\d{2}-\d{2})(?:-(manual|before-restore)-(\d+))?\.json$/;
+function backupState(kind) {
+  try {
+    if (!fs.existsSync(STATE_FILE)) return null;
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const name = kind === 'daily' ? `state-${day}.json` : `state-${day}-${kind}-${Date.now()}.json`, b = path.join(BACKUPS, name);
+    if (kind === 'daily' && fs.existsSync(b)) return null;
+    fs.copyFileSync(STATE_FILE, b);
+    pruneBackups();
+    return name;
+  } catch { return null; }
+}
+function pruneBackups() {
+  const all = fs.readdirSync(BACKUPS).filter(f => BACKUP_RE.test(f));
+  const daily = all.filter(f => !BACKUP_RE.exec(f)[2]).sort(), extra = all.filter(f => BACKUP_RE.exec(f)[2]).sort();
+  daily.slice(0, Math.max(0, daily.length - 30)).forEach(f => { try { fs.unlinkSync(path.join(BACKUPS, f)); } catch { } });
+  extra.slice(0, Math.max(0, extra.length - 10)).forEach(f => { try { fs.unlinkSync(path.join(BACKUPS, f)); } catch { } });
+}
+// What a backup holds, counted, so you can tell them apart before you restore one.
+function backupSummary(o) {
+  const n = k => Array.isArray(o && o[k]) ? o[k].length : 0;
+  return { tasks: n('tasks'), flows: n('flows'), tourns: n('tourns'), rfds: n('rfds'), notes: n('notes'), prefSheets: n('prefSheets'), cutDocs: n('cutDocs') };
+}
+function listBackups() {
+  return fs.readdirSync(BACKUPS).filter(f => BACKUP_RE.test(f)).map(f => {
+    const m = BACKUP_RE.exec(f), st = fs.statSync(path.join(BACKUPS, f));
+    let sum = null; try { sum = backupSummary(JSON.parse(fs.readFileSync(path.join(BACKUPS, f), 'utf8'))); } catch { }
+    return { name: f, day: m[1], kind: m[2] || 'daily', at: m[3] ? +m[3] : st.mtimeMs, size: st.size, sum };
+  }).sort((a, b) => b.at - a.at);
+}
+function restoreBackup(name) {
+  if (!BACKUP_RE.test(String(name || ''))) return { error: 'Not a backup' };
+  const f = path.join(BACKUPS, name);
+  let data; try { data = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return { error: 'That backup can’t be read' }; }
+  const before = backupState('before-restore'); // so a restore can be undone
+  writeJSON(STATE_FILE, data);
+  return { ok: true, before };
 }
 
 /* ---------------- google ---------------- */
@@ -494,6 +685,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabSignIn(b.user, b.pass)); }
   if (p === '/api/tabroom/signout' && m === 'POST') return send(res, 200, tabSignOut());
   if (p.startsWith('/api/rec/')) return recApi(req, res, u, p, m);
+  if (p.startsWith('/api/stt/')) return sttApi(req, res, p, m);
   if (p === '/api/drill/doc' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, drillDoc(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
@@ -515,8 +707,21 @@ async function handleApi(req, res, u) {
     return send(res, 200, await sendToSpeechDoc(items));
   }
 
-  if (p === '/api/state' && m === 'GET') return send(res, 200, readJSON(STATE_FILE, {}));
-  if (p === '/api/state' && (m === 'PUT' || m === 'POST')) { saveState(await readBody(req)); return send(res, 200, { ok: true }); }
+  // tests only (trial starts and the test suite): an error outside any request, which must be noted, not fatal
+  if (SELFTEST && p === '/api/selftest/throw' && m === 'POST') { setTimeout(() => { throw new Error('selftest: an error outside a request'); }); return send(res, 200, { ok: true }); }
+  if (p === '/api/state' && m === 'GET') return send(res, 200, loadState());
+  if (p === '/api/state' && (m === 'PUT' || m === 'POST')) {
+    const b = await readBody(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
+    saveState(b); return send(res, 200, { ok: true });
+  }
+  if (p === '/api/backups' && m === 'GET') return send(res, 200, { dir: BACKUPS, items: listBackups() });
+  if (p === '/api/backups/now' && m === 'POST') { const name = backupState('manual'); return send(res, 200, name ? { ok: true, name } : { error: 'Nothing to back up yet' }); }
+  if (p === '/api/backups/restore' && m === 'POST') { const b = await readBody(req); return send(res, 200, restoreBackup(b.name)); }
+  if (p === '/api/backups/file' && m === 'GET') {
+    const n = u.searchParams.get('name') || ''; if (!BACKUP_RE.test(n) || !fs.existsSync(path.join(BACKUPS, n))) return send(res, 404, { error: 'Not found' });
+    return send(res, 200, fs.readFileSync(path.join(BACKUPS, n)), 'application/json', { 'Content-Disposition': `attachment; filename="Podium backup ${n.replace(/^state-|\.json$/g, '')}.json"` });
+  }
 
   if (p === '/api/cards/search' || p === '/api/cards/card') {
     const search = p.endsWith('search');
@@ -540,7 +745,9 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/update-check') {
     const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && (DESKTOP || hasMacApp()), pwa: process.platform === 'darwin' && !!macShim(), shell: DESKTOP ? 'electron' : 'browser' };
-    try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } } catch (e) { out.error = e.message; }
+    if (u.searchParams.get('local')) return send(res, 200, out); // just "are you there, which version" (the desktop app's health check, trial starts)
+    try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } if (pendingVersion) out.pending = pendingVersion; } catch (e) { out.error = e.message; }
+    if (fs.existsSync(path.join(PREV_DIR, 'VERSION'))) try { out.previous = fs.readFileSync(path.join(PREV_DIR, 'VERSION'), 'utf8').trim(); } catch { }
     return send(res, 200, out);
   }
 
@@ -560,6 +767,14 @@ async function handleApi(req, res, u) {
   if (p === '/api/update' && m === 'POST') {
     let v;
     try { v = await applyUpdate(); } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    send(res, 200, { ok: true, version: v });
+    setTimeout(() => relaunch(false), 200);
+    return;
+  }
+
+  // Go back to the version before the last update (kept in .previous/), then restart.
+  if (p === '/api/rollback' && m === 'POST') {
+    let v; try { v = rollBack(); } catch (e) { return send(res, 200, { ok: false, error: e.code === 'ENOENT' ? 'There’s no earlier version to go back to' : e.message }); }
     send(res, 200, { ok: true, version: v });
     setTimeout(() => relaunch(false), 200);
     return;
@@ -690,6 +905,7 @@ const server = http.createServer(async (req, res) => {
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) return send(res, 403, 'Forbidden', 'text/plain');
     const u = new URL(req.url, ORIGIN);
     if (u.pathname.startsWith('/api/') || u.pathname === '/auth/google' || u.pathname === '/oauth/callback') return await handleApi(req, res, u);
+    if (u.pathname.startsWith('/stt/')) return await sttServe(req, res, u);
     serveStatic(req, res, u);
   } catch (e) {
     if (!res.headersSent) send(res, e.status || 500, { error: e.message });
@@ -1432,11 +1648,13 @@ function notesDocx(b) {
 // b: { title, paras: [{ level: 0 body | 1 pocket | 2 hat | 3 block | 4 tag, an: analytic, runs: [[flags, text]] }] }
 // flags 1 underline, 2 bold (underlined too: emphasis, boxed), 4 highlight, 8 cite (bold, 13pt), 16 shrunk (8pt)
 function cutDocx(b) {
+  const hl = ['yellow', 'cyan', 'green', 'magenta', 'lightGray'].includes(b.hl) ? b.hl : { aqua: 'cyan', lime: 'green', fuchsia: 'magenta', silver: 'lightGray' }[b.hl] || 'cyan';
   const rpr = f => (f & 2 || f & 8 ? '<w:b/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '')
-    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? '<w:highlight w:val="yellow"/>' : '');
+    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? `<w:highlight w:val="${hl}"/>` : '');
   let body = '';
   for (const p of Array.isArray(b.paras) ? b.paras.slice(0, 50000) : []) {
-    const lv = Math.max(0, Math.min(4, +p.level || 0)), runs = (Array.isArray(p.runs) ? p.runs : []).filter(r => Array.isArray(r) && r[1]);
+    const lv = Math.max(0, Math.min(5, +p.level || 0)), runs = (Array.isArray(p.runs) ? p.runs : []).filter(r => Array.isArray(r) && r[1]);
+    if (lv === 5) { body += `<w:p>${wrun(runs.map(r => String(r[1])).join(''), '<w:sz w:val="24"/>')}</w:p>`; continue; } // undertag: 12pt
     if (lv) { body += `<w:p><w:pPr><w:pStyle w:val="Heading${lv}"/></w:pPr>${wrun(runs.map(r => String(r[1])).join(''), p.an ? '<w:i/>' : '')}</w:p>`; continue; }
     body += `<w:p>${runs.map(([f, t]) => wrun(String(t), rpr(+f || 0))).join('')}</w:p>`;
   }
@@ -1945,17 +2163,20 @@ function plainText(file, ext) {
   return '';
 }
 // Walks the folders and reads new or changed files. Files that haven't changed keep their entry.
+let searchAgain = false;
 async function runSearchScan() {
-  if (searchScan.running) return;
+  if (searchScan.running) { searchAgain = true; return; }
   const idx = loadSearchIdx(), roots = searchFolders(), seen = new Set(), todo = [];
   searchScan = { running: true, done: 0, total: 0, error: null, started: Date.now() };
   try {
-    const walk = (dir, depth) => {
+    let n = 0;
+    const walk = async (dir, depth) => {
       if (depth > 12 || todo.length + seen.size > 40000) return;
-      let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      let ents = []; try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
       for (const e of ents) {
+        if (++n % 400 === 0) await new Promise(r => setImmediate(r)); // checking a big folder never holds up the app
         const f = path.join(dir, e.name);
-        if (e.isDirectory()) { if (!SEARCH_SKIP_DIR.test(e.name)) walk(f, depth + 1); continue; }
+        if (e.isDirectory()) { if (!SEARCH_SKIP_DIR.test(e.name)) await walk(f, depth + 1); continue; }
         const ext = path.extname(e.name).toLowerCase();
         if (!e.isFile() || !SEARCH_EXT.has(ext) || e.name.startsWith('~$') || e.name.startsWith('.')) continue;
         if (seen.has(f)) continue; seen.add(f);
@@ -1964,8 +2185,8 @@ async function runSearchScan() {
         if (!old || old.mtime !== st.mtimeMs || old.size !== st.size) todo.push([f, ext, st]);
       }
     };
-    for (const r of roots) walk(r, 0);
-    for (const f of Object.keys(idx.files)) if (!seen.has(f)) delete idx.files[f];
+    for (const r of roots) await walk(r, 0);
+    let removed = 0; for (const f of Object.keys(idx.files)) if (!seen.has(f)) { delete idx.files[f]; removed++; }
     searchScan.total = todo.length;
     for (const [f, ext, st] of todo) {
       let entry = null;
@@ -1977,14 +2198,31 @@ async function runSearchScan() {
       if (++searchScan.done % 25 === 0) await new Promise(r => setImmediate(r)); // stay responsive while reading
     }
     idx.at = Date.now();
-    fs.mkdirSync(DATA, { recursive: true });
-    fs.writeFileSync(SEARCH_INDEX, JSON.stringify(idx));
+    if (todo.length || removed) { fs.mkdirSync(DATA, { recursive: true }); await fs.promises.writeFile(SEARCH_INDEX + '.tmp', JSON.stringify(idx)); await fs.promises.rename(SEARCH_INDEX + '.tmp', SEARCH_INDEX); }
   } catch (e) { searchScan.error = e.message; }
   searchScan.running = false;
+  if (searchAgain) { searchAgain = false; searchSoon(1000); } // something changed while it was checking
 }
+let pdfT = null; // checked once
+const hasPdftotext = () => pdfT ?? (pdfT = (() => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', ['pdftotext'], { stdio: 'ignore', timeout: 4000 }); return true; } catch { return false; } })());
+// Files keeps its index ready on its own: loaded when Podium starts, checked for new or changed files then and every
+// 10 minutes, and soon after something changes in a folder you added. Opening Files never waits for a scan.
+let searchWatchers = [], searchWatchKey = '', searchKick = 0;
+function searchSoon(ms) { clearTimeout(searchKick); searchKick = setTimeout(() => runSearchScan().then(searchWatch), ms); }
+function searchWatch() {
+  const roots = searchFolders(), key = roots.join('\n'); if (key === searchWatchKey) return;
+  searchWatchers.forEach(w => { try { w.close(); } catch { } }); searchWatchers = []; searchWatchKey = key;
+  if (process.platform !== 'darwin' && process.platform !== 'win32') return; // recursive watching: Mac and Windows
+  for (const r of roots) try {
+    const w = fs.watch(r, { recursive: true }, (ev, name) => { const nm = String(name || ''); if (SEARCH_EXT.has(path.extname(nm).toLowerCase()) && !path.basename(nm).startsWith('~$')) searchSoon(4000); });
+    w.on('error', () => { }); searchWatchers.push(w);
+  } catch { }
+}
+setTimeout(() => { try { loadSearchIdx(); } catch { } if (searchFolders().length) searchSoon(0); }, 3000);
+setInterval(() => { if (searchFolders().length) searchSoon(0); }, 10 * 60000).unref();
 function searchStats() {
   const idx = loadSearchIdx(), files = Object.values(idx.files);
-  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: (() => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', ['pdftotext'], { stdio: 'ignore', timeout: 4000 }); return true; } catch { return false; } })() };
+  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext() };
 }
 // Every word of the search has to appear. Tags count most, then cites and headings, then the text.
 function runSearch(q, pos, kind, folder) {
@@ -2039,6 +2277,83 @@ function pickFolder(prompt = 'Choose a folder for Podium to search') {
   });
 }
 
+/* ---------------- Live transcripts: a speech-to-text model that runs on this computer (no Claude, nothing uploaded) ----------------
+   Installed once, on request: the transformers.js runtime (from npm) and the Whisper tiny English model (from Hugging Face),
+   about 65 MB, kept in data/stt. After that it works offline. */
+const STT_DIR = path.join(DATA, 'stt');
+const STT_PKG = 'https://registry.npmjs.org/@huggingface/transformers/-/transformers-3.8.1.tgz';
+const STT_RUNTIME = ['transformers.min.js', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'];
+const STT_MODEL = 'onnx-community/whisper-tiny.en';
+const STT_HF = process.env.STT_HF || 'https://huggingface.co';
+const STT_FILES = ['config.json', 'generation_config.json', 'preprocessor_config.json', 'tokenizer.json', 'tokenizer_config.json',
+  'onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'];
+let STTJOB = null;
+const sttModelFile = rel => path.join(STT_DIR, 'models', ...rel.split('/'));
+const sttReady = () => STT_RUNTIME.every(f => fs.existsSync(path.join(STT_DIR, f))) && STT_FILES.every(f => fs.existsSync(sttModelFile(STT_MODEL + '/' + f)));
+function sttStatus() { return { ready: sttReady(), busy: !!(STTJOB && !STTJOB.done), pct: STTJOB ? STTJOB.pct : 0, step: STTJOB ? STTJOB.step : '', error: STTJOB && STTJOB.error || '' }; }
+// Pull named files out of a .tgz without any library: gunzip, then walk the 512-byte tar headers.
+function sttUntar(tgz, want) {
+  const buf = require('zlib').gunzipSync(tgz), out = {};
+  for (let o = 0; o + 512 <= buf.length;) {
+    const h = buf.subarray(o, o + 512); if (!h[0]) break;
+    const str = (a, b) => h.subarray(a, b).toString('utf8').replace(/\0.*$/s, '');
+    const name = (str(345, 500) ? str(345, 500) + '/' : '') + str(0, 100), size = parseInt(str(124, 136).trim(), 8) || 0;
+    const base = name.replace(/^package\/dist\//, '');
+    if (name.startsWith('package/dist/') && want.includes(base)) out[base] = buf.subarray(o + 512, o + 512 + size);
+    o += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+async function sttFetch(u, onBytes) {
+  const r = await fetch(u, { headers: { 'User-Agent': CL_UA() }, signal: AbortSignal.timeout(600000) });
+  if (!r.ok) { const e = new Error((u.startsWith(STT_HF) ? 'Hugging Face' : 'npm') + ' answered ' + r.status); e.code = r.status; throw e; }
+  const parts = []; const rd = r.body.getReader();
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(Buffer.from(value)); onBytes && onBytes(value.length); }
+  return Buffer.concat(parts);
+}
+function sttWrite(f, buf) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', buf); fs.renameSync(f + '.tmp', f); }
+async function sttInstall() {
+  if (STTJOB && !STTJOB.done) return;
+  const job = STTJOB = { pct: 0, step: 'Getting the speech engine', done: false, error: '' };
+  const TOTAL = 65e6; let got = 0; const tick = n => { got += n; job.pct = Math.min(99, Math.round(got / TOTAL * 100)); };
+  try {
+    if (!STT_RUNTIME.every(f => fs.existsSync(path.join(STT_DIR, f)))) {
+      const files = sttUntar(await sttFetch(STT_PKG, tick), STT_RUNTIME);
+      for (const f of STT_RUNTIME) { if (!files[f]) throw new Error('the speech engine download was missing ' + f); sttWrite(path.join(STT_DIR, f), files[f]); }
+    } else got += 11e6;
+    job.step = 'Getting the speech model';
+    for (const f of STT_FILES) {
+      const dest = sttModelFile(STT_MODEL + '/' + f);
+      if (!fs.existsSync(dest)) sttWrite(dest, await sttFetch(`${STT_HF}/${STT_MODEL}/resolve/main/${f}`, tick));
+    }
+    job.pct = 100; job.step = 'Ready';
+  } catch (e) { job.error = e.message || String(e); }
+  job.done = true;
+}
+const STT_TYPES = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.onnx': 'application/octet-stream' };
+// /stt/<runtime file> and /stt/models/<model>/<file>. A model file not downloaded yet is fetched once from Hugging Face and kept.
+async function sttServe(req, res, u) {
+  let rel; try { rel = decodeURIComponent(u.pathname.slice(5)); } catch { return send(res, 400, 'Bad request', 'text/plain'); }
+  if (!/^[\w./-]+$/.test(rel) || rel.split('/').some(x => x === '..' || x === '.' || !x)) return send(res, 400, 'Bad request', 'text/plain');
+  const type = STT_TYPES[path.extname(rel)] || 'application/octet-stream';
+  let f;
+  if (rel.startsWith('models/')) {
+    const m = rel.slice(7); if (!m.startsWith(STT_MODEL + '/')) return send(res, 404, 'Not found', 'text/plain');
+    f = sttModelFile(m);
+    if (!fs.existsSync(f)) {
+      try { sttWrite(f, await sttFetch(`${STT_HF}/${STT_MODEL}/resolve/main/${m.slice(STT_MODEL.length + 1)}`)); }
+      catch (e) { return send(res, e.code === 404 ? 404 : 502, 'Not found', 'text/plain'); }
+    }
+  } else { if (!STT_RUNTIME.includes(rel)) return send(res, 404, 'Not found', 'text/plain'); f = path.join(STT_DIR, rel); }
+  fs.readFile(f, (err, buf) => err ? send(res, 404, 'Not found', 'text/plain') : send(res, 200, buf, type, { 'Cache-Control': 'max-age=86400' }));
+}
+async function sttApi(req, res, p, m) {
+  if (p === '/api/stt/status' && m === 'GET') return send(res, 200, sttStatus());
+  if (p === '/api/stt/install' && m === 'POST') { sttInstall(); return send(res, 200, sttStatus()); }
+  if (p === '/api/stt/remove' && m === 'POST') { if (STTJOB && !STTJOB.done) return send(res, 200, { error: 'Still downloading' }); try { fs.rmSync(STT_DIR, { recursive: true, force: true }); } catch { } STTJOB = null; return send(res, 200, sttStatus()); }
+  return send(res, 404, { error: 'Not found' });
+}
+
 /* ---------------- speech recordings (Drills > Record) ---------------- */
 // Recordings are made in the page (camera and mic, or mic only) and saved straight to a folder on this computer:
 // Movies/Podium Recordings on a Mac, Videos/Podium Recordings on Windows, or a folder you choose. Nothing is uploaded.
@@ -2061,6 +2376,18 @@ function recFile(name, team) {
 function recList(team) {
   const dir = team ? recTeamDir() : recDir(); let items = [];
   if (!dir) return { dir: '', items };
+  // a recording that was cut off (Podium closed or crashed while recording) is kept as a recovered recording
+  if (!team) try {
+    for (const n of fs.readdirSync(dir)) {
+      const mm = /^\.rec-[a-z0-9]+\.(\w+)\.part$/.exec(n); if (!mm) continue;
+      const f = path.join(dir, n), st = fs.statSync(f); if (Date.now() - st.mtimeMs < 120e3) continue; // still being recorded
+      if (!st.size) { fs.rmSync(f, { force: true }); continue; }
+      const d = new Date(st.mtimeMs), pad = x => String(x).padStart(2, '0');
+      let to = `Recovered ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} at ${d.getHours() % 12 || 12}.${pad(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}.${mm[1]}`;
+      for (let i = 2; fs.existsSync(path.join(dir, to)); i++) to = to.replace(/( \(\d+\))?(\.\w+)$/, ` (${i})$2`);
+      fs.renameSync(f, path.join(dir, to));
+    }
+  } catch { }
   // deleted recordings wait a day in .deleted (for Undo), then go for good
   try { const bin = path.join(dir, '.deleted'); for (const n of fs.readdirSync(bin)) { const f = path.join(bin, n); if (Date.now() - fs.statSync(f).mtimeMs > 864e5) fs.rmSync(f, { force: true }); } } catch { }
   try {
@@ -2128,6 +2455,35 @@ async function recApi(req, res, u, p, m) {
     }
     res.writeHead(200, { ...head, 'Content-Length': size });
     return fs.createReadStream(f).pipe(res);
+  }
+  // Saving while you record: each second of the recording is added to a hidden .part file, and Stop gives it its name.
+  // If Podium closes or crashes mid-recording, the part is kept and shows up as a recovered recording.
+  if (p === '/api/rec/part' && m === 'POST') {
+    const id = String(u.searchParams.get('id') || ''), ext = String(u.searchParams.get('ext') || '').toLowerCase();
+    if (!/^[a-z0-9]{8,32}$/.test(id) || !REC_EXT.includes('.' + ext)) return send(res, 400, { error: 'Bad recording' });
+    const dir = recDir(); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
+    const f = path.join(dir, `.rec-${id}.${ext}.part`);
+    try { const st = fs.existsSync(f) && fs.statSync(f); if (st && st.size > 4e9) return send(res, 200, { error: 'That recording is over 4 GB' }); } catch { }
+    return new Promise(done => {
+      const out = fs.createWriteStream(f, { flags: 'a' }); let over = false;
+      const fail = msg => { if (over) return; over = true; out.destroy(); send(res, 200, { error: msg }); done(); };
+      req.on('error', () => fail('Part of the recording didn’t arrive')); req.on('aborted', () => fail('Part of the recording didn’t arrive'));
+      out.on('error', e => fail('Couldn’t save: ' + e.message));
+      out.on('finish', () => { if (over) return; over = true; let size = 0; try { size = fs.statSync(f).size; } catch { } send(res, 200, { ok: true, size }); done(); });
+      req.pipe(out);
+    });
+  }
+  if (p === '/api/rec/finish' && m === 'POST') {
+    const b = await readBody(req), id = String(b.id || ''), ext = String(b.ext || '').toLowerCase(), dir = recDir();
+    if (!/^[a-z0-9]{8,32}$/.test(id) || !REC_EXT.includes('.' + ext)) return send(res, 400, { error: 'Bad recording' });
+    const part = path.join(dir, `.rec-${id}.${ext}.part`);
+    let size = 0; try { size = fs.statSync(part).size; } catch { return send(res, 200, { error: 'The recording’s file isn’t there' }); }
+    if (!size) { fs.rm(part, { force: true }, () => { }); return send(res, 200, { error: 'The recording was empty' }); }
+    let n = recSafe(b.name); if (!n || path.extname(n).toLowerCase() !== '.' + ext) n = 'Speech.' + ext;
+    const e2 = path.extname(n), base = n.slice(0, -e2.length);
+    for (let i = 2; fs.existsSync(path.join(dir, n)); i++) n = `${base} (${i})${e2}`;
+    try { fs.renameSync(part, path.join(dir, n)); } catch (e) { return send(res, 200, { error: 'Couldn’t save: ' + e.message }); }
+    return send(res, 200, { ok: true, name: n, dir, size });
   }
   if (p === '/api/rec/save' && m === 'POST') {
     // the body is the recording itself, streamed to disk
@@ -2545,6 +2901,9 @@ function retireOldLauncher() {
 function start() {
   server.listen(PORT, HOST, () => {
     console.log(`\n  Podium ${PKG.version} is running → ${ORIGIN}`);
+    if (SELFTEST) return; // a trial start: no app shortcuts, no browser window
+    // Running fine a minute after an update: it's a keeper, so the desktop app shouldn't roll it back.
+    if (fs.existsSync(UPDATE_MARK)) setTimeout(() => { try { fs.rmSync(UPDATE_MARK, { force: true }); } catch { } }, 60000).unref();
     console.log(`  Google Calendar: ${creds() ? (readJSON(TOKEN_FILE, null) ? 'connected' : 'ready to connect') : 'not set up (see README.md)'}`);
     if (DESKTOP) return retireOldLauncher();
     console.log('  Leave this window open while you use the app. Ctrl+C to quit.\n');

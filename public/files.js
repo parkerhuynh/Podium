@@ -30,7 +30,8 @@ function renderFiles() {
       ${seg('fskind', [['all', 'All'], ['cards', 'Cards'], ['files', 'Files']], fs_.kind)}
     </div>
     <div class="fspos" role="group" aria-label="Filter by position">${FPOS.map(([k, n]) => `<button class="chip ${fs_.pos === k ? 'on' : ''}" data-fpos="${k}">${n}</button>`).join('')}</div>
-    <div class="fsstat lbl">${!st ? 'Loading…' : st.scan && st.scan.running ? `Reading files… ${st.scan.done} of ${st.scan.total || '?'}`
+    <div class="fsstat lbl">${!st ? 'Loading…' : st.scan && st.scan.running && !st.files ? `Reading files… ${st.scan.done} of ${st.scan.total || '?'}`
+      : st.scan && st.scan.running ? `${st.files} file${st.files === 1 ? '' : 's'} · ${st.cards} card${st.cards === 1 ? '' : 's'} · checking for new and changed files${st.scan.total ? ` (${st.scan.done} of ${st.scan.total})` : '…'}`
       : `${st.files} file${st.files === 1 ? '' : 's'} · ${st.cards} card${st.cards === 1 ? '' : 's'} in ${folders.length} folder${folders.length === 1 ? '' : 's'} · updated ${fago(st.at)}`}
       ${fs_.folder ? `<span class="fsin">in ${esc(fs_.folder.split(/[\\/]/).pop())} <button class="link" data-fclear>show all</button></span>` : ''}
       <span class="grow"></span>
@@ -89,7 +90,8 @@ function ffileRow(f, i) {
 async function fstat(maybeScan) {
   try { fs_.stat = await api('GET', '/api/search/status'); } catch { return; }
   const st = fs_.stat;
-  if (maybeScan && st.folders.length && !st.scan.running && (!st.at || Date.now() - st.at > 10 * 60000)) return fscan();
+  // Podium keeps the index up to date by itself, so opening Files searches right away. Only a first look reads everything.
+  if (maybeScan && st.folders.length && !st.scan.running && !st.at) return fscan();
   if (ui.view === 'files') { const s = $('#v-files .fsstat'); s ? renderFilesKeep() : 0; }
   if (st.scan.running) { clearTimeout(fs_.poll); fs_.poll = setTimeout(() => fstat(), 900); }
   else if (fs_.wasScanning) { fs_.wasScanning = false; fsearch(); }

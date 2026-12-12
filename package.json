@@ -1,13 +1,14 @@
 {
   "name": "debate-desk",
-  "version": "3.0.7",
+  "version": "3.1.0",
   "private": true,
   "description": "Local, minimal to-do list, calendar (Google Calendar sync), debate research map and work tracker.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js --open",
     "serve": "node server.js",
-    "update": "bash update.command"
+    "update": "bash update.command",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=18"
