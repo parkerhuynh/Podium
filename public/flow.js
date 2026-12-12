@@ -201,7 +201,7 @@ const curSheet = f => { const sh = f && (f.sheets.find(s => s.id === ui.sheetId)
 const visCols = (f, sh) => fmt(f).cols.map((c, i) => i).filter(i => !(sh.start === 'N' && i === 0));
 const cellKey = (r, c) => r + ':' + c;
 const cellText = (sh, r, c) => (sh.cells[cellKey(r, c)] || '');
-const MAPS = ['cells', 'marks', 'star', 'ext', 'head', 'ans']; // ans: this box answers the box to its left on the same line
+const MAPS = ['cells', 'marks', 'star', 'ext', 'head', 'ans']; // ans: this box answers a box in the speech to its left, (value - 1) lines up
 
 function newSheet(name, start) { const f = typeof curFlow === 'function' && curFlow(); return { id: uid(), name, start, rows: 30, cells: {}, marks: {}, star: {}, ext: {}, widths: {}, ...(f && f.share && f.split && typeof shareName === 'function' ? { by: shareName() } : {}) }; }
 function normSheet(sh) {
@@ -402,8 +402,19 @@ function cellNumbers(f, sh, groups) {
   }
   return out;
 }
+/* answers: a box can answer a box in the speech before it on its own line or higher up, so one argument (or each
+   subpoint of it) can get several responses, numbered 1, 2, 3 */
+const ansUp = v => Math.max(0, (+v || 1) - 1);
+// the lines in column c that answer the argument on line sr
+function ansReplies(sh, sr, c) { const out = []; if (!sh.ans) return out; for (let r = sr; r < sr + 120; r++) { const v = sh.ans[cellKey(r, c)]; if (v && r - ansUp(v) === sr) out.push(r); } return out; }
+function ansBadge(sh, k) {
+  const v = sh.ans && sh.ans[k]; if (!v) return '';
+  const [r, c] = k.split(':').map(Number), sr = r - ansUp(v), reps = ansReplies(sh, sr, c), i = reps.indexOf(r);
+  const f = curFlow(), vis = f ? visCols(f, sh) : [], vi = vis.indexOf(c), src = vi > 0 ? (sh.cells[cellKey(sr, vis[vi - 1])] || '').split('\n')[0].trim().slice(0, 80) : '';
+  return reps.length > 1 ? `<b class="bans" title="Response ${i + 1} of ${reps.length} to: ${esc(src)}">↩ ${i + 1}</b>` : `<b class="bans" title="Answers: ${esc(src)}">↩ AT</b>`;
+}
 function cellBadges(sh, k, drops) {
-  return (sh.ans && sh.ans[k] ? '<b class="bans" title="Answers the argument to its left">↩ AT</b>' : '') + (sh.star[k] ? '<b class="bstar" aria-label="starred">★</b>' : '') + (drops[k] ? '<b class="bdrop">Dropped</b>' : '') + (sh.ext[k] ? '<b class="bext">Extended →</b>' : '');
+  return ansBadge(sh, k) + (sh.star[k] ? '<b class="bstar" aria-label="starred">★</b>' : '') + (drops[k] ? '<b class="bdrop">Dropped</b>' : '') + (sh.ext[k] ? '<b class="bext">Extended →</b>' : '');
 }
 function gridHtml(f, sh) {
   const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh), groups = cellGroups(f, sh), nums = cellNumbers(f, sh, groups);
@@ -758,8 +769,17 @@ function anotherResponse(sh, s) {
   announce('Another response');
 }
 function shiftMaps(sh, fn) { for (const m of MAPS) { const out = {}; for (const [k, v] of Object.entries(sh[m])) { const [r, c] = k.split(':').map(Number), r2 = fn(r); if (r2 != null) out[cellKey(r2, c)] = v; } sh[m] = out; } }
-function insertRows(sh, at, n) { shiftMaps(sh, r => r >= at ? r + n : r); sh.rows = sheetRows(sh) + n; }
-function deleteRows(sh, r0, r1) { const n = r1 - r0 + 1; shiftMaps(sh, r => r < r0 ? r : r > r1 ? r - n : null); sh.rows = Math.max(30, (sh.rows || 30) - n); }
+// An answer remembers how many lines up its argument is, so moving lines moves that count too.
+function ansMoved(sh, fn) {
+  const out = {};
+  for (const [k, v] of Object.entries(sh.ans || {})) {
+    const [r, c] = k.split(':').map(Number), nr = fn(r); if (nr == null) continue;
+    const ns = fn(r - ansUp(v)); out[cellKey(nr, c)] = 1 + (ns == null ? 0 : Math.max(0, nr - ns));
+  }
+  return out;
+}
+function insertRows(sh, at, n) { const fn = r => r >= at ? r + n : r, a = ansMoved(sh, fn); shiftMaps(sh, fn); sh.ans = a; sh.rows = sheetRows(sh) + n; }
+function deleteRows(sh, r0, r1) { const n = r1 - r0 + 1, fn = r => r < r0 ? r : r > r1 ? r - n : null, a = ansMoved(sh, fn); shiftMaps(sh, fn); sh.ans = a; sh.rows = Math.max(30, (sh.rows || 30) - n); }
 
 function rangeKeys(filled) {
   const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r0, r1, c0, c1 } = fRange(), out = [];
@@ -1148,7 +1168,7 @@ const FLOW_KEYS = [
   ['newsheet', 'Add a sheet', 'Alt+Shift+N'],
   ['prevsheet', 'Previous sheet', 'Mod+['],
   ['nextsheet', 'Next sheet', 'Mod+]'],
-  ['answer', 'Answer this argument (or jump back to what a reply answers)', 'Mod+Shift+G'],
+  ['answer', 'Answer this argument (again adds another response; on a reply, jumps back)', 'Mod+Shift+G'],
   ['blocks', 'Suggest blocks from your Files for this argument', 'Mod+Shift+B'],
   ['speech', 'Send to your CardMirror speech doc', '~'],
 ];
@@ -1183,18 +1203,40 @@ function runFlowKey(id) {
     const i = f.sheets.findIndex(x => x.id === sh.id), n = f.sheets.length, to = f.sheets[(i + (id === 'nextsheet' ? 1 : -1) + n) % n];
     if (!to || to.id === sh.id) return; ui.sheetId = to.id; renderFlow(); gridEl() && gridEl().focus({ preventScroll: true }); return announce(to.name);
   }
-  if (id === 'answer') {
-    const vis = visCols(f, sh), c = vis[s.ac], k = cellKey(s.ar, c);
-    if (sh.ans[k] && s.ac > 0) return select(s.ar, s.ac - 1); // a reply: back to what it answers
-    if (!cellText(sh, s.ar, c).trim()) return toast('Pick an argument with writing in it first');
-    if (s.ac >= vis.length - 1) return toast('That’s the last speech: nothing comes after it');
-    const t = cellKey(s.ar, vis[s.ac + 1]);
-    if (!sh.ans[t]) { pushUndo(sh); sh.ans[t] = 1; flowEdited(); rerenderGrid(); }
-    select(s.ar, s.ac + 1); announce('Answering ' + cellText(sh, s.ar, c).split('\n')[0].slice(0, 60));
-    return startEdit();
-  }
+  if (id === 'answer') return answerArg(f, sh, s);
   if (id === 'blocks') return suggestBlocks();
   if (id === 'speech') return sendToSpeech();
+}
+// Answer the argument you're on in the next speech. Again on the same argument adds another response below the last
+// one (a new line, so the next subpoint and its answers move down with it). An argument with subpoints, as lines in one
+// box or as several boxes selected down one speech, gets a response line for each.
+function answerArg(f, sh, s) {
+  const vis = visCols(f, sh), { r0, r1, c0, c1 } = fRange(), c = vis[s.ac], k = cellKey(s.ar, c), has = (r, x) => !!cellText(sh, r, x).trim();
+  if (r1 > r0 && c0 === c1) { // several subpoints selected: one response each, on its own line
+    if (c0 >= vis.length - 1) return toast('That’s the last speech: nothing comes after it');
+    if (sheetLocked(f, sh)) return;
+    const nc = vis[c0 + 1], rows = []; for (let r = r0; r <= r1; r++) if (has(r, vis[c0]) && !sh.ans[cellKey(r, nc)]) rows.push(r);
+    if (!rows.length) return toast('Those are answered already');
+    pushUndo(sh); rows.forEach(r => { sh.ans[cellKey(r, nc)] = 1; }); flowEdited(); rerenderGrid();
+    select(rows[0], c0 + 1); announce(`Answering ${rows.length} subpoints`); return startEdit();
+  }
+  if (sh.ans[k] && s.ac > 0) return select(s.ar - ansUp(sh.ans[k]), s.ac - 1); // a reply: back to what it answers
+  if (!has(s.ar, c)) return toast('Pick an argument with writing in it first');
+  if (s.ac >= vis.length - 1) return toast('That’s the last speech: nothing comes after it');
+  if (sheetLocked(f, sh)) return;
+  const nc = vis[s.ac + 1], reps = ansReplies(sh, s.ar, nc), what = cellText(sh, s.ar, c).split('\n')[0].slice(0, 60);
+  const subs = cellText(sh, s.ar, c).split('\n').map(x => x.trim()).filter(Boolean);
+  pushUndo(sh);
+  if (!reps.length && subs.length > 1 && !has(s.ar, nc)) { // subpoints written in one box: a response line for each
+    subs.forEach((x, i) => { const row = s.ar + i; if (i && vis.some(v => has(row, v))) insertRows(sh, row, 1); sh.ans[cellKey(row, nc)] = 1 + i; });
+    flowEdited(); rerenderGrid(); select(s.ar, s.ac + 1); announce(`${subs.length} responses to ${what}`); return startEdit();
+  }
+  let row = s.ar;
+  if (reps.length) { row = reps[reps.length - 1] + 1; if (vis.some(v => has(row, v))) insertRows(sh, row, 1); }
+  sh.ans[cellKey(row, nc)] = 1 + row - s.ar;
+  flowEdited(); rerenderGrid(); select(row, s.ac + 1);
+  announce(reps.length ? `Response ${reps.length + 1} to ${what}` : 'Answering ' + what);
+  return startEdit();
 }
 /* ---------- Flow look: colors and font (Flow settings → Look) ---------- */
 const FLOW_STYLES = [['', 'Podium (default)'], ['modern', 'Modern'], ['excel', 'Spreadsheet (like Excel)'], ['paper', 'Legal pad'], ['compact', 'Compact'], ['terminal', 'Terminal'], ['ink', 'High contrast ink']];
@@ -1868,7 +1910,9 @@ async function sendToSpeech() {
   for (const [r, c] of keys) {
     const k = cellKey(r, c), t = (sh.cells[k] || '').replace(/\s*\n\s*/g, ' ').trim();
     if (!t) continue;
-    const vis = visCols(f, sh), vi = vis.indexOf(c), src = sh.ans && sh.ans[k] && vi > 0 ? (sh.cells[cellKey(r, vis[vi - 1])] || '').split('\n')[0].trim() : '';
+    const vis = visCols(f, sh), vi = vis.indexOf(c), v = sh.ans && sh.ans[k];
+    let src = '';
+    if (v && vi > 0) { const sr = r - ansUp(v), lines = (sh.cells[cellKey(sr, vis[vi - 1])] || '').split('\n').map(x => x.trim()).filter(Boolean), reps = ansReplies(sh, sr, c), i = reps.indexOf(r); src = (lines.length > 1 && reps.length === lines.length ? lines[i] : lines[0]) || ''; }
     items.push({ role: sh.head && sh.head[k] ? 'tag' : 'analytic', text: src ? `AT: ${src.slice(0, 80)} — ${t}` : t });
   }
   let res; try { res = await api('POST', '/api/cardmirror/speech', { items }); } catch { res = { ok: false, error: 'podium' }; }

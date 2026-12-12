@@ -1,4 +1,9 @@
 [
+  { "v": "3.0.6", "date": "2026-12-12", "items": [
+    "Flow: give an argument several responses. Press ⌘⇧G (or Answer this argument) again on the same argument to add another response below the last one, numbered ↩ 1, ↩ 2, ↩ 3. The next argument and its answers move down to make room.",
+    "Flow: answer each subpoint. On an argument written as subpoints (A, B, C on their own lines in one box), ⌘⇧G makes a response line for each one. Or select several subpoints down one speech and press ⌘⇧G to answer them all. ~ sends each response to CardMirror as “AT:” the subpoint it answers.",
+    "Drills › Record: fixed playback and the Record button getting stuck when you have lots of recordings. The list now shows still pictures instead of loading every video, and a recording keeps playing from the same spot when the page redraws."
+  ]},
   { "v": "3.0.5", "date": "2026-12-12", "items": [
     "Flow: right-click any box for Cut, Copy, Paste, Insert a line above or below, add 5 lines, delete or clear, plus star, dropped, extend, answer and block suggestions.",
     "Flow: new styles in Flow settings → Look. Podium stays the default, and there are Modern, Spreadsheet (like Excel), Legal pad, Compact, Terminal and High contrast ink.",
