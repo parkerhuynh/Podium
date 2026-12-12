@@ -1427,7 +1427,8 @@ function openAppSettings() {
     <div data-st="updates"><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
-      <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Your tasks, maps and Google connection are never touched.</p></div>
+      <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Each one is tried before it replaces anything, and your tasks, maps and Google connection are never touched.</p>
+      ${G.update && G.update.previous ? `<p class="note" style="margin-top:10px">Something wrong since the last update? Go back to v${esc(G.update.previous)}. Your work stays as it is.</p><div class="actions" style="margin-top:6px"><button class="btn" data-a="rollback">Go back to v${esc(G.update.previous)}</button></div>` : ''}</div>
     ${G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' ? `<div data-st="updates"><div class="lbl h">Mac app</div>
       <p class="note">${G.update.macApp ? 'Podium is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Podium in your Applications folder and Dock so it opens like any other app, with no Terminal window.'}</p>
       <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div>
@@ -1476,6 +1477,14 @@ function openAppSettings() {
     if (a === 'setexport') return exportSettings();
     if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
+    if (a === 'rollback') {
+      if (!confirm(`Go back to Podium v${G.update?.previous}? Podium restarts. Turn off automatic updates too if you want to stay there.`)) return;
+      await settle(); const r = await api('POST', '/api/rollback').catch(e => ({ ok: false, error: e.message }));
+      if (!r.ok) return toast(r.error || 'Couldn’t go back');
+      toast(`Going back to v${r.version}…`);
+      for (let i = 0; i < 40; i++) { await new Promise(ok => setTimeout(ok, 500)); try { const u = await api('GET', '/api/update-check?local=1'); if (u.current === r.version) return location.reload(); } catch { } }
+      return;
+    }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
     if (used(id) && !confirm(`Move everything in “${catName(id)}” to “${cats().find(c => c.id !== id).name}”?`)) return;

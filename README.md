@@ -68,6 +68,9 @@ and while it's open a banner across the top says when a new version is ready: **
 **Restart to update** installs it in a few seconds (it also installs on its own after a few idle minutes). Each version's notes are also on the
 [releases page](https://github.com/parkerhuynh/Podium/releases).
 Your `data` folder and `google-credentials.json` are never touched. Turn this off in Settings → Updates.
+A version is only offered once its release is out (after the tests and both installers pass). Each update is
+tried on its own before it replaces anything, and the version before it is kept: Settings → Updates → **Go back**
+puts it back, and the desktop app does that by itself if a new version keeps crashing.
 
 Coming from version 1.2.0 or older? Quit the app and double-click `update.command` (Mac) or `update.bat` (Windows) once.
 After that, updates are automatic.
@@ -148,3 +151,10 @@ answering the app's `/api/...` calls inside the browser (data in IndexedDB on th
 The "Browser version" workflow publishes it to the website's `app/` folder on every update to main. Card search,
 Tabroom imports, Google Calendar, Files and Engine stay desktop-only. Team sync works in both, so it moves data
 between a phone and a computer.
+
+## Tests
+
+`npm test` runs Podium's tests with Node's built-in test runner (no installs needed): every script parses, the
+server's API on a throwaway data folder, the auto-update against a fake GitHub, and (if Playwright is installed)
+every page in a real browser with no script errors. The "Tests" workflow runs them on every pull request, and a
+release is only built when they pass. Errors the server survives are noted in `data/crash.log`.
