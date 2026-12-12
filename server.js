@@ -1945,17 +1945,20 @@ function plainText(file, ext) {
   return '';
 }
 // Walks the folders and reads new or changed files. Files that haven't changed keep their entry.
+let searchAgain = false;
 async function runSearchScan() {
-  if (searchScan.running) return;
+  if (searchScan.running) { searchAgain = true; return; }
   const idx = loadSearchIdx(), roots = searchFolders(), seen = new Set(), todo = [];
   searchScan = { running: true, done: 0, total: 0, error: null, started: Date.now() };
   try {
-    const walk = (dir, depth) => {
+    let n = 0;
+    const walk = async (dir, depth) => {
       if (depth > 12 || todo.length + seen.size > 40000) return;
-      let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      let ents = []; try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
       for (const e of ents) {
+        if (++n % 400 === 0) await new Promise(r => setImmediate(r)); // checking a big folder never holds up the app
         const f = path.join(dir, e.name);
-        if (e.isDirectory()) { if (!SEARCH_SKIP_DIR.test(e.name)) walk(f, depth + 1); continue; }
+        if (e.isDirectory()) { if (!SEARCH_SKIP_DIR.test(e.name)) await walk(f, depth + 1); continue; }
         const ext = path.extname(e.name).toLowerCase();
         if (!e.isFile() || !SEARCH_EXT.has(ext) || e.name.startsWith('~$') || e.name.startsWith('.')) continue;
         if (seen.has(f)) continue; seen.add(f);
@@ -1964,8 +1967,8 @@ async function runSearchScan() {
         if (!old || old.mtime !== st.mtimeMs || old.size !== st.size) todo.push([f, ext, st]);
       }
     };
-    for (const r of roots) walk(r, 0);
-    for (const f of Object.keys(idx.files)) if (!seen.has(f)) delete idx.files[f];
+    for (const r of roots) await walk(r, 0);
+    let removed = 0; for (const f of Object.keys(idx.files)) if (!seen.has(f)) { delete idx.files[f]; removed++; }
     searchScan.total = todo.length;
     for (const [f, ext, st] of todo) {
       let entry = null;
@@ -1977,14 +1980,31 @@ async function runSearchScan() {
       if (++searchScan.done % 25 === 0) await new Promise(r => setImmediate(r)); // stay responsive while reading
     }
     idx.at = Date.now();
-    fs.mkdirSync(DATA, { recursive: true });
-    fs.writeFileSync(SEARCH_INDEX, JSON.stringify(idx));
+    if (todo.length || removed) { fs.mkdirSync(DATA, { recursive: true }); await fs.promises.writeFile(SEARCH_INDEX + '.tmp', JSON.stringify(idx)); await fs.promises.rename(SEARCH_INDEX + '.tmp', SEARCH_INDEX); }
   } catch (e) { searchScan.error = e.message; }
   searchScan.running = false;
+  if (searchAgain) { searchAgain = false; searchSoon(1000); } // something changed while it was checking
 }
+let pdfT = null; // checked once
+const hasPdftotext = () => pdfT ?? (pdfT = (() => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', ['pdftotext'], { stdio: 'ignore', timeout: 4000 }); return true; } catch { return false; } })());
+// Files keeps its index ready on its own: loaded when Podium starts, checked for new or changed files then and every
+// 10 minutes, and soon after something changes in a folder you added. Opening Files never waits for a scan.
+let searchWatchers = [], searchWatchKey = '', searchKick = 0;
+function searchSoon(ms) { clearTimeout(searchKick); searchKick = setTimeout(() => runSearchScan().then(searchWatch), ms); }
+function searchWatch() {
+  const roots = searchFolders(), key = roots.join('\n'); if (key === searchWatchKey) return;
+  searchWatchers.forEach(w => { try { w.close(); } catch { } }); searchWatchers = []; searchWatchKey = key;
+  if (process.platform !== 'darwin' && process.platform !== 'win32') return; // recursive watching: Mac and Windows
+  for (const r of roots) try {
+    const w = fs.watch(r, { recursive: true }, (ev, name) => { const nm = String(name || ''); if (SEARCH_EXT.has(path.extname(nm).toLowerCase()) && !path.basename(nm).startsWith('~$')) searchSoon(4000); });
+    w.on('error', () => { }); searchWatchers.push(w);
+  } catch { }
+}
+setTimeout(() => { try { loadSearchIdx(); } catch { } if (searchFolders().length) searchSoon(0); }, 3000);
+setInterval(() => { if (searchFolders().length) searchSoon(0); }, 10 * 60000).unref();
 function searchStats() {
   const idx = loadSearchIdx(), files = Object.values(idx.files);
-  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: (() => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', ['pdftotext'], { stdio: 'ignore', timeout: 4000 }); return true; } catch { return false; } })() };
+  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext() };
 }
 // Every word of the search has to appear. Tags count most, then cites and headings, then the text.
 function runSearch(q, pos, kind, folder) {
