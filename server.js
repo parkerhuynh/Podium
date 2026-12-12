@@ -480,6 +480,7 @@ function saveState(state) {
   // Once a day, the data as it was before today's first change is kept in data/backups (the last 30 days).
   backupState('daily');
   writeJSON(STATE_FILE, state);
+  backupState('daily'); // the very first save of a new install has nothing before it: keep that one
 }
 /* ---------------- backups: one a day, kept 30 days; restore any of them in one click ---------------- */
 const BACKUP_RE = /^state-(\d{4}-\d{2}-\d{2})(?:-(manual|before-restore)-(\d+))?\.json$/;

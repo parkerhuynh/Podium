@@ -68,3 +68,4 @@
 .bkrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--fg) 15%,transparent)}
 .bkrow{flex-wrap:wrap}.bkrow>div{display:flex;flex-direction:column;min-width:0;flex:1 1 220px}
 .bkrow .grow{flex:1}
+.dyclock.dim{opacity:.22}
