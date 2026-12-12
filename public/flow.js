@@ -334,6 +334,7 @@ function renderFlow() {
       return `<div class="cxnotes"><label class="lbl" for="cxBox">${esc(sp[0])}: questions and answers</label><textarea id="cxBox" data-cx="${esc(sp[0])}" rows="3" placeholder="Q: Why does the plan solve? A: …">${esc(f.cx[sp[0]] || '')}</textarea></div>`; })()}
     <div class="sheettabs" role="tablist" aria-label="Sheets">
       ${(() => { ui._given = givenCols(f); return ''; })()}${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" draggable="true" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Drag to move. Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}${sheetStrip(f, s)}${f.share && f.split && s.by ? `<span class="sby" title="Flowed by ${esc(s.by)}">${esc(s.by.slice(0, 12))}</span>` : ''}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
+      <button class="stab stabadd" data-quicksheet title="New sheet: one click, then type its name. Or double-click the empty space here, or right-click a tab" aria-label="New sheet">+</button>
       <details class="fmenu addmenu"><summary class="link" title="Add a sheet, or change this one">+ Sheet ▾</summary>
         <div class="fmenul" role="menu"><div class="fmsep lbl" style="border-top:0;margin-top:0">This sheet: ${esc(sh.name)}</div><button role="menuitem" data-fa="sheetmenu">Rename, side, split and more…</button><button role="menuitem" data-fa="savesheet">Save as a saved sheet</button><button role="menuitem" data-fa="delsheet">Delete this sheet</button><div class="fmsep lbl">Add a sheet</div>${SHEET_KINDS.map(([n, st]) => `<button role="menuitem" data-addsheet="${esc(n)}" data-start="${st}">${esc(n)}<span class="fmside">${st === 'A' ? 'aff' : 'neg'}</span></button>`).join('')}${(S.flowSaved || []).length ? `<div class="fmsep lbl">Saved sheets</div>` + S.flowSaved.map(x => `<button role="menuitem" data-addsaved="${x.id}">${esc(x.name)}<span class="fmside">saved</span></button>`).join('') : ''}</div></details>
     </div>
@@ -884,10 +885,10 @@ function pasteTSV(text) {
   flowEdited(); rerenderGrid();
 }
 /* ---------- right-click menu on the flow ---------- */
-function flowCtxMenu(x, y) {
+function flowCtxMenu(x, y, given, pick) {
   document.getElementById('fctx')?.remove();
   const { r0, r1 } = fRange(), n = r1 - r0 + 1, lines = n === 1 ? 'line' : n + ' lines';
-  const items = [['cut', 'Cut', MOD + 'X'], ['copy', 'Copy', MOD + 'C'], ['paste', 'Paste', MOD + 'V'], null,
+  const items = given || [['cut', 'Cut', MOD + 'X'], ['copy', 'Copy', MOD + 'C'], ['paste', 'Paste', MOD + 'V'], null,
     ['rowabove', 'Insert line above', MOD + '⇧↵'], ['rowbelow', 'Insert line below', ''], ['space5', 'Insert 5 lines below', fkey('space5')], ['rowdel', 'Delete ' + lines, MOD + '⇧⌫'], ['clear', 'Clear boxes', '⌫'], null,
     ['star', 'Star', fkey('star')], ['drop', 'Mark dropped', fkey('drop')], ['ext', 'Extend', fkey('ext')], ['answer', 'Answer this argument', fkey('answer')], ['blocks', 'Suggest blocks', fkey('blocks')]];
   const m = document.createElement('div'); m.id = 'fctx'; m.className = 'fctx'; m.setAttribute('role', 'menu');
@@ -901,6 +902,7 @@ function flowCtxMenu(x, y) {
   addEventListener('pointerdown', away, true); addEventListener('keydown', esc_, true);
   m.onclick = async e => {
     const b = e.target.closest('[data-fx]'); if (!b) return; const a = b.dataset.fx; close();
+    if (pick) return pick(a);
     gridEl() && gridEl().focus({ preventScroll: true });
     if (a === 'copy' || a === 'cut') {
       const t = toTSV(); try { await navigator.clipboard.writeText(t); } catch { const c = clipBox(); c.value = t; c.select(); document.execCommand('copy'); gridEl().focus({ preventScroll: true }); }
@@ -911,6 +913,31 @@ function flowCtxMenu(x, y) {
     if (['rowabove', 'rowbelow', 'rowdel', 'star', 'ext'].includes(a)) return tool(a);
     return runFlowKey(a);
   };
+}
+// A new sheet in one step: blank (on the same side as the one you're on) or a copy, right after a sheet or at the end.
+// Its name box is ready to type in.
+function quickSheet(after, copyOf) {
+  const f = curFlow(); if (!f) return; const cur = curSheet(f);
+  const base = copyOf ? copyOf.name + ' copy' : 'New sheet'; let name = base, k = 2; while (f.sheets.some(x => x.name === name)) name = base + ' ' + k++;
+  const sh = newSheet(name, (copyOf || cur || {}).start || 'A');
+  if (copyOf) Object.assign(sh, JSON.parse(JSON.stringify({ rows: copyOf.rows || 30, cells: copyOf.cells || {}, marks: copyOf.marks || {}, star: copyOf.star || {}, ext: copyOf.ext || {}, head: copyOf.head || {}, ans: copyOf.ans || {}, widths: copyOf.widths || {} })));
+  const i = after ? f.sheets.indexOf(after) : -1; if (i >= 0) f.sheets.splice(i + 1, 0, sh); else f.sheets.push(sh);
+  ui.sheetId = sh.id; flowEdited(); save(); renderFlow();
+  const inp = $('#v-flow .stabname'); if (inp) { inp.focus(); inp.select(); }
+  announce('Added ' + name);
+}
+function tabCtxMenu(x, y, id) {
+  const f = curFlow(); if (!f) return;
+  if (ui.sheetId !== id) { ui.sheetId = id; renderFlow(); }
+  const sh = curSheet(f);
+  flowCtxMenu(x, y, [['new', 'New sheet after this', ''], ['dup', 'Duplicate this sheet', ''], null, ['rename', 'Rename', ''], ['opts', 'Side, split and more…', ''], ['save', 'Save as a saved sheet', ''], null, ['del', 'Delete this sheet', '']], a => {
+    if (a === 'new') return quickSheet(sh);
+    if (a === 'dup') return quickSheet(sh, sh);
+    if (a === 'rename') { const inp = $('#v-flow .stabname'); if (inp) { inp.focus(); inp.select(); } return; }
+    if (a === 'opts') return openSheetMenu();
+    if (a === 'save') { const b = $('#v-flow [data-fa=savesheet]'); return b && b.click(); }
+    if (a === 'del') return deleteSheet(f, sh);
+  });
 }
 function announce(msg) { const a = $('#fAnnounce'); if (a) { a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); } }
 
@@ -1396,6 +1423,7 @@ function bindGridPointer(v) {
   v.addEventListener('dblclick', e => {
     if (e.target.closest('[data-shname]')) return;
     if (e.target.closest('[data-sheet]')) return openSheetMenu();
+    if (e.target.classList && e.target.classList.contains('sheettabs')) return quickSheet(); // the empty space after the tabs
     if (e.target.closest('.rsz')) { const th = e.target.closest('th'), sh = curSheet(curFlow()); delete sh.widths[e.target.dataset.rsz]; save(); rerenderGrid(); return; }
     const pb = e.target.closest('[data-fa=prepA],[data-fa=prepN]'); if (pb) return correctPrep(pb.dataset.fa.slice(4));
     const th = e.target.closest('.fgrid thead th[data-vc]'); if (th) return renameCol(+th.dataset.vc);
@@ -1446,6 +1474,7 @@ function bindGridPointer(v) {
       const sh = Object.assign(newSheet(name, x.start), JSON.parse(JSON.stringify({ rows: x.rows || 30, cells: x.cells || {}, star: x.star || {}, head: x.head || {}, widths: x.widths || {} })));
       f.sheets.push(sh); ui.sheetId = sh.id; flowEdited(); save(); renderFlow(); gridEl().focus(); return;
     }
+    if (e.target.closest('[data-quicksheet]')) return quickSheet();
     const as = e.target.closest('[data-addsheet]');
     if (as) {
       const f = curFlow(), base = as.dataset.addsheet; let name = base === 'Advantage' ? 'Advantage 1' : base, k = 2;
@@ -1515,6 +1544,8 @@ function bindGridPointer(v) {
     if (text) pasteTSV(text);
   });
   v.addEventListener('contextmenu', e => {
+    const tab = e.target.closest('.stab[data-sheet]');
+    if (tab) { e.preventDefault(); if (ui.fedit) commitEdit(); return tabCtxMenu(e.clientX, e.clientY, tab.dataset.sheet); }
     const td = e.target.closest('td.fcell'), rn = e.target.closest('th.rn'); if (!td && !rn) return;
     e.preventDefault(); if (ui.fedit) commitEdit();
     const s = fsel(), { r0, r1, c0, c1 } = fRange();

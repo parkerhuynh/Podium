@@ -1705,3 +1705,6 @@ html.tint .seg button.on{background:var(--accent);color:#fff}
 html.tint[data-theme=dark] .btn.solid,html.tint[data-theme=dark] .seg button.on{color:#111}
 html.tint .lbl.h{border-bottom-color:var(--accent)}
 html.tint.hc .nav .v .ic{color:inherit;stroke:currentColor}
+
+#v-flow .stab.stabadd{min-width:30px;padding:0 10px;justify-content:center;font:16px/1 var(--mono);opacity:.6;flex:none}
+#v-flow .stab.stabadd:hover{opacity:1}
