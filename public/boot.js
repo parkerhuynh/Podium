@@ -115,7 +115,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
 #boot .bt-card.cut2 .x{font-size:8px;opacity:.55}
 #boot .bt-card .u{background:linear-gradient(#111,#111) 0 100%/0% 1.5px no-repeat;transition:background-size .55s ease var(--d,0s)}
 #boot .bt-card.cut1 .u{background-size:100% 1.5px}
-#boot .bt-card .h{color:#000;background:linear-gradient(var(--hl,#ff0),var(--hl,#ff0)) 0 0/0% calc(100% - 2px) no-repeat;transition:background-size .5s cubic-bezier(.5,0,.3,1) var(--d,0s)}
+#boot .bt-card .h{color:#000;background:linear-gradient(#0ff,#0ff) 0 0/0% calc(100% - 2px) no-repeat;transition:background-size .5s cubic-bezier(.5,0,.3,1) var(--d,0s)}
 #boot .bt-card.cut3 .h{background-size:100% calc(100% - 2px)}
 #boot .bt-card .e{display:inline-block;outline:1px solid transparent;outline-offset:0;transition:outline-color .3s var(--d,0s)}
 #boot .bt-card.cut4 .e{font-weight:700;outline-color:#000;animation:btEm .45s var(--d,0s) cubic-bezier(.2,1.6,.4,1) both}

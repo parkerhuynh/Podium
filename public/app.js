@@ -1253,7 +1253,7 @@ function cardRuns(c) {
 }
 const readWords = c => ((c.highlighted_text || '').trim().match(/\S+/g) || []).length;
 const HL_COLORS = { yellow: ['#ffff00', 'yellow', 'Yellow'], green: ['#00ff00', 'lime', 'Green'], cyan: ['#00ffff', 'aqua', 'Blue'], pink: ['#ff00ff', 'fuchsia', 'Pink'], gray: ['#c0c0c0', 'silver', 'Gray'], mono: ['', '', 'B&W'] };
-const hlName = () => HL_COLORS[S.settings.hl] ? S.settings.hl : 'yellow';
+const hlName = () => HL_COLORS[S.settings.hl] ? S.settings.hl : 'cyan'; // blue, as the team formatting guide wants
 function applyHl() {
   const k = hlName(); document.documentElement.dataset.hl = k;
   if (HL_COLORS[k][0]) document.documentElement.style.setProperty('--hl', HL_COLORS[k][0]);
