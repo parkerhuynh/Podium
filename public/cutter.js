@@ -308,9 +308,10 @@ function renderCut() {
         <button class="cxsty cxsty-c" data-cxk="c" title="Cite (F1)">Cite</button><button class="cxsty cxsty-e" data-cxk="e" title="Emphasis (F10)">Emphasis</button>
         <button class="cxsty cxsty-u" data-cxk="u" title="Underline (F9)">Underline</button><button class="cxsty cxsty-x" data-cxk="x" title="Clear (F12)">Clear</button></div>
       <button class="cxhlbtn" data-cxk="h" title="Highlight (F8)"><span class="cxhlA">ab</span><span class="cxhlbar"></span></button>
+      <button class="cxreadbtn ${view.read ? 'on' : ''}" data-cx="read" title="Read mode: only tags, cites and highlighted words (${CX_MAC ? '⌥' : 'Alt+'}R; Esc to edit again)" aria-pressed="${!!view.read}"><span class="cxreadic">◉</span>${view.read ? 'Exit read' : 'Read mode'}</button>
       <div class="cxstack c2">${sk('plain', 'Paste', 'Paste plain text (F2)', 'data-cxk')}${sk('cond', 'Condense', 'Condense (F3)', 'data-cxk')}${sk('shrink', 'Shrink', 'Shrink what isn’t underlined (' + K('/') + ')', 'data-cxk')}${sk('find', 'Find', 'Find (' + K('F') + ')')}</div>
       <nav class="cxmenus" aria-label="Doc menus">
-        ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', ''), item('docset', 'Doc settings…', ''), ...[0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
+        ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', (CX_MAC ? '⌥' : 'Alt+') + 'R'), item('docset', 'Doc settings…', ''), item('zout', 'Zoom out', (CX_MAC ? '⌥' : 'Alt+') + '−'), item('zin', 'Zoom in', (CX_MAC ? '⌥' : 'Alt+') + '+'), ...[0.5, 0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
         ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', '')])}
       </nav>
       <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
@@ -327,7 +328,7 @@ function renderCut() {
       </aside>
       <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''}" style="${cxDocVars()}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
     </div>
-    <footer class="cxstatus"><span id="cxStat" class="lbl"></span><span class="cxsaved lbl" id="cxSaved">Saved</span><span class="grow"></span><div class="cxcardbar" id="cxBar"></div></footer>
+    <footer class="cxstatus"><div class="cxzoom" role="group" aria-label="Zoom"><button data-cx="zout" title="Zoom out (${CX_MAC ? '⌥' : 'Alt+'}−)" aria-label="Zoom out">−</button><button data-cx="zreset" id="cxZoomV" title="Back to 100% (${CX_MAC ? '⌥' : 'Alt+'}0)">${Math.round(view.zoom * 100)}%</button><button data-cx="zin" title="Zoom in (${CX_MAC ? '⌥' : 'Alt+'}+)" aria-label="Zoom in">+</button></div><span id="cxStat" class="lbl"></span><span class="cxsaved lbl" id="cxSaved">Saved</span><span class="grow"></span><div class="cxcardbar" id="cxBar"></div></footer>
   </div>`;
   cx.docId = d.id; cx.undo = []; cx.redo = [];
   const ed = cxEd(); ed.innerHTML = d.html || '';
@@ -597,12 +598,22 @@ async function cxReference() {
   try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]); toast('Copied as a reference. Paste it where it goes.'); }
   catch { toast('Couldn’t copy'); }
 }
+// Zoom in steps of 10%, from 30% to 300%, without redrawing the doc (it keeps your place).
+const CX_ZMIN = 0.3, CX_ZMAX = 3;
+function cxZoom(z) {
+  const v = cx.view = cx.view || { outline: true, page: false, read: false, zoom: 1 };
+  v.zoom = Math.round(Math.min(CX_ZMAX, Math.max(CX_ZMIN, z)) * 10) / 10;
+  S.settings.cutView = { outline: v.outline, page: v.page, zoom: v.zoom }; save();
+  const pg = $('#v-cut .cxpage'); if (pg) pg.style.zoom = v.zoom;
+  const lab = $('#cxZoomV'); if (lab) lab.textContent = Math.round(v.zoom * 100) + '%';
+}
+const cxZoomBy = d => cxZoom(((cx.view && cx.view.zoom) || 1) + d);
 function cxView(k, val) {
   const v = cx.view = cx.view || { outline: true, page: false, read: false, zoom: 1 };
-  if (k === 'zoom') v.zoom = val; else v[k] = !v[k];
+  if (k === 'zoom') return cxZoom(val); v[k] = !v[k];
   S.settings.cutView = { outline: v.outline, page: v.page, zoom: v.zoom }; save();
   cx.docId = ''; renderCut();
-  if (k === 'read') toast(v.read ? 'Read mode: just tags, cites and what’s highlighted. Esc or Doc → Read mode to edit again.' : 'Back to editing');
+  if (k === 'read') toast(v.read ? 'Read mode: just tags, cites and what’s highlighted. Esc or the Read mode button to edit again.' : 'Back to editing');
 }
 // The style picker shows the paragraph the cursor is in, and sets it.
 function cxStyleOf(b) { if (!b) return 'p'; if (b.tagName === 'H4' && b.classList.contains('an')) return 'an'; return CX_BLOCK[b.tagName] ? b.tagName.toLowerCase() : 'p'; }
@@ -801,7 +812,10 @@ document.addEventListener('click', e => {
   if (a === 'undo' || a === 'redo') return cxUndo(a === 'redo');
   if (a === 'find') return typeof openFind === 'function' && openFind();
   if (a === 'outline' || a === 'read' || a === 'page') return cxView(a);
-  if (/^zoom/.test(a)) return cxView('zoom', +a.slice(4));
+  if (/^zoom/.test(a)) return cxZoom(+a.slice(4));
+  if (a === 'zin') return cxZoomBy(0.1);
+  if (a === 'zout') return cxZoomBy(-0.1);
+  if (a === 'zreset') return cxZoom(1);
   if (a === 'speech') { S.cutSpeech = S.cutSpeech === cx.docId ? '' : cx.docId; save(); cx.docId = ''; return renderCut(); }
   if (a === 'open') return $('#cxFileIn').click();
   if (a === 'docx') return cxDocx();
@@ -825,7 +839,7 @@ document.addEventListener('click', e => {
   if (a === 'prevcite') return cxPrevCite();
 });
 // keep the toolbar from taking the selection out of the doc
-document.addEventListener('mousedown', e => { if (cxLive() && e.target.closest('.cxribbon button, .cxribbon .cxb, .cxmenus summary, .cxmenuin button, #cxBar [data-cx]')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (cxLive() && e.target.closest('.cxribbon button, .cxribbon .cxb, .cxzoom button, .cxmenus summary, .cxmenuin button, #cxBar [data-cx]')) e.preventDefault(); });
 // one menu open at a time, and a click elsewhere closes it
 document.addEventListener('click', e => { if (!cxLive()) return; const m = e.target.closest('.cxmenu'); $$('.cxmenu[open]').forEach(x => { if (x !== m) x.removeAttribute('open'); }); });
 document.addEventListener('mouseover', e => { const m = e.target.closest && e.target.closest('.cxmenu'); if (m && !m.open && $('.cxmenu[open]')) { $$('.cxmenu[open]').forEach(x => x.removeAttribute('open')); m.open = true; } });
@@ -867,6 +881,10 @@ document.addEventListener('selectionchange', () => {
   const c = cxCardAt(b); if (c && cx.lastCard && c.tag === cx.lastCard.tag) return;
   if (c || !cx.lastCard || !cx.lastCard.tag.isConnected) { cx.lastCard = c; cxBar(); }
 });
+document.addEventListener('wheel', e => {
+  if (!(e.ctrlKey || e.metaKey) || !cutHere() || !e.target.closest || !e.target.closest('#cxCanvas')) return;
+  e.preventDefault(); cxZoomBy(e.deltaY > 0 ? -0.1 : 0.1);
+}, { passive: false });
 document.addEventListener('keydown', e => {
   if (!cutHere() || drawer.classList.contains('on')) return;
   if (e.key === 'Enter' && e.target.id === 'cxUrl') { e.preventDefault(); return cxFetch(); }
@@ -877,8 +895,13 @@ document.addEventListener('keydown', e => {
   if (mod && !e.altKey && !e.shiftKey && k === 'n' && (!CX_MAC || e.metaKey)) { stop(); return cxNewDoc(); }
   if (mod && !e.altKey && !e.shiftKey && k === 'o' && (!CX_MAC || e.metaKey)) { stop(); return $('#cxFileIn').click(); }
   if (mod && (e.code === 'KeyS')) { stop(); return e.altKey ? cxDocx(S.cutSpeech) : e.shiftKey ? cxSaveAs() : cxDocx(); }
+  // zoom (⌥/Alt with - = 0; ⌘- is the whole window's zoom) and read mode (⌥/Alt+R), anywhere on the page
+  if (e.altKey && !mod && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { stop(); return cxZoomBy(-0.1); }
+  if (e.altKey && !mod && (e.code === 'Equal' || e.code === 'NumpadAdd')) { stop(); return cxZoomBy(0.1); }
+  if (e.altKey && !mod && (e.code === 'Digit0' || e.code === 'Numpad0')) { stop(); return cxZoom(1); }
+  if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyR') { stop(); return cxView('read'); }
+  if (cx.view && cx.view.read) { if (K === 'Escape' && !e.target.closest('input,select,textarea')) { stop(); cxView('read'); } return; }
   if (e.target.id !== 'cxEd') return;
-  if (cx.view && cx.view.read) { if (K === 'Escape') cxView('read'); return; }
   // the guide's macros: Ctrl (on a Mac, Control rather than ⌘)
   if (e.ctrlKey && !e.metaKey && !e.altKey) {
     const L = (e.code || '').replace(/^Key/, ''), sh = e.shiftKey, win = !CX_MAC;
