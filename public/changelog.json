@@ -1,4 +1,7 @@
 [
+  { "v": "3.1.4", "date": "2026-12-13", "items": [
+    "Drills › Record has sounds: a beep for each second of the countdown, a rising tone as recording starts (it finishes before recording begins, so it isn't in your recording), a falling tone when you stop, a chime when it's saved, and a soft beep at 30 seconds left and when time's up. Turn them off with the Sounds box."
+  ] },
   { "v": "3.1.3", "date": "2026-12-13", "items": [
     "Card cutter: Doc settings for font, size, spacing, the pocket box, the hat underline, and analytic and undertag colors.",
     "The Card cutter uses Podium's font, and highlighted words no longer turn white while you select them.",
