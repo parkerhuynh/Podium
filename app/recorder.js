@@ -238,7 +238,7 @@ function recHTML() {
         </div>${recReviewHTML(sel)}` : `<div class="recbar">
           ${seg('recmode', [['video', recIc(REC_IC.cam) + ' Camera + mic'], ['audio', recIc(REC_IC.mic) + ' Mic only']], r.mode)}
           <span class="grow"></span>
-          <button class="recbtn ${rec ? 'on' : ''}" data-rec="go" ${REC.saving || recOldApp ? 'disabled' : ''} title="${rec ? 'Stop' : 'Record'} (Space)" aria-label="${rec ? 'Stop recording' : 'Start recording'}"><i></i></button>
+          <button class="recbtn ${rec ? 'on' : ''}" data-rec="go" ${recOldApp ? 'disabled' : ''} title="${rec ? 'Stop' : 'Record'} (Space)" aria-label="${rec ? 'Stop recording' : 'Start recording'}"><i></i></button>
           <span class="grow"></span>
           <span class="recopts">
             <label class="chk"><input type="checkbox" data-recopt="countdown" ${r.countdown ? 'checked' : ''}> 3-second countdown</label>
@@ -269,7 +269,7 @@ function recHTML() {
         <div class="actions"><button class="link" data-rec="teamfolder">Open folder</button><button class="link" data-rec="teampick">Change…</button></div>` : '<div class="actions"><button class="link" data-rec="teampick">Choose a shared folder…</button></div>'}</div>` : ''}
       <div class="lbl h">Recordings${list ? ' · ' + (REC.filter ? list.filter(x => (recMeta()[x.name] || {}).for === REC.filter).length + ' of ' : '') + REC.list.items.length : ''}</div>
       ${REC.list && REC.list.items.some(x => (recMeta()[x.name] || {}).for) ? `<label class="recfilter"><span class="lbl">Show</span><select data-recfilter>${['', ...new Set(REC.list.items.map(x => (recMeta()[x.name] || {}).for).filter(Boolean))].map(v => `<option value="${esc(v)}" ${v === (REC.filter || '') ? 'selected' : ''}>${v ? esc(recTargetLabel(v)) : 'All recordings'}</option>`).join('')}</select></label>` : ''}
-      <div class="reclist">${!list ? '<p class="note">Loading…</p>' : !list.length ? '<p class="note">Nothing yet. Your recordings show up here.</p>'
+      <div class="reclist">${!list ? '<p class="note">Loading…</p>' : REC.listErr ? `<p class="note">Couldn’t list your recordings (${esc(REC.listErr)}). <button class="link" data-rec="relist">Try again</button></p>` : !list.length ? '<p class="note">Nothing yet. Your recordings show up here.</p>'
         : list.slice(0, 200).map((x, i) => `<button class="recitem ${x.name === sel ? 'on' : ''} ${x.audio ? 'aud' : ''}" data-recsel="${esc(x.name)}">
             ${recThHTML(x, i)}
             <span class="recmeta"><b>${esc(recBase(x.name))}</b>${recSharedAs(x.name) ? '<span class="rectag">Shared with team</span>' : ''}${recTags(x.name) ? `<span class="rectag">${recTags(x.name)}</span>` : ''}<span class="lbl">${recWhen(x.at)} · ${recSize(x.size)}</span></span></button>`).join('')}</div>
@@ -362,8 +362,14 @@ function recMount() {
 }
 function recMsg(html) { REC.err = html || null; const m = $('#recMsg'); if (m) { m.innerHTML = html || ''; m.hidden = !html; } }
 
+// An API call that gives up after a while instead of leaving the page waiting (and says so).
+async function recApiT(method, url, body, ms) {
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ms) })
+    .catch(e => { throw new Error(e.name === 'TimeoutError' || e.name === 'AbortError' ? 'Podium didn’t answer in time' : e.message); });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j;
+}
 async function recLoad() {
-  try { REC.list = await api('GET', './api/rec/list'); } catch (e) { REC.list = { dir: '', items: [] }; toast('Couldn’t list your recordings: ' + e.message); }
+  try { REC.list = await recApiT('GET', './api/rec/list', null, 15000); REC.listErr = null; } catch (e) { REC.list = { dir: '', items: [] }; REC.listErr = e.message; }
   await recTeamLoad();
   if (DR.tab !== 'rec' || ui.view !== 'drills') return;
   if ($('.recside') && $('#recPlay')) recSideRepaint(); else drBody();
@@ -549,7 +555,7 @@ function txSetup() {
 function recGo() {
   if (REC.mr && REC.mr.state === 'recording') return recStop();
   if (REC.count) { clearInterval(REC.cdi); REC.count = 0; const c = $('#recCount'); if (c) c.hidden = true; return; } // a second press cancels the countdown
-  if (REC.saving || recOldApp) return;
+  if (recOldApp) return; // (a recording still saving doesn't stop you starting the next one)
   if (!REC.stream) return recPreview().then(() => REC.stream && recGo());
   if (!recS().countdown) return recStart();
   REC.count = 3; const show = () => { const c = $('#recCount'); if (c) { c.hidden = !REC.count; c.textContent = REC.count; } };
@@ -571,7 +577,7 @@ function recStart() {
     if (!live.ok) return; const part = e.data;
     live.q = live.q.then(async () => {
       if (!live.ok) return;
-      try { const r = await fetch(`./api/rec/part?id=${live.id}&ext=${live.ext}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: part }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status); live.sent += part.size; }
+      try { const r = await fetch(`./api/rec/part?id=${live.id}&ext=${live.ext}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: part, signal: AbortSignal.timeout(20000) }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status); live.sent += part.size; }
       catch { live.ok = false; }
     });
   };
@@ -617,9 +623,10 @@ async function recSave(blob, ext, at, speech, target, marks, tx) {
   const lead = String((speech && speech.name) || 'Speech').replace(/[^\w ]+/g, '').trim() || 'Speech';
   const name = `${lead} ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${h}.${pad(at.getMinutes())}.${pad(at.getSeconds())} ${at.getHours() < 12 ? 'AM' : 'PM'}.${ext}`;
   let r;
-  if (live) { await live.q; if (live.ok && live.sent === blob.size) { try { r = await api('POST', './api/rec/finish', { id: live.id, ext: live.ext, name }); } catch (e) { r = { error: e.message }; } } }
+  // Never wait forever on the computer: if the pieces or the finish don't answer quickly, save the whole recording instead.
+  if (live) { await Promise.race([live.q, new Promise(ok => setTimeout(() => { live.ok = false; ok(); }, 25000))]); if (live.ok && live.sent === blob.size) { try { r = await recApiT('POST', './api/rec/finish', { id: live.id, ext: live.ext, name }, 20000); } catch (e) { r = { error: e.message }; } } }
   if (!r || r.error) { // the whole recording at once
-    const ac = new AbortController(), slow = setTimeout(() => ac.abort(), 180000);
+    const ac = new AbortController(), slow = setTimeout(() => ac.abort(), 90000);
     try { const res = await fetch('./api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal: ac.signal }); r = await res.json(); }
     catch (e) { r = { error: e.name === 'AbortError' ? 'saving took too long' : e.message }; }
     clearTimeout(slow);
@@ -640,7 +647,7 @@ async function recSave(blob, ext, at, speech, target, marks, tx) {
     cur.transcript = text.slice(0, 200000); cur.words = txWords(text); m[name] = cur; save();
     if (REC.sel === name && DR.tab === 'rec' && ui.view === 'drills') recPaintReview();
   });
-  REC.list = null; REC.sel = r.name;
+  REC.list = null; if (!(REC.mr && REC.mr.state === 'recording')) REC.sel = r.name;
   if (DR.tab === 'rec' && ui.view === 'drills') { drBody(); const p = $('#recPlay'); if (p) p.play().catch(() => { }); }
   await recLoad();
 }
@@ -697,6 +704,7 @@ async function recDel() {
     if (a === 'teamrefresh') return recTeamLoad().then(drBody);
     if (a === 'teamfolder' || a === 'teamreveal') { const tr = a === 'teamreveal' && recTeamSel(); return api('POST', './api/rec/reveal', { team: true, name: tr ? tr.file : '' }).then(r => r.error && toast(r.error)).catch(e => toast(e.message)); }
     if (a === 'rename') return recRename();
+    if (a === 'relist') { REC.list = null; REC.listErr = null; drBody(); return; }
     if (a === 'txcopy') { const t = (recMeta()[REC.sel] || {}).transcript; if (t) navigator.clipboard.writeText(t).then(() => toast('Transcript copied')).catch(() => toast('Couldn’t copy')); return; }
     if (a === 'txdel') { const cur = recMeta()[REC.sel]; if (cur) { delete cur.transcript; save(); recPaintReview(); } return; }
     if (a === 'del') return recDel();
