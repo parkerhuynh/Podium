@@ -255,6 +255,9 @@ else {
         const finish = tok => { if (done) return; done = true; resolve(tok || null); if (clWin && !clWin.isDestroyed()) clWin.close(); clWin = null; };
         const isTok = c => c && c.name === 'caselist_token' && /(^|\.)opencaselist\.com$/.test(String(c.domain || '').replace(/^\./, '')) && c.value;
         ses.cookies.on('changed', (ev, c, cause, removed) => { if (!removed && isTok(c)) finish(c.value); });
+        // and look after each page load too, in case the cookie was set before the listener saw it
+        const look = () => ses.cookies.get({ name: 'caselist_token' }).then(cs => { const c = cs.find(isTok); if (c) finish(c.value); }).catch(() => { });
+        clWin.webContents.on('did-navigate', look); clWin.webContents.on('did-navigate-in-page', look); clWin.webContents.on('did-finish-load', look);
         clWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
         clWin.on('closed', () => finish(null));
         clWin.loadURL('https://opencaselist.com/login');
