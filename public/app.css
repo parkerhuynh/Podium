@@ -1829,3 +1829,12 @@ html.tint[data-ui=modern] .seg button.on,html.tint[data-ui=modern][data-theme=da
 .rectxsaved p{max-height:14em;overflow:auto;font-size:14px;line-height:1.55;margin:6px 0;white-space:pre-wrap}
 .rectxsaved .actions{display:flex;gap:12px}
 #txProg .recmeter{width:100%;height:6px;background:var(--line,#ddd);margin:6px 0 12px}#txProg .recmeter i{display:block;height:100%;background:var(--accent)}
+/* Buttons in a page's top-right corner: always evenly spaced, on every page and in every look */
+.vh > :not(:first-child):not(.seg){display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+.vh > :not(:first-child):not(.seg) > .row,.vh > :not(:first-child):not(.seg) > div:not(.seg):not(.lbl){display:flex;align-items:center;gap:10px}
+/* Page list across the top: the looks' sidebar sizes (full-width rows, margins) don't apply up there */
+html.navtop .nav .v{width:auto!important;flex:none!important;margin:0 1px!important}
+html.navtop[data-ui] .nav .v{padding:7px 11px}
+html.navtop .nav .v::before{display:none}
+html.navtop .navgrp{font-size:0!important;padding:0!important;letter-spacing:0!important}
+html.navtop .nav .v.on{padding-left:11px!important;padding-right:11px!important}

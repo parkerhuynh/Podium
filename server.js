@@ -55,6 +55,10 @@ process.on('uncaughtException', err => {
   if (crashTimes.length > 5) { noteCrash('quitting', 'too many errors in a minute'); process.exit(70); }
 });
 process.on('unhandledRejection', err => noteCrash('unhandled promise rejection', err));
+// If something holds up the server (everything waits while it runs), note how long and what was being asked for,
+// so a "stuck on Loading…" report can be traced in crash.log.
+let lastReq = '', lagAt = Date.now();
+setInterval(() => { const d = Date.now() - lagAt - 1000; lagAt = Date.now(); if (d > 3000) noteCrash('busy', `the app couldn’t answer for ${(d / 1000).toFixed(1)}s (last request ${lastReq || 'none'}${typeof searchScan !== 'undefined' && searchScan.running ? ', Files was checking folders' : ''})`); }, 1000).unref();
 // Logos: a free, volunteer-run card database. Search words go there; it uses no Claude.
 const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
 const logosCache = new Map(); // filled from data/logos-cache.json once DATA exists (see loadLogosCache)
@@ -904,6 +908,7 @@ const server = http.createServer(async (req, res) => {
     // Only answer requests addressed to this machine (blocks DNS-rebinding tricks).
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) return send(res, 403, 'Forbidden', 'text/plain');
     const u = new URL(req.url, ORIGIN);
+    lastReq = req.method + ' ' + u.pathname;
     if (u.pathname.startsWith('/api/') || u.pathname === '/auth/google' || u.pathname === '/oauth/callback') return await handleApi(req, res, u);
     if (u.pathname.startsWith('/stt/')) return await sttServe(req, res, u);
     serveStatic(req, res, u);
@@ -2153,12 +2158,14 @@ function indexDocx(file, buf, stat) {
   for (const c of cards) c.pos = positionOf(c.block, c.hat, c.pocket, name);
   return { name, ext: '.docx', size: stat.size, mtime: stat.mtimeMs, pos: positionOf(name, ...paras.filter(p => p.level && p.level < 4).slice(0, 6).map(p => p.text)), text: text.slice(0, 200000), cards };
 }
-function plainText(file, ext) {
+// Reads a file's text without holding up the app (the PDF and Word readers run as separate programs).
+const execText = (cmd, args, ms) => new Promise(ok => execFile(cmd, args, { encoding: 'utf8', timeout: ms, maxBuffer: 20e6, windowsHide: true }, (e, out) => ok(e ? '' : String(out || '').slice(0, 200000))));
+async function plainText(file, ext) {
   try {
-    if (['.txt', '.md', '.csv'].includes(ext)) return fs.readFileSync(file, 'utf8').slice(0, 200000);
-    if (ext === '.html' || ext === '.htm') return fs.readFileSync(file, 'utf8').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200000);
-    if (ext === '.pdf') return execFileSync('pdftotext', ['-q', '-l', '60', file, '-'], { encoding: 'utf8', timeout: 20000, maxBuffer: 20e6, stdio: ['ignore', 'pipe', 'ignore'] }).slice(0, 200000);
-    if ((ext === '.doc' || ext === '.rtf' || ext === '.odt') && process.platform === 'darwin') return execFileSync('textutil', ['-convert', 'txt', '-stdout', file], { encoding: 'utf8', timeout: 20000, maxBuffer: 20e6, stdio: ['ignore', 'pipe', 'ignore'] }).slice(0, 200000);
+    if (['.txt', '.md', '.csv'].includes(ext)) return (await fs.promises.readFile(file, 'utf8')).slice(0, 200000);
+    if (ext === '.html' || ext === '.htm') return (await fs.promises.readFile(file, 'utf8')).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200000);
+    if (ext === '.pdf') return await execText('pdftotext', ['-q', '-l', '60', file, '-'], 20000);
+    if ((ext === '.doc' || ext === '.rtf' || ext === '.odt') && process.platform === 'darwin') return await execText('textutil', ['-convert', 'txt', '-stdout', file], 20000);
   } catch { }
   return '';
 }
@@ -2191,11 +2198,11 @@ async function runSearchScan() {
     for (const [f, ext, st] of todo) {
       let entry = null;
       try {
-        if (ext === '.docx' && st.size < 60e6) entry = indexDocx(f, fs.readFileSync(f), st);
-        if (!entry) entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? plainText(f, ext) : '', cards: [] };
+        if (ext === '.docx' && st.size < 60e6) entry = indexDocx(f, await fs.promises.readFile(f), st);
+        if (!entry) entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? await plainText(f, ext) : '', cards: [] };
       } catch { entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [] }; }
       idx.files[f] = entry;
-      if (++searchScan.done % 25 === 0) await new Promise(r => setImmediate(r)); // stay responsive while reading
+      ++searchScan.done; await new Promise(r => setImmediate(r)); // stay responsive while reading
     }
     idx.at = Date.now();
     if (todo.length || removed) { fs.mkdirSync(DATA, { recursive: true }); await fs.promises.writeFile(SEARCH_INDEX + '.tmp', JSON.stringify(idx)); await fs.promises.rename(SEARCH_INDEX + '.tmp', SEARCH_INDEX); }

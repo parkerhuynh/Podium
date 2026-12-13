@@ -1,4 +1,11 @@
 [
+  { "v": "3.1.1", "date": "2026-12-12", "items": [
+    "Drills › Record: the recordings list and the record button can't get stuck any more. If your computer is slow to answer, the list says so with Try again instead of Loading… forever, a save that stalls falls back to saving the whole recording (or offers it as a download), and you can start the next recording while one is still saving.",
+    "Files no longer holds up the rest of Podium while it reads PDFs and Word files in the background, and Podium now notes in its log when something keeps it busy.",
+    "Buttons in the top-right corner of every page are evenly spaced.",
+    "Settings → Look → Where the page list goes → Across the top works again in the Modern look and every other look.",
+    "Settings → Look: hide the sidebar until you point at it on every page, not just Flow and Card search."
+  ] },
   { "v": "3.1.0", "date": "2026-12-12", "items": [
     "Live transcripts in Drills › Record: tick Live transcript and your words are written out as you speak, then saved with the recording with a word count. It runs on your computer with a small speech model (about 65 MB, downloaded once), uses no Claude, and nothing is uploaded. The browser version uses your browser's speech recognition.",
     "Speech scorer for recorded drills: words a minute, filler words and pauses, worked out from the transcript with no AI.",
