@@ -8,7 +8,7 @@
 .cxsk{background:none;border:1px solid transparent;color:inherit;padding:2px 7px;font:12px var(--sans,inherit);cursor:pointer;border-radius:3px;white-space:nowrap;text-align:left}
 .cxsk:hover{background:color-mix(in srgb,var(--fg) 9%,transparent);border-color:color-mix(in srgb,var(--fg) 15%,transparent)}
 .cxgrid{display:grid;grid-template-rows:1fr 1fr;grid-auto-flow:column;gap:2px}
-.cxsty{background:#fff;color:#000;border:1px solid color-mix(in srgb,#000 18%,transparent);padding:1px 8px;min-width:72px;height:24px;cursor:pointer;font:11pt/1 'Times New Roman',Times,serif;white-space:nowrap;border-radius:2px}
+.cxsty{background:#fff;color:#000;border:1px solid color-mix(in srgb,#000 18%,transparent);padding:1px 8px;min-width:72px;height:24px;cursor:pointer;font:13px/1 var(--sans);white-space:nowrap;border-radius:2px}
 .cxsty:hover{border-color:#000}
 .cxsty.on{outline:2px solid var(--accent,#0a84ff);outline-offset:-1px}
 .cxsty-h1{font-weight:700;border:2px solid #333}
@@ -21,7 +21,7 @@
 .cxsty-u{text-decoration:underline}
 .cxsty-e{font-weight:700;text-decoration:underline}
 .cxsty-e:not(:hover){box-shadow:inset 0 0 0 1px #000}
-.cxhlbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:44px;height:50px;background:none;border:1px solid transparent;color:inherit;cursor:pointer;border-radius:3px;font:700 15px 'Times New Roman',serif}
+.cxhlbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:44px;height:50px;background:none;border:1px solid transparent;color:inherit;cursor:pointer;border-radius:3px;font:700 15px var(--sans)}
 .cxhlbtn:hover{border-color:color-mix(in srgb,var(--fg) 20%,transparent);background:color-mix(in srgb,var(--fg) 6%,transparent)}
 .cxhlbar{display:block;width:26px;height:6px;background:var(--hl,#00ffff);border:1px solid color-mix(in srgb,#000 25%,transparent)}
 .cxmenus{display:flex;flex-direction:column;gap:2px}
@@ -67,19 +67,24 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 /* the doc: a white sheet the width of the pane; Page view puts it on letter paper on a gray desk */
 .cxcanvas{flex:1;min-width:0;overflow:auto;background:#fff}
 .cxpage{margin:0 auto}
-.cxed.cmcard{max-width:none;outline:none;padding:12px 20px 40vh;white-space:pre-wrap;word-wrap:break-word;border:0;box-shadow:none;background:#fff;color:#000;font-family:'Times New Roman',Times,serif;font-size:11pt;line-height:1.3;min-height:100%}
+.cxed.cmcard{max-width:none;outline:none;padding:12px 20px 40vh;white-space:pre-wrap;word-wrap:break-word;border:0;box-shadow:none;background:#fff;color:#000;font-family:var(--cxfont,var(--sans));font-size:var(--cxsize,11pt);line-height:var(--cxline,1.3);min-height:100%;letter-spacing:0}
 .cxcanvas.page{background:#e9e9e9;padding:22px 24px 60px}
 .cxcanvas.page .cxpage{width:8.5in;max-width:100%}
 .cxcanvas.page .cxed.cmcard{min-height:11in;padding:1in;box-shadow:0 1px 3px rgba(0,0,0,.15),0 4px 14px rgba(0,0,0,.08)}
-/* paragraph styles: Pocket boxed, Hat double underline, Block underline, Tag bold, Analytic dark blue, Undertag green */
-.cxed p{margin:0;line-height:1.3;font-size:11pt}
-.cxed h1,.cxed h2,.cxed h3,.cxed h4,.cxed h5{font-family:inherit;text-transform:none;letter-spacing:0;line-height:1.2;color:inherit}
-.cxed h1{font-size:26pt;font-weight:700;text-align:center;border:3px solid #333;padding:.5rem 1rem;margin:1.5rem 0 .75rem}
-.cxed h2{font-size:22pt;font-weight:700;text-align:center;text-decoration:underline double;margin:1.25rem 0 .5rem}
-.cxed h3{font-size:16pt;font-weight:700;text-align:center;text-decoration:underline;margin:1rem 0 .5rem}
-.cxed h4{font-size:13pt;font-weight:700;margin:.75rem 0 .25rem}
-.cxed h4.an{color:#1f3864;font-style:normal}
-.cxed h5{font-size:12pt;font-weight:400;color:#385623;margin:0;font-family:'Times New Roman',Times,serif}
+/* selecting text keeps its own color (highlighted words stay black on blue) */
+#v-cut .cxed ::selection,#v-cut .cxed::selection{background:rgba(70,140,255,.32);color:#000}
+#v-cut .cxed h4.an::selection,#v-cut .cxed h4.an ::selection{color:var(--cxan,#1f3864)}
+#v-cut .cxed h5::selection,#v-cut .cxed h5 ::selection{color:var(--cxut,#385623)}
+/* paragraph styles: Pocket boxed, Hat double underline, Block underline, Tag bold, Analytic dark blue, Undertag green.
+   Scoped to #v-cut so the app's look packs don't restyle the doc's headings. */
+#v-cut .cxed p{margin:0;line-height:var(--cxline,1.3);font-size:var(--cxsize,11pt)}
+#v-cut .cxed h1,#v-cut .cxed h2,#v-cut .cxed h3,#v-cut .cxed h4,#v-cut .cxed h5{font-family:inherit;text-transform:none;letter-spacing:0;line-height:1.2;color:inherit;font-style:normal;background:none}
+#v-cut .cxed h1{font-size:26pt;font-weight:700;text-align:center;border:var(--cxpbox,3px) solid #333;padding:var(--cxppad,.5rem 1rem);margin:1.5rem 0 .75rem}
+#v-cut .cxed h2{font-size:22pt;font-weight:700;text-align:center;text-decoration:underline var(--cxhat,double);margin:1.25rem 0 .5rem;border:0;padding:0}
+#v-cut .cxed h3{font-size:16pt;font-weight:700;text-align:center;text-decoration:underline;margin:1rem 0 .5rem;border:0;padding:0}
+#v-cut .cxed h4{font-size:13pt;font-weight:700;margin:.75rem 0 .25rem;border:0;padding:0}
+#v-cut .cxed h4.an{color:var(--cxan,#1f3864)}
+#v-cut .cxed h5{font-size:12pt;font-weight:400;color:var(--cxut,#385623);margin:0;border:0;padding:0}
 /* read mode: tags, cites and what's highlighted */
 .cxed.read p,.cxed.read p span{font-size:0!important}
 .cxed.read p .hl{font-size:11pt!important;margin-right:.3em}
@@ -87,7 +92,7 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 .cxed.read h4+p span,.cxed.read h5+p span{font-size:inherit!important}
 .cxed.read h4+p,.cxed.read h5+p{font-size:11pt!important}
 .cxed.read h4+p .sm,.cxed.read h5+p .sm{font-size:8pt}
-.cxed>:first-child{margin-top:0}
+#v-cut .cxed>:first-child{margin-top:0}
 .cxed .u{text-decoration:underline}
 .cxed .b{font-weight:700}
 .cxed .u.b{outline:1pt solid currentColor;outline-offset:-1px}
@@ -98,7 +103,7 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 .cxstatus{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 18px;border-top:1px solid color-mix(in srgb,var(--fg) 14%,transparent);background:var(--bg);min-height:40px}
 .cxstatus .grow{flex:1}
 .cxcardbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.cxcardbar .btn{padding:5px 9px;font-size:12px}
+.cxcardbar .btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:26px;min-width:150px;padding:0 10px;font-size:12px;line-height:1;white-space:nowrap;box-sizing:border-box}
 .cxcardbar .btn kbd{opacity:.5;margin-left:3px}
 .cxbarname{max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:4px}
 .cxcardbar select{max-width:240px}

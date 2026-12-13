@@ -310,7 +310,7 @@ function renderCut() {
       <button class="cxhlbtn" data-cxk="h" title="Highlight (F8)"><span class="cxhlA">ab</span><span class="cxhlbar"></span></button>
       <div class="cxstack c2">${sk('plain', 'Paste', 'Paste plain text (F2)', 'data-cxk')}${sk('cond', 'Condense', 'Condense (F3)', 'data-cxk')}${sk('shrink', 'Shrink', 'Shrink what isn’t underlined (' + K('/') + ')', 'data-cxk')}${sk('find', 'Find', 'Find (' + K('F') + ')')}</div>
       <nav class="cxmenus" aria-label="Doc menus">
-        ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', ''), ...[0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
+        ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', ''), item('docset', 'Doc settings…', ''), ...[0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
         ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', '')])}
       </nav>
       <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
@@ -325,7 +325,7 @@ function renderCut() {
           <button class="cxdoc cxnew" data-cx="new">+ New doc</button></div>
         <div class="lbl cxolh">Outline</div><nav class="cxol" id="cxOl"></nav>
       </aside>
-      <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
+      <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''}" style="${cxDocVars()}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
     </div>
     <footer class="cxstatus"><span id="cxStat" class="lbl"></span><span class="cxsaved lbl" id="cxSaved">Saved</span><span class="grow"></span><div class="cxcardbar" id="cxBar"></div></footer>
   </div>`;
@@ -543,6 +543,31 @@ function cxToSpeech(atEnd) {
   toast(`Sent to “${sp.name}”${after ? ' at your cursor' : ''}.${cxCheckOff('')}`);
 }
 function cxNewDoc() { const d = { id: uid(), name: 'New doc', html: '', created: Date.now(), updated: Date.now() }; cutDocs().push(d); S.cutDocId = d.id; save(); renderCut(); setTimeout(() => { $('#cxName')?.select(); }); }
+// Doc settings (Doc → Doc settings…): font, sizes and heading looks, kept in S.settings.cutDoc.
+const CX_FONTS = [['app', 'Podium’s font', 'var(--sans)'], ['times', 'Times New Roman', "'Times New Roman',Times,serif"], ['calibri', 'Calibri', 'Calibri,Carlito,Arial,sans-serif'], ['arial', 'Arial', 'Arial,Helvetica,sans-serif'], ['georgia', 'Georgia', 'Georgia,serif']];
+const CX_DOC0 = { font: 'app', size: 11, line: 1.3, pocketBox: true, pocketW: 3, hatDouble: true, an: '#1f3864', ut: '#385623' };
+const cxDocSet = () => ({ ...CX_DOC0, ...((S.settings || {}).cutDoc || {}) });
+function cxDocVars() {
+  const o = cxDocSet(), f = (CX_FONTS.find(x => x[0] === o.font) || CX_FONTS[0])[2];
+  return `--cxfont:${f};--cxsize:${+o.size || 11}pt;--cxline:${+o.line || 1.3};--cxpbox:${o.pocketBox ? (+o.pocketW || 3) : 0}px;--cxppad:${o.pocketBox ? '.5rem 1rem' : '0'};--cxhat:${o.hatDouble ? 'double' : 'solid'};--cxan:${o.an};--cxut:${o.ut}`;
+}
+function cxDocSettings() {
+  const o = cxDocSet(), opt = (v, list) => list.map(([k, n]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${n}</option>`).join('');
+  openDrawer(`<div class="lbl">Card cutter</div><h2>Doc settings</h2>
+    <label><span class="lbl">Font</span><select data-cds="font">${opt(o.font, CX_FONTS)}</select></label>
+    <label><span class="lbl">Card text size</span><select data-cds="size">${opt(o.size, [10, 10.5, 11, 12, 13, 14].map(n => [n, n + ' pt' + (n === 11 ? ' (standard)' : '')]))}</select></label>
+    <label><span class="lbl">Line spacing</span><select data-cds="line">${opt(o.line, [[1, 'Single'], [1.15, '1.15'], [1.3, '1.3 (standard)'], [1.5, '1.5'], [2, 'Double']])}</select></label>
+    <label class="chk"><input type="checkbox" data-cds="pocketBox" ${o.pocketBox ? 'checked' : ''}> Box around pockets</label>
+    <label><span class="lbl">Pocket box line</span><select data-cds="pocketW">${opt(o.pocketW, [[1, 'Thin'], [2, 'Medium'], [3, 'Thick (standard)'], [4, 'Extra thick']])}</select></label>
+    <label class="chk"><input type="checkbox" data-cds="hatDouble" ${o.hatDouble ? 'checked' : ''}> Double underline under hats</label>
+    <label><span class="lbl">Analytic color</span><input type="color" data-cds="an" value="${esc(o.an)}"></label>
+    <label><span class="lbl">Undertag color</span><input type="color" data-cds="ut" value="${esc(o.ut)}"></label>
+    <p class="note">The highlight color is in Settings → Look (blue by default). These change how docs look here; Word files keep the standard styles.</p>
+    <div class="actions"><button class="btn" id="cxDSReset">Back to standard</button><button class="btn solid" onclick="closeDrawer()">Done</button></div>`, 'cxdocset');
+  const put = (k, v) => { S.settings.cutDoc = { ...cxDocSet(), [k]: v }; save(); const ed = cxEd(); if (ed) ed.style.cssText = cxDocVars(); };
+  $$('[data-cds]').forEach(el => el.addEventListener(el.type === 'color' ? 'input' : 'change', () => { const k = el.dataset.cds; put(k, el.type === 'checkbox' ? el.checked : el.type === 'color' ? el.value : ['size', 'line', 'pocketW'].includes(k) ? +el.value : el.value); }));
+  $('#cxDSReset').onclick = () => { S.settings.cutDoc = {}; save(); const ed = cxEd(); if (ed) ed.style.cssText = cxDocVars(); cxDocSettings(); };
+}
 function cxSaveAs() {
   const d = cutCur();
   openDrawer(`<div class="lbl">Card cutter</div><h2>Save as</h2><label><span class="lbl">File name</span><input id="cxSAN" value="${esc(d.name)}"></label>
@@ -791,6 +816,7 @@ document.addEventListener('click', e => {
   if (a === 'copy') { const c = cxNeedCard(); if (!c) return; const card = cxCardOf(c); return copyCard(card).then(ok => ok && toast('Copied. Paste it into Word or CardMirror.' + cxCheckOff(''))); }
   if (a === 'tospeech') return cxToSpeech();
   if (a === 'tospeechend') return cxToSpeech(true);
+  if (a === 'docset') return cxDocSettings();
   if (a === 'link') { if (!cx.view.outline) cxView('outline'); return setTimeout(() => $('#cxUrl')?.focus(), 50); }
   if (a === 'cm') return cxSendCM();
   if (a === 'note') return cxToNote();
