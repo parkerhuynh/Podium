@@ -8,6 +8,8 @@ const crypto = require('crypto');
 const os = require('os');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 
+// Files' folder check runs in a background thread that loads this same file (see runSearchScan): that copy only scans.
+const WT = require('worker_threads'), SEARCH_THREAD = !WT.isMainThread && !!(WT.workerData && WT.workerData.podiumSearch);
 const PORT = Number(process.env.PORT) || 4317;
 const HOST = '127.0.0.1';
 const ORIGIN = `http://${HOST}:${PORT}`;
@@ -58,7 +60,20 @@ process.on('unhandledRejection', err => noteCrash('unhandled promise rejection',
 // If something holds up the server (everything waits while it runs), note how long and what was being asked for,
 // so a "stuck on Loading…" report can be traced in crash.log.
 let lastReq = '', lagAt = Date.now();
-setInterval(() => { const d = Date.now() - lagAt - 1000; lagAt = Date.now(); if (d > 3000) noteCrash('busy', `the app couldn’t answer for ${(d / 1000).toFixed(1)}s (last request ${lastReq || 'none'}${typeof searchScan !== 'undefined' && searchScan.running ? ', Files was checking folders' : ''})`); }, 1000).unref();
+// A watcher on its own thread: if the server is held up for 30 seconds or more (so it can't note anything itself),
+// it writes down what it was doing, so the cause shows up in crash.log even if Podium has to be restarted.
+const beat = new Float64Array(new SharedArrayBuffer(8)), reqBuf = new Uint8Array(new SharedArrayBuffer(200));
+if (!SEARCH_THREAD) try {
+  beat[0] = Date.now(); setInterval(() => { beat[0] = Date.now(); }, 1000).unref();
+  const w = new WT.Worker(`const { workerData: d } = require('worker_threads'), fs = require('fs'); let noted = 0;
+    setInterval(() => { const late = Date.now() - d.beat[0]; if (late < 30000) { noted = 0; return; } if (noted && Date.now() - noted < 60000) return; noted = Date.now();
+      const req = Buffer.from(d.req).toString('utf8').replace(/\\0+$/, '');
+      try { fs.appendFileSync(d.log, new Date().toISOString() + ' stuck: the app hasn’t answered for ' + Math.round(late / 1000) + 's (last request ' + (req || 'none') + ')\\n'); } catch { } }, 5000);`,
+    { eval: true, workerData: { beat, req: reqBuf, log: CRASH_LOG } });
+  w.unref(); w.on('error', () => { });
+} catch { }
+const noteReq = s => { lastReq = s; reqBuf.fill(0); Buffer.from(s.slice(0, 190)).copy(Buffer.from(reqBuf.buffer)); };
+if (!SEARCH_THREAD) setInterval(() => { const d = Date.now() - lagAt - 1000; lagAt = Date.now(); if (d > 3000) noteCrash('busy', `the app couldn’t answer for ${(d / 1000).toFixed(1)}s (last request ${lastReq || 'none'}${typeof searchScan !== 'undefined' && searchScan.running ? ', Files was checking folders' : ''})`); }, 1000).unref();
 // Logos: a free, volunteer-run card database. Search words go there; it uses no Claude.
 const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
 const logosCache = new Map(); // filled from data/logos-cache.json once DATA exists (see loadLogosCache)
@@ -71,7 +86,7 @@ function saveLogosCache() {
   clearTimeout(logosSaveT);
   logosSaveT = setTimeout(() => { try { const f = path.join(DATA, 'logos-cache.json'); const json = JSON.stringify(Object.fromEntries([...logosCache].slice(-120))); if (json.length > 40e6) return; fs.writeFileSync(f + '.tmp', json); fs.renameSync(f + '.tmp', f); } catch { } }, 2000);
 }
-loadLogosCache();
+if (!SEARCH_THREAD) loadLogosCache();
 const PKG = readJSONSync(path.join(ROOT, 'package.json'));
 const REPO = ((PKG.repository && PKG.repository.url) || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
@@ -479,7 +494,13 @@ function loadState() {
   }
   return {};
 }
+// The newest saved data, kept in memory: its settings (read often) and its revision number. Each save names the
+// revision it started from; a save from a window that hasn't seen the newest one is refused (see /api/state), so two
+// windows can't overwrite each other.
+const stateMem = { settings: undefined, rev: undefined };
+function stateRev() { if (stateMem.rev === undefined) { const r = readJSONSync(STATE_FILE)._rev; stateMem.rev = Number.isFinite(r) ? r : 0; } return stateMem.rev; }
 function saveState(state) {
+  state._rev = stateRev() + 1; stateMem.rev = state._rev; stateMem.settings = state.settings || {};
   try { if (fs.existsSync(STATE_FILE)) { JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); fs.copyFileSync(STATE_FILE, STATE_GOOD); } } catch { } // keep the old copy only if it was whole
   // Once a day, the data as it was before today's first change is kept in data/backups (the last 30 days).
   backupState('daily');
@@ -522,6 +543,7 @@ function restoreBackup(name) {
   const f = path.join(BACKUPS, name);
   let data; try { data = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return { error: 'That backup can’t be read' }; }
   const before = backupState('before-restore'); // so a restore can be undone
+  data._rev = stateRev() + 1; stateMem.rev = data._rev; stateMem.settings = data.settings || {};
   writeJSON(STATE_FILE, data);
   return { ok: true, before };
 }
@@ -713,11 +735,13 @@ async function handleApi(req, res, u) {
 
   // tests only (trial starts and the test suite): an error outside any request, which must be noted, not fatal
   if (SELFTEST && p === '/api/selftest/throw' && m === 'POST') { setTimeout(() => { throw new Error('selftest: an error outside a request'); }); return send(res, 200, { ok: true }); }
-  if (p === '/api/state' && m === 'GET') return send(res, 200, loadState());
+  if (p === '/api/state' && m === 'GET') { const st = loadState(); st._rev = stateRev(); return send(res, 200, st); }
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) {
     const b = await readBody(req);
     if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
-    saveState(b); return send(res, 200, { ok: true });
+    // A window saving over a newer save from another window gets the newest data back to merge with, instead.
+    if (Number.isFinite(b._rev) && b._rev !== stateRev() && !u.searchParams.has('force')) { const st = loadState(); st._rev = stateRev(); return send(res, 409, { error: 'conflict', rev: stateRev(), state: st }); }
+    saveState(b); return send(res, 200, { ok: true, rev: b._rev });
   }
   if (p === '/api/backups' && m === 'GET') return send(res, 200, { dir: BACKUPS, items: listBackups() });
   if (p === '/api/backups/now' && m === 'POST') { const name = backupState('manual'); return send(res, 200, name ? { ok: true, name } : { error: 'Nothing to back up yet' }); }
@@ -908,7 +932,7 @@ const server = http.createServer(async (req, res) => {
     // Only answer requests addressed to this machine (blocks DNS-rebinding tricks).
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) return send(res, 403, 'Forbidden', 'text/plain');
     const u = new URL(req.url, ORIGIN);
-    lastReq = req.method + ' ' + u.pathname;
+    noteReq(req.method + ' ' + u.pathname);
     if (u.pathname.startsWith('/api/') || u.pathname === '/auth/google' || u.pathname === '/oauth/callback') return await handleApi(req, res, u);
     if (u.pathname.startsWith('/stt/')) return await sttServe(req, res, u);
     serveStatic(req, res, u);
@@ -2055,7 +2079,7 @@ const SEARCH_INDEX = path.join(DATA, 'search-index.json');
 const SEARCH_EXT = new Set(['.docx', '.doc', '.pdf', '.txt', '.md', '.rtf', '.xlsx', '.pptx', '.odt', '.html', '.htm', '.csv']);
 const SEARCH_SKIP_DIR = /^(\.|node_modules$|__pycache__$|Library$|AppData$|\$RECYCLE\.BIN$|System Volume Information$)/;
 let searchIdx = null, searchScan = { running: false, done: 0, total: 0, error: null, started: 0 };
-function searchFolders() { const s = readJSONSync(STATE_FILE).settings || {}; return (Array.isArray(s.searchFolders) ? s.searchFolders : []).map(tilde).filter(Boolean); }
+function searchFolders() { const s = (stateMem.settings !== undefined ? stateMem.settings : (stateMem.settings = readJSONSync(STATE_FILE).settings || {})) || {}; return (Array.isArray(s.searchFolders) ? s.searchFolders : []).map(tilde).filter(Boolean); }
 const SEARCH_IDX_V = 2; // 2: cards keep their underlining, bold and highlighting
 function loadSearchIdx() { if (!searchIdx) searchIdx = readJSONSync(SEARCH_INDEX); if (!searchIdx || !searchIdx.files || searchIdx.v !== SEARCH_IDX_V) searchIdx = { v: SEARCH_IDX_V, files: {}, at: 0 }; return searchIdx; }
 
@@ -2171,11 +2195,10 @@ async function plainText(file, ext) {
 }
 // Walks the folders and reads new or changed files. Files that haven't changed keep their entry.
 let searchAgain = false;
-async function runSearchScan() {
-  if (searchScan.running) { searchAgain = true; return; }
-  const idx = loadSearchIdx(), roots = searchFolders(), seen = new Set(), todo = [];
-  searchScan = { running: true, done: 0, total: 0, error: null, started: Date.now() };
-  try {
+// The folder walk and file reading, given an index to bring up to date. Returns what changed.
+async function scanFolders(idx, roots, progress) {
+  const seen = new Set(), todo = [], changed = {};
+  {
     let n = 0;
     const walk = async (dir, depth) => {
       if (depth > 12 || todo.length + seen.size > 40000) return;
@@ -2193,19 +2216,57 @@ async function runSearchScan() {
       }
     };
     for (const r of roots) await walk(r, 0);
-    let removed = 0; for (const f of Object.keys(idx.files)) if (!seen.has(f)) { delete idx.files[f]; removed++; }
-    searchScan.total = todo.length;
+    const removedList = []; for (const f of Object.keys(idx.files)) if (!seen.has(f)) { delete idx.files[f]; removedList.push(f); }
+    progress(0, todo.length);
+    let done = 0;
     for (const [f, ext, st] of todo) {
       let entry = null;
       try {
         if (ext === '.docx' && st.size < 60e6) entry = indexDocx(f, await fs.promises.readFile(f), st);
         if (!entry) entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? await plainText(f, ext) : '', cards: [] };
       } catch { entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [] }; }
-      idx.files[f] = entry;
-      ++searchScan.done; await new Promise(r => setImmediate(r)); // stay responsive while reading
+      idx.files[f] = changed[f] = entry;
+      progress(++done, todo.length); await new Promise(r => setImmediate(r));
     }
     idx.at = Date.now();
-    if (todo.length || removed) { fs.mkdirSync(DATA, { recursive: true }); await fs.promises.writeFile(SEARCH_INDEX + '.tmp', JSON.stringify(idx)); await fs.promises.rename(SEARCH_INDEX + '.tmp', SEARCH_INDEX); }
+    if (todo.length || removedList.length) { fs.mkdirSync(DATA, { recursive: true }); await fs.promises.writeFile(SEARCH_INDEX + '.tmp', JSON.stringify(idx)); await fs.promises.rename(SEARCH_INDEX + '.tmp', SEARCH_INDEX); }
+    return { changed, removed: removedList, at: idx.at };
+  }
+}
+// In the background thread: read the index from disk, bring it up to date, write it, report what changed.
+function searchThreadMain() {
+  (async () => {
+    let idx = readJSONSync(SEARCH_INDEX); if (!idx || !idx.files || idx.v !== SEARCH_IDX_V) idx = { v: SEARCH_IDX_V, files: {}, at: 0 };
+    let last = 0;
+    try {
+      const r = await scanFolders(idx, WT.workerData.roots, (done, total) => { if (!done || done === total || Date.now() - last > 300) { last = Date.now(); WT.parentPort.postMessage({ progress: [done, total] }); } });
+      WT.parentPort.postMessage({ result: r });
+    } catch (e) { WT.parentPort.postMessage({ error: e.message }); }
+  })();
+}
+// Checks your folders in a background thread, so reading thousands of PDFs and Word files never holds up the rest
+// of Podium (the recorder, Tournaments, saving). If threads aren't available, it checks here, a little at a time.
+async function runSearchScan() {
+  if (searchScan.running) { searchAgain = true; return; }
+  const roots = searchFolders();
+  searchScan = { running: true, done: 0, total: 0, error: null, started: Date.now() };
+  const progress = (d, t) => { searchScan.done = d; searchScan.total = t; };
+  try {
+    let r = null;
+    try {
+      r = await new Promise((ok, fail) => {
+        const w = new WT.Worker(__filename, { workerData: { podiumSearch: true, roots }, argv: [], env: { ...process.env, DD_NO_AUTOUPDATE: '1' } });
+        let got = false;
+        w.on('message', m => { if (m.progress) progress(...m.progress); else if (m.result) { got = true; ok(m.result); w.terminate(); } else if (m.error) { got = true; fail(new Error(m.error)); w.terminate(); } });
+        w.on('error', e => { if (!got) { got = true; fail(Object.assign(e, { thread: true })); } });
+        w.on('exit', () => { if (!got) { got = true; fail(Object.assign(new Error('the folder check stopped'), { thread: true })); } });
+      });
+      if (searchIdx) { for (const [f, e] of Object.entries(r.changed)) searchIdx.files[f] = e; for (const f of r.removed) delete searchIdx.files[f]; searchIdx.at = r.at; }
+    } catch (e) {
+      if (!e.thread) throw e;
+      noteCrash('files', 'background folder check failed, checking in the app instead: ' + e.message);
+      await scanFolders(loadSearchIdx(), roots, progress);
+    }
   } catch (e) { searchScan.error = e.message; }
   searchScan.running = false;
   if (searchAgain) { searchAgain = false; searchSoon(1000); } // something changed while it was checking
@@ -2225,8 +2286,10 @@ function searchWatch() {
     w.on('error', () => { }); searchWatchers.push(w);
   } catch { }
 }
-setTimeout(() => { try { loadSearchIdx(); } catch { } if (searchFolders().length) searchSoon(0); }, 3000);
-setInterval(() => { if (searchFolders().length) searchSoon(0); }, 10 * 60000).unref();
+if (!SEARCH_THREAD) {
+  setTimeout(() => { try { loadSearchIdx(); } catch { } if (searchFolders().length) searchSoon(0); }, 3000);
+  setInterval(() => { if (searchFolders().length) searchSoon(0); }, 10 * 60000).unref();
+}
 function searchStats() {
   const idx = loadSearchIdx(), files = Object.values(idx.files);
   return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext() };
@@ -2924,7 +2987,8 @@ function start() {
 }
 
 // On launch, install a newer version from GitHub first (unless turned off in Settings).
-(async () => {
+if (SEARCH_THREAD) searchThreadMain();
+else (async () => {
   const quick = process.argv.includes('--restarted') || process.env.DD_NO_AUTOUPDATE;
   if (!quick && autoUpdateOn()) {
     try {
