@@ -1,0 +1,31 @@
+/* ---------------- Flow + doc side by side (split.js) ---------------- */
+#main.fdsplit #v-flow{right:var(--fdw,42%)}
+#main.fdsplit.fdleft #v-flow{right:0;left:var(--fdw,42%)}
+#v-cut.side{display:flex;background:var(--bg);flex-direction:column;left:auto;width:var(--fdw,42%);z-index:2;container-type:inline-size;border-left:1px solid color-mix(in srgb,var(--fg) 14%,transparent);animation:fdin .28s cubic-bezier(.2,.8,.2,1) backwards}
+#main.fdleft #v-cut.side{left:0;right:auto;border-left:0;border-right:1px solid color-mix(in srgb,var(--fg) 14%,transparent)}
+@keyframes fdin{from{opacity:0;transform:translateX(18px)}}
+#main.fdleft #v-cut.side{animation-name:fdinl}
+@keyframes fdinl{from{opacity:0;transform:translateX(-18px)}}
+#fdGrip{position:absolute;top:0;bottom:0;right:var(--fdw,42%);width:9px;margin-right:-5px;cursor:col-resize;z-index:3;touch-action:none}
+#main.fdleft #fdGrip{right:auto;left:var(--fdw,42%);margin:0 0 0 -4px}
+#fdGrip::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:1px;background:transparent;transition:background .15s}
+#fdGrip:hover::after,#main.fddrag #fdGrip::after{background:var(--fg);width:2px;left:3.5px}
+#main.fddrag{cursor:col-resize;user-select:none}
+#main.fddrag .view{pointer-events:none}
+.fdbar{display:flex;align-items:center;gap:6px;padding:8px 12px 6px;border-bottom:1px solid color-mix(in srgb,var(--fg) 10%,transparent);flex:none}
+.fdbar select{max-width:min(60%,280px);font:inherit;font-size:13px}
+.fdbar .btn{padding:4px 10px}
+.fdbar .fdic{padding:4px 9px;min-width:30px;justify-content:center}
+.fdbar .grow{flex:1}
+.fdbtn.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+/* the docked doc is narrower than the full page: tighter top, no doc list (the bar's picker has it), wrap the ribbon */
+#v-cut.side .cxtop{padding:6px 12px 2px}
+#v-cut.side .cxdocic{display:none}
+#v-cut.side .cxname{font-size:15px}
+#v-cut.side .cxribbon{flex-wrap:wrap;row-gap:4px}
+#v-cut.side .cxcanvas{padding:10px}
+#v-cut.side .cxed.cmcard{padding:.45in .5in;min-height:60vh}
+@container (max-width:760px){#v-cut.side .cxside{display:none}}
+@container (max-width:560px){#v-cut.side .cxurl,#v-cut.side .cxget,#v-cut.side .cxb kbd,#v-cut.side .cxsep{display:none}#v-cut.side .cxed.cmcard{padding:.3in}}
+/* phones: no room for two; the button hides and Flow takes the screen */
+@media (max-width:700px){#v-cut.side,#fdGrip,.fdbtn{display:none!important}#main.fdsplit #v-flow{left:0;right:0}}
