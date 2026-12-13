@@ -1330,23 +1330,40 @@ function cmCall(s, method, route, body) {
     if (data) rq.write(data); rq.end();
   });
 }
-async function sendToSpeechDoc(items) {
+// The doc to send to: the speech doc, else the doc you have open in CardMirror (most people never mark one).
+async function cmTarget() {
   const s = cmSession();
-  if (!s || !pidAlive(s.pid)) return { ok: false, error: 'not-running' };
+  if (!s || !pidAlive(s.pid)) return { r: { ok: false, error: 'not-running' } };
   const d = await cmCall(s, 'GET', '/docs');
-  if (!d.ok) return d;
-  if (d.pending) return { ok: true, pending: 'consent' };
-  const doc = (d.docs || []).find(x => x.isSpeech);
-  if (!doc) return { ok: false, error: 'no-speech' };
+  if (d.error === 'unauthorized') return { r: { ok: false, error: 'not-running' } }; // a session file left from an old launch
+  if (!d.ok) return { r: d };
+  if (d.pending) return { r: { ok: true, pending: 'consent' } };
+  const docs = d.docs || [];
+  const doc = docs.find(x => x.isSpeech) || docs.find(x => x.focusedWindow) || docs[0];
+  if (!doc) return { r: { ok: false, error: 'no-doc' } };
+  return { s, doc, speech: !!doc.isSpeech };
+}
+// One insert, tried again once if the doc moved or CardMirror was slow to answer.
+async function cmInsert(s, doc, body) {
+  let r = await cmCall(s, 'POST', '/insert', { ...body, target: doc.target });
+  if (!r.ok && (r.error === 'target-not-found' || r.error === 'internal' || r.error === 'bad-response')) {
+    const t = await cmTarget(); if (t.doc) { doc = t.doc; r = await cmCall(t.s, 'POST', '/insert', { ...body, target: doc.target }); }
+  }
+  return { r, doc };
+}
+const cmDone = (doc, speech) => ({ ok: true, title: doc.title || '', speech });
+async function sendToSpeechDoc(items) {
+  const t = await cmTarget(); if (!t.doc) return t.r;
+  const { s, doc } = t;
   // One insert in CardMirror's own markup, so the analytics land under the heading. (Sent one role at a time,
   // CardMirror snaps a heading to the nearest outline slot but puts analytics at the cursor, so they could part.)
   const h = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const html = items.map(it => it.role === 'block' ? `<h3 class="pmd-block">${h(it.text)}</h3>`
     : it.role === 'tag' ? `<div class="pmd-card"><h4 class="pmd-tag">${h(it.text)}</h4></div>`
     : `<div class="pmd-analytic-unit"><p class="pmd-analytic">${h(it.text)}</p></div>`).join('');
-  const one = await cmCall(s, 'POST', '/insert', { text: items.map(it => it.text).join('\n'), html, role: 'analytic', target: doc.target });
+  const { r: one } = await cmInsert(s, doc, { text: items.map(it => it.text).join('\n'), html, role: 'analytic' });
   if (one.pending) return { ok: true, pending: 'consent' };
-  if (one.ok) return { ok: true, title: doc.title || '' };
+  if (one.ok) return cmDone(doc, t.speech);
   if (one.error !== 'bad-request') return one;
   // An older CardMirror that refuses the markup: one role at a time, as before.
   const groups = [];
@@ -1356,7 +1373,7 @@ async function sendToSpeechDoc(items) {
     if (!r.ok) return r;
     if (r.pending) return { ok: true, pending: 'consent' };
   }
-  return { ok: true, title: doc.title || '' };
+  return cmDone(doc, t.speech);
 }
 
 /* ---------------- Card cutter: article in, card out (no AI) ---------------- */
@@ -1706,26 +1723,22 @@ function cutFiles() {
   return { folders: roots, files };
 }
 // A cut card into the CardMirror speech doc, as a whole card in CardMirror's own markup.
+const CM_HL = ['yellow', 'green', 'cyan', 'magenta', 'blue', 'red', 'darkBlue', 'darkCyan', 'darkGreen', 'darkMagenta', 'darkRed', 'darkYellow', 'darkGray', 'lightGray', 'black'];
 function cardCMHTML(card) {
+  const hl = CM_HL.includes(card.hl) ? card.hl : 'cyan';
   const h = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const cite = (card.citeRuns || []).map(([f, t]) => f & 2 ? `<span class="pmd-cite">${h(t)}</span>` : h(t)).join('');
   const paras = [[]];
   for (const [f, t] of card.runs || []) String(t).split('\n').forEach((x, i) => { if (i) paras.push([]); if (x) paras[paras.length - 1].push([f, x]); });
-  const run = ([f, t]) => { let x = h(t); if (f & 4) x = `<span class="pmd-highlight" data-highlight="yellow">${x}</span>`; return (f & 3) === 3 ? `<span class="pmd-emphasis">${x}</span>` : f & 1 ? `<span class="pmd-underline">${x}</span>` : `<span data-half-points="16">${x}</span>`; };
+  const run = ([f, t]) => { let x = h(t); if (f & 4) x = `<span class="pmd-highlight" data-highlight="${hl}">${x}</span>`; return (f & 3) === 3 ? `<span class="pmd-emphasis">${x}</span>` : f & 1 ? `<span class="pmd-underline">${x}</span>` : `<span data-half-points="16">${x}</span>`; };
   return `<div class="pmd-card"><h4 class="pmd-tag">${h(card.tag || '')}</h4><p class="pmd-cite-para">${cite}</p>${paras.filter(p => p.length).map(p => `<p class="pmd-card-body">${p.map(run).join('')}</p>`).join('')}</div>`;
 }
 async function cardToCM(card) {
-  const s = cmSession();
-  if (!s || !pidAlive(s.pid)) return { ok: false, error: 'not-running' };
-  const d = await cmCall(s, 'GET', '/docs');
-  if (!d.ok) return d;
-  if (d.pending) return { ok: true, pending: 'consent' };
-  const doc = (d.docs || []).find(x => x.isSpeech);
-  if (!doc) return { ok: false, error: 'no-speech' };
-  const text = [card.tag, (card.citeRuns || []).map(r => r[1]).join(''), (card.runs || []).map(r => r[1]).join('')].join('\n');
-  const r = await cmCall(s, 'POST', '/insert', { text, html: cardCMHTML(card), role: 'tag', target: doc.target });
+  const t = await cmTarget(); if (!t.doc) return t.r;
+  // the plain text is only for a CardMirror too old to read the markup: the tag line alone, as a tag
+  const { r, doc } = await cmInsert(t.s, t.doc, { text: String(card.tag || ''), html: cardCMHTML(card), role: 'tag' });
   if (r.pending) return { ok: true, pending: 'consent' };
-  if (r.ok) return { ok: true, title: doc.title || '' };
+  if (r.ok) return cmDone(doc, t.speech);
   if (r.error === 'bad-request') return { ok: false, error: 'old-cardmirror' };
   return r;
 }
