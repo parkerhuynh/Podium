@@ -242,6 +242,7 @@ function recHTML() {
           <span class="grow"></span>
           <span class="recopts">
             <label class="chk"><input type="checkbox" data-recopt="countdown" ${r.countdown ? 'checked' : ''}> 3-second countdown</label>
+            <label class="chk" title="Beeps for the countdown, start, stop, saved and time warnings"><input type="checkbox" data-recopt="sounds" ${r.sounds !== false ? 'checked' : ''}> Sounds</label>
             ${r.mode === 'video' ? `<label class="chk"><input type="checkbox" data-recopt="mirror" ${r.mirror ? 'checked' : ''}> Mirror</label>` : ''}
             <label class="chk" title="Writes out what you say as you record. Runs on this computer, no Claude."><input type="checkbox" data-recopt="tx" ${r.tx ? 'checked' : ''} ${rec ? 'disabled' : ''}> Live transcript</label>
           </span>
@@ -551,15 +552,36 @@ function txSetup() {
   };
 }
 
+/* --- sounds: a beep for each second of the countdown, a rising tone as it starts, a falling one when it stops, a
+   chime when it's saved, and a soft warning at 30 seconds left and when time's up. Made here (no sound files).
+   The start tone finishes before recording begins, so it isn't in the recording. Settings: the Sounds box. --- */
+let recAC = null;
+function recSfx(kind) {
+  if (recS().sounds === false) return;
+  const notes = { tick: [[660, 0, .12, .18]], go: [[880, 0, .1, .2], [1320, .11, .16, .2]], stop: [[1320, 0, .1, .16], [880, .11, .16, .16]],
+    saved: [[1047, 0, .14, .12], [1568, .12, .3, .1]], warn: [[1000, 0, .12, .08]], over: [[1000, 0, .1, .1], [1000, .16, .1, .1], [1000, .32, .14, .1]] }[kind];
+  if (!notes) return;
+  try {
+    recAC = recAC || new (window.AudioContext || window.webkitAudioContext)(); if (recAC.state === 'suspended') recAC.resume();
+    for (const [f, at, len, vol] of notes) {
+      const o = recAC.createOscillator(), g = recAC.createGain(), t0 = recAC.currentTime + at;
+      o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(recAC.destination);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      o.start(t0); o.stop(t0 + len + 0.02);
+    }
+  } catch { }
+}
 /* --- recording --- */
 function recGo() {
   if (REC.mr && REC.mr.state === 'recording') return recStop();
   if (REC.count) { clearInterval(REC.cdi); REC.count = 0; const c = $('#recCount'); if (c) c.hidden = true; return; } // a second press cancels the countdown
-  if (recOldApp) return; // (a recording still saving doesn't stop you starting the next one)
+  if (REC.starting || recOldApp) return; // (a recording still saving doesn't stop you starting the next one)
   if (!REC.stream) return recPreview().then(() => REC.stream && recGo());
-  if (!recS().countdown) return recStart();
-  REC.count = 3; const show = () => { const c = $('#recCount'); if (c) { c.hidden = !REC.count; c.textContent = REC.count; } };
-  show(); REC.cdi = setInterval(() => { REC.count--; show(); if (!REC.count) { clearInterval(REC.cdi); recStart(); } }, 1000);
+  // the start tone plays, then recording begins once it has finished
+  const begin = () => { recSfx('go'); REC.starting = true; setTimeout(() => { REC.starting = false; recStart(); }, recS().sounds === false ? 0 : 400); };
+  if (!recS().countdown) return begin();
+  REC.count = 3; const show = () => { const c = $('#recCount'); if (c) { c.hidden = !REC.count; c.textContent = REC.count; } if (REC.count) recSfx('tick'); };
+  show(); REC.cdi = setInterval(() => { REC.count--; show(); if (!REC.count) { clearInterval(REC.cdi); begin(); } }, 1000);
 }
 function recStart() {
   if (!REC.stream) return;
@@ -568,7 +590,7 @@ function recStart() {
   try { mr = new MediaRecorder(REC.stream, { ...(t.type ? { mimeType: t.type } : {}), ...(video ? { videoBitsPerSecond: 2.5e6 } : {}), audioBitsPerSecond: 128000 }); }
   catch (e) { return recMsg('Couldn’t start recording: ' + esc(e.message)); }
   REC.mr = mr; REC.chunks = []; REC.ext = t.ext; REC.t0 = Date.now(); REC.at = new Date();
-  REC.speech = recSpeech(); REC.autoStopped = false; REC.for = recS().for || ''; REC.liveMarks = [];
+  REC.speech = recSpeech(); REC.autoStopped = false; REC.warned30 = REC.warned0 = false; REC.for = recS().for || ''; REC.liveMarks = [];
   // Each second goes to disk while you record (a hidden part file), so a crash or a stuck save can't lose it.
   // If that fails (or in the browser version), the whole recording is saved at the end as before.
   const live = REC.live = { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join(''), ext: t.ext, q: Promise.resolve(), ok: !recWeb, sent: 0 };
@@ -598,7 +620,7 @@ function recStart() {
 }
 function recStop() {
   const mr = REC.mr; if (!mr || mr.state !== 'recording') return;
-  REC.saving = true; clearInterval(REC.civ);
+  REC.saving = true; clearInterval(REC.civ); recSfx('stop');
   try { mr.stop(); } catch { }
   drBody();
   // If the recorder never says it stopped, save what it gave so far, so the button can't stay stuck on Saving.
@@ -612,6 +634,8 @@ function recClock() {
     if (!sp) { b.textContent = drFmt(el); return; }
     const left = sp.secs - el;
     b.textContent = left >= 0 ? drFmt(Math.ceil(left)) : '+' + drFmt(-left);
+    if (left <= 30 && !REC.warned30 && sp.secs > 45) { REC.warned30 = true; recSfx('warn'); }
+    if (left <= 0 && !REC.warned0 && !recS().stopAt) { REC.warned0 = true; recSfx('over'); }
     c.classList.toggle('warn', left <= 30 && left > 10); c.classList.toggle('low', left <= 10 && left >= 0); c.classList.toggle('over', left < 0);
     if (left <= 0 && recS().stopAt && !REC.autoStopped) { REC.autoStopped = true; recStop(); toast('Time: ' + (sp.name || 'speech') + ' is over, so the recording stopped'); }
   };
@@ -639,7 +663,7 @@ async function recSave(blob, ext, at, speech, target, marks, tx) {
     if (DR.tab === 'rec') drBody();
     return;
   }
-  toast('Saved: ' + recBase(r.name));
+  toast('Saved: ' + recBase(r.name)); recSfx('saved');
   if ((speech && speech.name) || target || (marks && marks.length)) { recMeta()[r.name] = { ...(speech && speech.name ? { sp: speech.name } : {}), ...(target ? { for: target } : {}), ...(marks && marks.length ? { marks } : {}) }; save(); }
   // The transcript finishes a moment after the recording (the last few seconds are still being written out).
   if (tx) tx.done.then(text => {
