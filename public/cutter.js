@@ -9,7 +9,12 @@ VIEWS.push('cut');
 const cx = ui.cx = ui.cx || { undo: [], redo: [], lastSnap: 0, plain: false, busy: false, files: null, docId: '', outlineT: 0 };
 const cutOn = () => (S.settings || {}).cutter !== false;
 const cutDocs = () => (S.cutDocs = Array.isArray(S.cutDocs) ? S.cutDocs : []);
-const cutHere = () => ui.view === 'cut' && !!$('#cxEd');
+// The doc can also sit beside the Flow (split.js): then it's "live" while Flow is the page, and its keys work
+// while the cursor is in it. cxShown: the editor on screen holds the doc; cutHere: the keys belong to it.
+const cxSide = () => ui.view === 'flow' && !!$('#v-cut.side') && $('#v-cut').offsetWidth > 0;
+const cxLive = () => ui.view === 'cut' || cxSide();
+const cxShown = () => cxLive() && !!$('#cxEd');
+const cutHere = () => !!$('#cxEd') && (ui.view === 'cut' || (cxSide() && $('#v-cut').contains(document.activeElement)));
 const CX_BLOCK = { H1: 1, H2: 2, H3: 3, H4: 4, H5: 5 };
 const CX_NAMES = { 1: 'Pocket', 2: 'Hat', 3: 'Block', 4: 'Tag', 5: 'Undertag' };
 // The keys follow the team formatting guide: F1 cite, F2 paste, F3 condense, F4 Block, F5 Hat, F6 Pocket, F7 Tag,
@@ -268,7 +273,7 @@ function cutAddCards(cards, docId) {
   if (!cutOn()) return toast('Turn on the Card cutter in Settings → Pages first');
   const d = docId ? cutDocs().find(x => x.id === docId) : cutCur(); if (!d) return;
   const html = cards.map(cxCardHTML).join('');
-  if (cutHere() && cx.docId === d.id) { cxSnap(true); cxEd().insertAdjacentHTML('beforeend', html); cxStore(); }
+  if (cxShown() && cx.docId === d.id) { cxSnap(true); cxEd().insertAdjacentHTML('beforeend', html); cxStore(); }
   else { d.html = (d.html || '').replace(/^<p><br><\/p>$/, '') + html; d.updated = Date.now(); save(); }
   toast(`Added ${cards.length === 1 ? 'the card' : cards.length + ' cards'} to “${d.name}” in Card cutter`);
 }
@@ -378,7 +383,7 @@ function cutCiteOf(src) {
   return [[2, `${who} ’${yy}`], [0, ` [${inside}]${ini ? ' ' + ini : ''}`]];
 }
 function cxArticle(src, paras, runs) {
-  if (!cutHere()) go('cut');
+  if (!cxShown()) go('cut');
   const card = { tag: '', citeRuns: cutCiteOf(src), runs: [] };
   paras.forEach((t, i) => { if (i) card.runs.push([0, '\n']); if (runs && runs[i] && runs[i].length) card.runs.push(...runs[i]); else card.runs.push([0, t]); });
   const html = cxCardHTML(card).replace(/ class="sm"/g, '').replace(/ class="([^"]*?) sm"/g, ' class="$1"');
@@ -586,7 +591,7 @@ function cutSpeechItems(items) {
   const sp = cutOn() && cutDocs().find(x => x.id === S.cutSpeech); if (!sp) return null;
   const tag = { pocket: 'h1', hat: 'h2', block: 'h3', tag: 'h4', analytic: 'h4' };
   sp.html = (sp.html || '').replace(/^<p><br><\/p>$/, '') + items.map(i => { const t = tag[i.role] || 'h4'; return `<${t}${i.role === 'analytic' ? ' class="an"' : ''}>${esc(i.text)}</${t}>`; }).join('');
-  sp.updated = Date.now(); save(); if (cutHere() && cx.docId === sp.id) { cx.docId = ''; renderCut(); }
+  sp.updated = Date.now(); save(); if (cxShown() && cx.docId === sp.id) { cx.docId = ''; renderCut(); }
   return sp.name;
 }
 // What CardMirror's answers mean, for the cutter and Flow's ~.
@@ -743,7 +748,7 @@ function cxFlow() {
 
 /* --- events --- */
 document.addEventListener('click', e => {
-  if (ui.view !== 'cut') return;
+  if (!cxLive()) return;
   const dk = e.target.closest('[data-cxdoc]'); if (dk) { S.cutDocId = dk.dataset.cxdoc; save(); return renderCut(); }
   const og = e.target.closest('[data-cxgo]');
   if (og) { const b = cxEd().children[+og.dataset.cxgo]; if (b) { b.scrollIntoView({ block: 'start', behavior: 'smooth' }); const r = document.createRange(); r.selectNodeContents(b); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); cxEd().focus({ preventScroll: true }); } return; }
@@ -794,12 +799,12 @@ document.addEventListener('click', e => {
   if (a === 'prevcite') return cxPrevCite();
 });
 // keep the toolbar from taking the selection out of the doc
-document.addEventListener('mousedown', e => { if (ui.view === 'cut' && e.target.closest('.cxribbon button, .cxmenus summary, .cxmenuin button, #cxBar [data-cx]')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (cxLive() && e.target.closest('.cxribbon button, .cxribbon .cxb, .cxmenus summary, .cxmenuin button, #cxBar [data-cx]')) e.preventDefault(); });
 // one menu open at a time, and a click elsewhere closes it
-document.addEventListener('click', e => { if (ui.view !== 'cut') return; const m = e.target.closest('.cxmenu'); $$('.cxmenu[open]').forEach(x => { if (x !== m) x.removeAttribute('open'); }); });
+document.addEventListener('click', e => { if (!cxLive()) return; const m = e.target.closest('.cxmenu'); $$('.cxmenu[open]').forEach(x => { if (x !== m) x.removeAttribute('open'); }); });
 document.addEventListener('mouseover', e => { const m = e.target.closest && e.target.closest('.cxmenu'); if (m && !m.open && $('.cxmenu[open]')) { $$('.cxmenu[open]').forEach(x => x.removeAttribute('open')); m.open = true; } });
 document.addEventListener('input', e => {
-  if (ui.view !== 'cut') return;
+  if (!cxLive()) return;
   if (e.target.id === 'cxName') { const d = cutCur(); d.name = e.target.value.trim().slice(0, 80) || 'Untitled'; save(); const b = $(`[data-cxdoc="${CSS.escape(d.id)}"]`); if (b) b.lastChild.textContent = d.name; return; }
   if (e.target.id === 'cxEd') {
     const ed = cxEd();
