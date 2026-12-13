@@ -1,4 +1,11 @@
 [
+  { "v": "3.1.2", "date": "2026-12-13", "items": [
+    "Round recap: when a flow reaches Round over, its flow, summary and RFD are saved together in RFDs, and Recap PDF prints them as one document.",
+    "Focus timer: a full-screen speech timer you can read from across the room (Focus on Flow's top bar).",
+    "Opponent notes: a page for each team you've faced, with their arguments, judges and results (the Opponents tab in RFDs).",
+    "Round reminders: a notification 15 minutes before each of your rounds.",
+    "Card search: openCaselist sign-in opens in its own window, so signing in works again (needs the new app download)."
+  ] },
   { "v": "3.1.1", "date": "2026-12-13", "items": [
     "Podium no longer freezes while Files reads your folders: the check now runs in the background, so the recorder, Tournaments, Card cutter and saving stay quick even with big backfiles (it used to hold everything up for seconds at a time).",
     "Drills › Record: the recordings list and the record button can't get stuck. If your computer is slow to answer, the list says so with Try again instead of Loading… forever, a stalled save falls back to saving the whole recording (or offers it as a download), and you can start the next recording while one is still saving.",

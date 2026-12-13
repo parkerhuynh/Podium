@@ -326,6 +326,7 @@ function renderFlow() {
         ${F.prep ? `<button class="btn prep ${ui.ft && ui.ft.kind === 'A' ? 'on' : ''}" data-fa="prepA" title="${sideNames(f)[0]} prep time (double-click to correct it)">${sideNames(f)[0]}<span class="pw"> prep</span> <b id="prepA">${mmss((f.prep || {}).A ?? F.prep * 60)}</b></button>
         <button class="btn prep ${ui.ft && ui.ft.kind === 'N' ? 'on' : ''}" data-fa="prepN" title="${sideNames(f)[1]} prep time (double-click to correct it)">${sideNames(f)[1]}<span class="pw"> prep</span> <b id="prepN">${mmss((f.prep || {}).N ?? F.prep * 60)}</b></button>` : ''}
         <span class="grow"></span>
+        <button class="btn" data-focus title="A full-screen timer you can read from across the room">⛶<span class="pw"> Focus</span></button>
         <button class="btn" data-fa="popout" title="Open the timer in its own small window that stays on top">${ic('ext')}<span class="pw"> Pop out timer</span></button>
       </div>
       <div class="sr" id="fAnnounce" aria-live="assertive"></div>
@@ -556,11 +557,13 @@ function openRoundSummary(f) {
     <div class="lbl h">Dropped by the ${esc(SN2[0].toLowerCase())} (${byA.length})</div>${li(byA)}
     <div class="lbl h">★ Starred (${stars.length})</div>${li(stars)}
     ${Object.entries(f.cx || {}).filter(([, v]) => v.trim()).map(([k, v]) => `<div class="lbl h">${esc(k)}</div><p class="note" style="white-space:pre-wrap">${esc(v)}</p>`).join('')}
-    <div class="actions"><button class="btn solid" id="rsRfd">Log the decision on RFDs…</button><button class="btn" id="rsPrint">Print or save as PDF</button></div>
-    <p class="note">Log the decision writes the round, opponent and your side into a new RFD, so you only add the result and what the judge said.</p>`, 'roundsum');
+    <div class="actions"><button class="btn solid" id="rsRfd">${typeof rcFind === 'function' && rcFind(f) ? 'Open the round’s RFD' : 'Log the decision on RFDs…'}</button><button class="btn" id="rsPrint">Print or save as PDF</button></div>
+    <p class="note">${typeof rcFind === 'function' && rcFind(f) ? 'This recap is saved on the RFDs page with the round, opponent, judge and your side. Add the result and what the judge said there, and download the flow, recap and RFD as one PDF.' : 'Log the decision writes the round, opponent and your side into a new RFD, so you only add the result and what the judge said.'}</p>`, 'roundsum');
   $('#rsRfd').addEventListener('click', () => {
     if (typeof rfdEdit !== 'function') return toast('The RFDs page isn’t loaded');
+    const have = typeof rcFind === 'function' && rcFind(f);
     closeDrawer(); go('rfds');
+    if (have) return rfdEdit(have);
     const side = f.side === 'A' ? 'aff' : f.side === 'N' ? 'neg' : '';
     const ft = (f.tourn && typeof tourns === 'function' && (tourns().find(t => t.id === f.tourn) || {}).name) || f.tournament || '';
     rfdEdit(null, { tourn: ft, round: f.round ? (/^\d+$/.test(f.round) ? 'R' + f.round : f.round) : '', opp: f.opp || '', judge: f.judge || '', side });
@@ -569,28 +572,43 @@ function openRoundSummary(f) {
 }
 
 /* ---------- Print or save as PDF: every sheet on its own page ---------- */
-function printFlow(f) {
-  f = f || curFlow(); if (!f) return;
+// Each sheet as a table (and the cross-ex notes), for printing. The round recap PDF on the RFDs page uses it too.
+function flowSheetsHTML(f) {
   const F = fmt(f), given = givenCols(f), SN2 = sideNames(f);
   const sheets = f.sheets.map(sh => {
     normSheet(sh);
     const cols = visCols(f, sh), rows = sheetRows(sh), drops = sheetDrops(f, sh, given);
     let last = -1; for (let r = 0; r < rows; r++) if (cols.some(c => cellText(sh, r, c).trim())) last = r;
     if (last < 0) return '';
-    let h = `<section><h2>${esc(sh.name)} <small>${esc(SN2[sh.start === 'A' ? 0 : 1])}</small></h2><table><thead><tr>${cols.map(c => `<th class="${F.cols[c][1] === 'A' ? 'a' : 'n'}">${esc(F.cols[c][0])}</th>`).join('')}</tr></thead><tbody>`;
+    let h = `<section><h2>${esc(sh.name)} <small>${esc(SN2[sh.start === 'A' ? 0 : 1])}</small></h2><table><thead><tr>${cols.map(c => `<th class="${F.cols[c][1] === 'A' ? 'a' : 'n'}">${esc(colName(f, c))}</th>`).join('')}</tr></thead><tbody>`;
     for (let r = 0; r <= last; r++) h += '<tr>' + cols.map(c => { const k = cellKey(r, c); return `<td class="${F.cols[c][1] === 'A' ? 'a' : 'n'}${drops[k] ? ' dr' : ''}${sh.star[k] ? ' st' : ''}">${sh.star[k] ? '★ ' : ''}${esc(cellText(sh, r, c))}</td>`; }).join('') + '</tr>';
     return h + '</tbody></table></section>';
   }).filter(Boolean);
-  const cx = Object.entries(f.cx || {}).filter(([, v]) => v.trim());
+  const cx = Object.entries(f.cx || {}).filter(([, v]) => String(v).trim());
   if (cx.length) sheets.push(`<section><h2>Cross-ex notes</h2>${cx.map(([k, v]) => `<h3 style="font-size:11px;margin:10px 0 2px">${esc(k)}</h3><div style="white-space:pre-wrap">${esc(v)}</div>`).join('')}</section>`);
-  if (!sheets.length) return toast('Nothing on this flow to print yet');
-  const css = `body{font:10.5px/1.35 ${getComputedStyle($('#v-flow')).getPropertyValue('--ffont') || 'system-ui,Arial,sans-serif'};margin:0;color:#111}h1{font-size:15px;margin:0 0 4px}h2{font-size:13px;margin:0 0 6px}h2 small{font-weight:400;color:#666;font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+  return sheets;
+}
+const FLOW_PRINT_CSS = `h1{font-size:15px;margin:0 0 4px}h2{font-size:13px;margin:0 0 6px}h2 small{font-weight:400;color:#666;font-size:10px;text-transform:uppercase;letter-spacing:.06em}
     section{page-break-after:always;break-after:page}section:last-child{page-break-after:auto;break-after:auto}table{width:100%;border-collapse:collapse;table-layout:fixed}
     th,td{border:1px solid #bbb;padding:3px 5px;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{font-size:10px;text-align:left}th.a{color:#1d4ed8}th.n{color:#c81e1e}
-    td.dr{box-shadow:inset 3px 0 0 #d93025;font-weight:600}td.st{background:#fff7e0}@page{size:landscape;margin:12mm}`;
-  const w = window.open('', '_blank', 'width=1100,height=800'); if (!w) return toast('Allow pop-ups to print the flow');
-  w.document.write(`<!doctype html><html><head><title>${esc(flowTitle(f))}</title><style>${css}</style></head><body><h1>${esc(flowTitle(f))}</h1>${sheets.join('')}</body></html>`);
-  w.document.close(); setTimeout(() => { w.focus(); w.print(); }, 300);
+    td.dr{box-shadow:inset 3px 0 0 #d93025;font-weight:600}td.st{background:#fff7e0}`;
+const flowPrintFont = () => { const v = $('#v-flow'); return (v && getComputedStyle(v).getPropertyValue('--ffont').trim()) || 'system-ui,Arial,sans-serif'; };
+function printFlow(f) {
+  f = f || curFlow(); if (!f) return;
+  const sheets = flowSheetsHTML(f);
+  if (!sheets.length) return toast('Nothing on this flow to print yet');
+  const css = `body{font:10.5px/1.35 ${flowPrintFont()};margin:0;color:#111}${FLOW_PRINT_CSS}@page{size:landscape;margin:12mm}`;
+  printDoc(`<!doctype html><html><head><title>${esc(flowTitle(f))}</title><style>${css}</style></head><body><h1>${esc(flowTitle(f))}</h1>${sheets.join('')}</body></html>`);
+}
+// Print a whole HTML page (the print window has Save as PDF). It goes through a hidden frame instead of a pop-up
+// window: the desktop app sends blank pop-ups to the web browser, and browsers can block pop-ups.
+function printDoc(html) {
+  const old = $('#printFrame'); if (old) old.remove();
+  const fr = document.createElement('iframe'); fr.id = 'printFrame'; fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.append(fr);
+  const d = fr.contentWindow.document; d.open(); d.write(html); d.close();
+  setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { toast('Couldn’t open the print window'); } }, 250);
 }
 
 function dropPanelHtml(f) {
@@ -1003,7 +1021,7 @@ function setSpeech(i) {
   if (ui.ft && ui.ft.running && ui.ft.kind === 'speech') ftPause();
   const was = f.cur || 0;
   f.cur = Math.max(0, Math.min(i, fmt(f).speeches.length));
-  if (f.cur === fmt(f).speeches.length && was !== f.cur) setTimeout(() => openRoundSummary(f), 50);
+  if (f.cur === fmt(f).speeches.length && was !== f.cur) { if (typeof rcAutoSave === 'function') rcAutoSave(f); setTimeout(() => openRoundSummary(f), 50); } // round over: the recap goes into RFDs (recap.js)
   if (ui.ft && ui.ft.kind === 'speech') ui.ft = null;
   save(); renderFlow();
   const name = (fmt(f).speeches[f.cur] || [''])[0], sh = curSheet(f), c = colOf(fmt(f), name);
