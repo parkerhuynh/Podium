@@ -1,4 +1,9 @@
 [
+  { "v": "3.1.3", "date": "2026-12-13", "items": [
+    "Card cutter: Doc settings for font, size, spacing, the pocket box, the hat underline, and analytic and undertag colors.",
+    "The Card cutter uses Podium's font, and highlighted words no longer turn white while you select them.",
+    "Card buttons are all one size, and Flow's open sheet tab is narrower."
+  ] },
   { "v": "3.1.2", "date": "2026-12-13", "items": [
     "Round recap: when a flow reaches Round over, its flow, summary and RFD are saved together in RFDs, and Recap PDF prints them as one document.",
     "Focus timer: a full-screen speech timer you can read from across the room (Focus on Flow's top bar).",
