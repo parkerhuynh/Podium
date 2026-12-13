@@ -40,6 +40,14 @@
 .cxurl{flex:1;min-width:0;border:1px solid color-mix(in srgb,var(--fg) 20%,transparent);background:var(--bg);color:var(--fg);padding:5px 8px;font:12px var(--sans,inherit);border-radius:3px}
 .cxget{padding:5px 10px;font-size:12px;white-space:nowrap}
 .cxsaved{white-space:nowrap}
+.cxreadbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:50px;min-width:70px;padding:0 8px;background:none;border:1px solid transparent;color:inherit;cursor:pointer;border-radius:3px;font:12px var(--sans)}
+.cxreadbtn .cxreadic{font-size:17px;line-height:1}
+.cxreadbtn:hover{border-color:color-mix(in srgb,var(--fg) 20%,transparent);background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.cxreadbtn.on{background:var(--accent,#0a84ff);color:#fff}
+.cxzoom{display:inline-flex;align-items:center;border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);border-radius:4px;overflow:hidden;flex:none}
+.cxzoom button{background:none;border:0;color:inherit;height:24px;min-width:26px;padding:0 6px;font:13px var(--sans);cursor:pointer}
+.cxzoom button:hover{background:color-mix(in srgb,var(--fg) 9%,transparent)}
+.cxzoom #cxZoomV{min-width:48px;font:12px var(--mono);border-left:1px solid color-mix(in srgb,var(--fg) 12%,transparent);border-right:1px solid color-mix(in srgb,var(--fg) 12%,transparent)}
 .cxbody{flex:1;min-height:0;display:flex}
 /* navigation pane */
 .cxside{width:240px;flex:none;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:4px;border-right:1px solid color-mix(in srgb,var(--fg) 12%,transparent);background:color-mix(in srgb,var(--fg) 2%,var(--bg))}
@@ -87,10 +95,10 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 #v-cut .cxed h5{font-size:12pt;font-weight:400;color:var(--cxut,#385623);margin:0;border:0;padding:0}
 /* read mode: tags, cites and what's highlighted */
 .cxed.read p,.cxed.read p span{font-size:0!important}
-.cxed.read p .hl{font-size:11pt!important;margin-right:.3em}
+.cxed.read p .hl{font-size:var(--cxsize,11pt)!important;margin-right:.3em}
 .cxed.read h4+p .hl,.cxed.read h5+p .hl{margin-right:0}
 .cxed.read h4+p span,.cxed.read h5+p span{font-size:inherit!important}
-.cxed.read h4+p,.cxed.read h5+p{font-size:11pt!important}
+.cxed.read h4+p,.cxed.read h5+p{font-size:var(--cxsize,11pt)!important}
 .cxed.read h4+p .sm,.cxed.read h5+p .sm{font-size:8pt}
 #v-cut .cxed>:first-child{margin-top:0}
 .cxed .u{text-decoration:underline}
