@@ -951,7 +951,7 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fcpname:hover{border-color:color-mix(in srgb,var(--fg) 20%,transparent)}
 .fcpname:focus{border-color:var(--fg);outline:none;background:var(--bg)}
 .fcpart.done .fcpname{text-decoration:line-through;opacity:.55}
-.stab .stabname{font:inherit;color:inherit;background:transparent;border:none;border-bottom:1px dashed currentColor;padding:0;margin:0;outline:none;min-width:4ch;cursor:text}
+.stab .stabname{font:inherit;color:inherit;background:transparent;border:none;border-bottom:1px dashed currentColor;padding:0;margin:0;outline:none;min-width:3ch;max-width:24ch;field-sizing:content;cursor:text}
 .stab .stabname:focus{border-bottom-style:solid}
 #tlForm label{display:block;margin:0 0 14px}
 @font-face{font-family:"Carlito";font-weight:400;font-style:normal;font-display:swap;src:local("Carlito"),url("fonts/carlito-400.woff2") format("woff2")}
@@ -1640,6 +1640,7 @@ html.navtop body.full .nav,html.navtop body.full #navEdge{display:none!important
 #v-flow.fs-modern .sheettabs{border-bottom:0;gap:6px}
 #v-flow.fs-modern .stab{border:1px solid color-mix(in srgb,var(--fg) 12%,transparent);border-radius:999px;margin-bottom:6px;padding:5px 14px;font:12px var(--sans)}
 #v-flow.fs-modern .stab.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+#v-flow.fs-modern .stab.on .sfill{display:none}
 #v-flow.fs-modern .btn,#v-flow.fs-modern .spc{border-radius:8px}
 
 /* Spreadsheet: Excel's look */
