@@ -1957,11 +1957,12 @@ async function sendToSpeech() {
   if (res && res.ok) { announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to ${res.title ? '“' + res.title + '”' : 'your speech doc'}`); }
   const msg = {
     'not-running': 'Open CardMirror first, then press ~ again',
-    'no-speech': 'Mark a speech doc in CardMirror first, then press ~ again',
+    'no-speech': 'Open a doc in CardMirror first, then press ~ again',
+    'no-doc': 'Open a doc in CardMirror first, then press ~ again',
     'not-allowed': 'CardMirror is blocking Podium. Allow it in CardMirror: Settings → Plugins → External apps',
     'inserts-disabled': 'CardMirror is set not to accept inserts. Turn on “Accept inserts from external apps” in its Settings → Plugins',
     'doc-readonly': 'Your speech doc is read-only in CardMirror',
     'target-not-found': 'The speech doc closed. Mark one in CardMirror and try again',
-  }[res && res.error] || 'Couldn’t reach CardMirror. Is it open?';
+  }[res && res.error] || (typeof CM_WHY !== 'undefined' && CM_WHY[res && res.error]) || 'Couldn’t reach CardMirror. Is it open?';
   toast(msg);
 }
