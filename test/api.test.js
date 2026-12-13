@@ -5,6 +5,7 @@ const fs = require('fs'), path = require('path');
 const { startPodium, ROOT } = require('./helpers');
 
 let P;
+const noRev = o => { if (!o || typeof o !== 'object') return o; const c = { ...o }; delete c._rev; return c; }; // the save revision isn't part of your data
 test.before(async () => { P = await startPodium(); });
 test.after(async () => { await P.stop(); });
 
@@ -16,13 +17,13 @@ test('it says which version it is', async () => {
 
 test('a fresh install starts with an empty state', async () => {
   const r = await P.req('GET', '/api/state');
-  assert.equal(r.status, 200); assert.deepEqual(r.json, {});
+  assert.equal(r.status, 200); assert.deepEqual(noRev(r.json), {});
 });
 
 test('state saves and loads back the same', async () => {
   const s = { tasks: [{ id: 'a', title: 'Cut the politics DA', done: false }], settings: { userName: 'Test' }, flows: [], n: 3 };
   assert.equal((await P.req('PUT', '/api/state', s)).status, 200);
-  assert.deepEqual((await P.req('GET', '/api/state')).json, s);
+  assert.deepEqual(noRev((await P.req('GET', '/api/state')).json), s);
   // a daily backup is made and no half-written files are left behind
   assert.ok(fs.readdirSync(path.join(P.data, 'backups')).some(f => /^state-\d{4}-\d\d-\d\d\.json$/.test(f)));
   assert.deepEqual(fs.readdirSync(P.data).filter(f => f.endsWith('.tmp')), []);
@@ -46,7 +47,7 @@ test('a damaged state.json falls back to the last good copy instead of starting 
   await P.req('PUT', '/api/state', { tasks: [{ id: 'two' }] }); // state.json.bak now holds "one"
   fs.writeFileSync(path.join(P.data, 'state.json'), '{"tasks": [{"id": "tw'); // cut short
   const r = await P.req('GET', '/api/state');
-  assert.deepEqual(r.json, { tasks: [{ id: 'one' }] });
+  assert.deepEqual(noRev(r.json), { tasks: [{ id: 'one' }] });
   assert.ok(fs.readdirSync(P.data).some(f => f.startsWith('state.json.broken-')), 'the damaged file is kept');
   assert.match(fs.readFileSync(path.join(P.data, 'crash.log'), 'utf8'), /state\.json unreadable/);
 });
@@ -112,4 +113,13 @@ test('an error outside a request is noted in crash.log and the server keeps runn
   assert.equal(P.child.exitCode, null, 'still running');
   assert.equal((await P.req('GET', '/api/update-check?local=1')).status, 200);
   assert.match(fs.readFileSync(path.join(P.data, 'crash.log'), 'utf8'), /uncaught error.*selftest/);
+});
+
+test('a save from a window that missed a newer save is refused with the newest data, so nothing is overwritten', async () => {
+  const base = (await P.req('GET', '/api/state')).json;
+  assert.equal((await P.req('PUT', '/api/state', { ...base, tasks: [{ id: 'a' }] })).status, 200);
+  const late = await P.req('PUT', '/api/state', { ...base, tasks: [{ id: 'b' }] });
+  assert.equal(late.status, 409);
+  assert.deepEqual(late.json.state.tasks, [{ id: 'a' }]);
+  assert.deepEqual((await P.req('GET', '/api/state')).json.tasks, [{ id: 'a' }]);
 });

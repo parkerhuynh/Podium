@@ -22,6 +22,7 @@ function makeZip(name, version, serverEdit) {
 
 const gh = { latest: OLD, released: new Set(), zip: null };
 let ghServer, ghBase, P;
+const noRev = o => { if (!o || typeof o !== 'object') return o; const c = { ...o }; delete c._rev; return c; }; // the save revision isn't part of your data
 
 test.before(async () => {
   if (!canZip) return;
@@ -78,7 +79,7 @@ test('a released version installs, restarts, and keeps your data', { skip: !canZ
   assert.ok(!fs.existsSync(path.join(P.root, 'public', 'dropped-in-new-version.js')), 'files the new version dropped are gone');
   assert.equal(fs.readFileSync(path.join(P.root, '.previous', 'VERSION'), 'utf8'), OLD);
   assert.ok(fs.existsSync(path.join(P.data, 'update-pending.json')));
-  assert.deepEqual((await P.req('GET', '/api/state')).json, { tasks: [{ id: 'keep-me' }] });
+  assert.deepEqual(noRev((await P.req('GET', '/api/state')).json), { tasks: [{ id: 'keep-me' }] });
   assert.equal((await P.req('GET', '/api/update-check')).json.previous, OLD);
 });
 
@@ -89,5 +90,5 @@ test('going back restores the version before', { skip: !canZip && 'needs zip and
   assert.equal(JSON.parse(fs.readFileSync(path.join(P.root, 'package.json'), 'utf8')).version, OLD);
   assert.ok(fs.existsSync(path.join(P.root, 'public', 'dropped-in-new-version.js')));
   assert.ok(!fs.existsSync(path.join(P.root, '.previous')));
-  assert.deepEqual((await P.req('GET', '/api/state')).json, { tasks: [{ id: 'keep-me' }] });
+  assert.deepEqual(noRev((await P.req('GET', '/api/state')).json), { tasks: [{ id: 'keep-me' }] });
 });

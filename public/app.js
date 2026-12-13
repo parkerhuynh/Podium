@@ -70,9 +70,48 @@ async function settle() { clearTimeout(saveT); for (let i = 0; i < 100 && (savin
 async function flush() {
   if (saving) { saveT = setTimeout(flush, 100); return; }
   saving = true; pending = false;
-  try { await api('PUT', '/api/state', S); bc && bc.postMessage('saved'); }
+  try {
+    const strs = stateStrs(S);
+    const r = await fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{' + Object.entries(strs).map(([k, v]) => JSON.stringify(k) + ':' + v).concat(Number.isFinite(S._rev) ? ['"_rev":' + S._rev] : []).join(',') + '}' });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409 && j.state) { mergeState(strs, j.state, j.rev); saving = false; return flush(); } // another window saved first
+    if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+    if (Number.isFinite(j.rev)) S._rev = j.rev;
+    BASE = strs; bc && bc.postMessage('saved');
+  }
   catch (e) { toast('Save failed: ' + e.message); pending = true; }
   saving = false;
+}
+// Two windows (or a window and a team sync) can change the data at once. Each save says which version it started
+// from; if another save came first, the changes are merged: what only one side changed is kept from that side, and
+// lists of things (tasks, flows, notes…) are merged item by item.
+let BASE = null; // the data as last loaded or saved, one JSON string per part
+const stateStrs = o => { const m = {}; for (const k of Object.keys(o)) if (k !== '_rev' && o[k] !== undefined) m[k] = JSON.stringify(o[k]); return m; };
+function mergeVal(mine, base, theirs) {
+  const js = JSON.stringify;
+  if (Array.isArray(mine) && Array.isArray(theirs) && mine.concat(theirs).every(x => x && typeof x === 'object' && x.id != null)) {
+    const B = new Map((Array.isArray(base) ? base : []).filter(x => x && x.id != null).map(x => [x.id, js(x)])), M = new Map(mine.map(x => [x.id, x])), T = new Set(theirs.map(x => x.id)), out = [];
+    for (const t of theirs) { const m = M.get(t.id), b = B.get(t.id); if (m === undefined) { if (b === undefined || js(t) !== b) out.push(t); } else out.push(js(m) !== b ? m : t); }
+    for (const m of mine) if (!T.has(m.id) && (!B.has(m.id) || js(m) !== B.get(m.id))) out.push(m);
+    return out;
+  }
+  if (mine && theirs && typeof mine === 'object' && typeof theirs === 'object' && !Array.isArray(mine) && !Array.isArray(theirs)) {
+    const out = {}, b = base && typeof base === 'object' ? base : {};
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) { const m = js(mine[k]), t = js(theirs[k]), o = js(b[k]); const v = m === o ? theirs[k] : t === o ? mine[k] : mine[k]; if (v !== undefined) out[k] = v; }
+    return out;
+  }
+  return mine;
+}
+function mergeState(strs, theirs, rev) {
+  const base = BASE || {};
+  for (const k of new Set([...Object.keys(strs), ...Object.keys(theirs)])) {
+    if (k === '_rev') continue;
+    const mine = strs[k], o = base[k], t = theirs[k] === undefined ? undefined : JSON.stringify(theirs[k]);
+    if (mine === o) { if (theirs[k] === undefined) delete S[k]; else S[k] = theirs[k]; }
+    else if (t !== o && mine !== undefined && t !== undefined) S[k] = mergeVal(S[k], o === undefined ? undefined : JSON.parse(o), theirs[k]);
+  }
+  S._rev = rev; BASE = stateStrs(theirs); pending = true;
+  try { if (!document.activeElement?.closest('input,textarea,select,[contenteditable]')) renderView(); } catch { }
 }
 // another window of the app saved: reload so the two never overwrite each other
 bc && (bc.onmessage = async () => {
@@ -85,6 +124,7 @@ async function load() {
   const d = await api('GET', '/api/state');
   S = Object.assign(DEFAULT(), d || {});
   S.settings = Object.assign(DEFAULT().settings, (d && d.settings) || {});
+  BASE = stateStrs(S);
   if (!S.boards.length) seedBoard();
 }
 
@@ -778,7 +818,7 @@ async function installPwa() {
 // Flow and Card search use the whole window: the sidebar fades away and comes back when you hover the left edge.
 const AUTOHIDE = ['flow', 'cards'];
 function renderNav() {
-  document.body.classList.toggle('autohide', AUTOHIDE.includes(ui.view) && !S.settings.navPin); // Settings → Look can keep it showing
+  document.body.classList.toggle('autohide', !S.settings.navPin && (S.settings.navHideAll || AUTOHIDE.includes(ui.view))); // Settings → Look can keep it showing
   const vl = $('#verLbl'); if (vl) { vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : ''; vl.title = 'What’s new'; vl.onclick = () => showChangelog(true); }
   updBanner();
   const up = $('#upd');
@@ -1393,7 +1433,7 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
     <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
     <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
-    <label data-st="look"><span class="lbl">On Flow and Card search</span>${seg('navpin', [['off', 'Hide the sidebar until I point at it'], ['on', 'Always show the sidebar']], S.settings.navPin ? 'on' : 'off')}</label>
+    <label data-st="look"><span class="lbl">Hide the sidebar until I point at it</span>${seg('navpin', [['off', 'On Flow and Card search'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
     <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
     <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
@@ -1455,7 +1495,7 @@ function openAppSettings() {
   $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
   $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   segSet('tint', v => { S.settings.tint = v === 'on'; });
-  segSet('navpin', v => { S.settings.navPin = v === 'on'; renderNav(); });
+  segSet('navpin', v => { S.settings.navPin = v === 'on'; S.settings.navHideAll = v === 'all'; renderNav(); });
   segSet('introalways', v => { S.settings.introAlways = v === 'on'; try { S.settings.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { } });
   $('#setName').addEventListener('input', e => { S.settings.userName = e.target.value.trim().slice(0, 40); S.settings.nameAsked = true; save(); if (ui.view === 'home') renderHome(); });
   const showTab = k => { ui.setTab = k; $$('[data-st]', drawer).forEach(el => { el.hidden = el.dataset.st !== k; }); };
@@ -1752,4 +1792,21 @@ async function showChangelog(all) {
   setInterval(() => sync(), 5 * 60 * 1000);
   setInterval(tick, 1000);
   setInterval(() => { if (ui.view === 'tracker' && S.timer && document.activeElement?.tagName !== 'INPUT') renderTracker(); }, 30000);
+})();
+
+/* If Podium's background part stops answering, say so (the app restarts it by itself), and reload once it's back. */
+(function watchServer() {
+  if (window.PODIUM_WEB) return;
+  let misses = 0, shown = false;
+  const bar = () => { let b = document.getElementById('srvDown'); if (!b) { b = document.createElement('div'); b.id = 'srvDown'; b.className = 'srvdown'; b.setAttribute('role', 'alert'); document.body.appendChild(b); } return b; };
+  setInterval(async () => {
+    if (document.hidden) return;
+    let ok = false;
+    try { const r = await fetch('/api/update-check?local=1', { signal: AbortSignal.timeout(8000) }); ok = r.ok; } catch { }
+    if (ok) { misses = 0; if (shown) { shown = false; bar().remove(); if (typeof flush === 'function' && pending) flush(); toast('Podium is answering again'); } return; }
+    if (++misses >= 2 && !shown) {
+      shown = true;
+      bar().innerHTML = `<b>Podium isn’t answering right now.</b> Your work on this page is kept. The app restarts its background part by itself in about a minute; if this stays, quit Podium (${/Mac/.test(navigator.platform) ? '⌘Q' : 'Alt+F4'}) and open it again.`;
+    }
+  }, 15000);
 })();
