@@ -1,0 +1,65 @@
+/* Round recap (recap.js), focus timer (focus.js), opponent notes (opp.js), round reminders (remind.js) and the
+   browser sign-in for openCaselist (signin.js). */
+
+/* --- round recap on RFDs --- */
+.rcbox{margin-top:8px;border-top:1px dashed color-mix(in srgb,var(--fg) 20%,transparent);padding-top:6px}
+.rcbox summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline}
+.rcbox summary::-webkit-details-marker{display:none}
+.rcbox summary::before{content:'▸';font-size:10px;opacity:.6}.rcbox details[open] summary::before{content:'▾'}
+.rcgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 18px;margin-top:4px}
+.rclist{margin:2px 0 6px;padding-left:16px}.rclist li{margin:1px 0}
+.rccx{white-space:pre-wrap;margin:0 0 6px;font-size:13px}
+.rcbox .lbl.h{border:0;padding:0;margin:6px 0 2px}
+.rcsheets{margin:4px 0}
+.rcact{display:flex;gap:14px;margin-top:4px}
+.rcdrawer{margin:12px 0 4px}
+
+/* --- focus timer --- */
+#focusT{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:#0c0c0e;color:#f4f4f2;opacity:0;transition:opacity .18s ease;
+  --fcside:#9aa0a6;font-family:var(--mono,ui-monospace,"SF Mono",Menlo,Consolas,monospace)}
+#focusT.on{opacity:1}
+#focusT[data-side=A]{--fcside:#7aa7ff}#focusT[data-side=N]{--fcside:#ff8a80}
+#focusT.prep{--fcside:#fdd663}
+.fctop{display:flex;align-items:center;gap:10px;padding:14px 18px}
+.fcwhat{font-size:13px;letter-spacing:.06em;text-transform:uppercase;opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcmid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;gap:1vh}
+.fclbl{font-size:clamp(20px,5vh,56px);letter-spacing:.08em;text-transform:uppercase;color:var(--fcside);font-weight:700}
+.fcclock{font-size:min(30vw,58vh);line-height:.9;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#focusT.low .fcclock{color:#fdd663}
+#focusT.zero .fcclock{color:#ff5a4f;animation:fcflash 1s steps(2,start) 4}
+@keyframes fcflash{to{visibility:hidden}}
+.fcprog{width:min(80vw,1100px);height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
+.fcprog i{display:block;height:100%;width:0;background:var(--fcside);transition:width .2s linear}
+.fcnext{font-size:clamp(13px,2.2vh,22px);opacity:.55;min-height:1.4em}
+.fcbot{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;padding:18px 18px 28px}
+#focusT .fcb{font:inherit;font-size:16px;padding:10px 18px;border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;border-radius:8px;cursor:pointer}
+#focusT .fcb:hover{background:rgba(255,255,255,.08)}
+#focusT .fcb.solid{background:#f4f4f2;color:#0c0c0e;border-color:#f4f4f2;min-width:110px;font-weight:700}
+#focusT .fcb.on{border-color:var(--fcside);color:var(--fcside)}
+.fcb b{margin-left:4px}
+.fcsep{width:1px;height:28px;background:rgba(255,255,255,.2);margin:0 6px}
+.fctop .fcb{padding:6px 11px;font-size:15px}
+@media (prefers-reduced-motion:reduce){#focusT{transition:none}#focusT.zero .fcclock{animation:none}.fcprog i{transition:none}}
+
+/* --- opponent notes --- */
+.optab tbody tr{cursor:pointer}.optab tbody tr:hover{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.opw{color:var(--ext,#188038);font-weight:700}.opl{color:var(--drop,#d93025);font-weight:700}
+.opgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:14px;align-items:start}
+.opp-sec textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);background:transparent;color:var(--fg);resize:vertical}
+.opp-sec #opArgF{margin:6px 0;gap:6px}.opp-sec #opArgF input{flex:1;padding:6px 8px;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);background:transparent;color:var(--fg);font:inherit}
+.opargs{display:flex;flex-wrap:wrap;gap:4px}
+.opflow{margin:4px 0 8px}
+.opp-sec tr[data-oprfd]{cursor:pointer}
+.oplink{font-weight:600}
+
+/* --- round reminders on Tournaments --- */
+.tnat{display:inline-flex;align-items:center;gap:6px;margin-left:10px}
+.tnat input{font:inherit;font-size:12px;padding:2px 4px;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);background:transparent;color:var(--fg)}
+.tnrem{display:flex;align-items:center;gap:6px;margin:6px 0 10px;font-size:12px}
+
+/* --- openCaselist sign-in with your browser --- */
+.sibrowser{flex-basis:100%;margin-top:6px}
+.sibrowser summary{cursor:pointer;font-size:12px}
+.sibrowser ol{margin:6px 0;padding-left:20px}.sibrowser li{margin:4px 0}
+.sibm{cursor:grab}
+.sipaste{display:flex;gap:6px;margin-top:6px}

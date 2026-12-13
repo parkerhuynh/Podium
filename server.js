@@ -1222,15 +1222,18 @@ async function clApi(route, opt = {}) {
 }
 async function clSignIn(user, pass) {
   user = String(user || '').trim(); pass = String(pass || '');
+  if (/@/.test(user)) user = user.toLowerCase(); // Tabroom sign-ins are email addresses; a capital from autocorrect shouldn't fail
   if (!user || !pass) return { error: 'Enter your Tabroom email and password.' };
   let r;
   try { r = await fetch(CL_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...CL_WEB }, body: JSON.stringify({ username: user, password: pass, remember: true }), signal: AbortSignal.timeout(30000) }); }
   catch (e) { return { error: `Couldn’t reach openCaselist (${(e.cause && e.cause.code) || e.message}). Check your internet connection.` }; }
   const txt = await r.text().catch(() => ''); let j = {}; try { j = JSON.parse(txt); } catch { }
-  if (r.status === 401) return { error: 'openCaselist (through Tabroom) didn’t accept that email and password. Use the ones that sign you in on tabroom.com. If you sign in to Tabroom with Google or a link, set a Tabroom password first (tabroom.com › Profile › Change password), then try again. (openCaselist answered 401)' };
+  if (r.status === 401) return { error: 'Tabroom didn’t accept that email and password (openCaselist checks them with Tabroom). Use the email and password that sign you in on tabroom.com. If you sign in to Tabroom with Google, you have no Tabroom password yet: on tabroom.com, sign out, choose “Forgot password” and set one, then use it here. Or use “Sign in with your browser” below.', code: 401 };
+  if (r.status === 429) return { error: 'openCaselist allows a few sign-in tries a minute. Wait a minute and try again.', code: 429 };
   if (!r.ok) return { error: (j.message || txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'no reason given') + ` (openCaselist answered ${r.status})` };
   const cookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
-  const tok = (cookies.join('\n').match(/caselist_token=([^;,\s]+)/) || [])[1];
+  // the sign-in comes back as a cookie and, in the answer itself, as { token, expires, trusted }
+  const tok = (cookies.join('\n').match(/caselist_token=([^;,\s]+)/) || [])[1] || (typeof j.token === 'string' && /^[A-Za-z0-9._~-]{16,256}$/.test(j.token) ? j.token : '');
   if (!tok) return { error: `openCaselist said yes (${r.status}) but sent no sign-in token back.` };
   fs.mkdirSync(CL_DIR, { recursive: true, mode: 0o700 });
   writeJSON(CL_SESSION, { token: tok, user, at: Date.now() });
@@ -1879,7 +1882,14 @@ async function tabRound(tid, rid) {
     const judges = ji >= 0 && td[ji] ? [...td[ji].matchAll(/<(?:div|span|a)\b[^>]*>([^<]+)</g)].map(m => m[1].replace(/\s+/g, ' ').trim()).filter(x => x && !/^no code$/i.test(x)) : [];
     pairs.push({ aff, neg, room, judge: [...new Set(judges)].join(', ') || (cell(ji) === 'No Code' ? '' : cell(ji)) });
   }
-  return { pairs, flip, elim: /elimination round|this round is the final/i.test(h) };
+  return { pairs, flip, elim: /elimination round|this round is the final/i.test(h), start: tabStartTime(h) };
+}
+// "Rounds Start … Sat 12:45 PM" at the top of a round's pairings: the weekday and 24-hour time ("Sat", "12:45"), for round reminders.
+function tabStartTime(h) {
+  const m = String(h || '').match(/Rounds?\s+Start[\s\S]{0,600}?\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\.?\s+(\d{1,2}):(\d{2})\s*([AP])\.?M/i);
+  if (!m) return null;
+  let hh = +m[2] % 12; if (m[4].toUpperCase() === 'P') hh += 12;
+  return { dow: m[1].slice(0, 1).toUpperCase() + m[1].slice(1, 3).toLowerCase(), time: String(hh).padStart(2, '0') + ':' + m[3] };
 }
 // Upcoming tournaments: Tabroom's public front page, by state or circuit. Kept for an hour per filter.
 const tabUpCache = new Map();

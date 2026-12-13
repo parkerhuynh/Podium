@@ -103,6 +103,18 @@ function tNext(t, st, code) {
   }).sort((a, b) => a.score - b.score).slice(0, 8).map(x => ({ ...x, side: mySide }));
 }
 
+/* --- round start times, for reminders --- */
+const tRemindOn = () => (S.settings || {}).roundRemind !== false;
+const tRemindMin = () => Math.max(1, Math.min(120, +(S.settings || {}).remindMin || 15));
+// Tabroom says "Sat 12:45 PM": the tournament day that's a Saturday (the first day if none is).
+function tAtFrom(t, st) {
+  if (!st || !/^\d\d:\d\d$/.test(st.time || '') || !t.date) return '';
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], want = days.indexOf(st.dow);
+  const n = t.end ? Math.min(14, Math.round((parseYmd(t.end) - parseYmd(t.date)) / 86400000)) : 0;
+  for (let i = 0; i <= n; i++) { const d = addDays(t.date, i); if (parseYmd(d).getDay() === want) return d + 'T' + st.time; }
+  return t.date + 'T' + st.time;
+}
+
 /* --- drawing it --- */
 function renderTourn() {
   if (!ui.tabAuth) { ui.tabAuth = { signedIn: false }; api('GET', '/api/tabroom/status').then(s => { ui.tabAuth = s; if (ui.view === 'tourn' && s.signedIn) renderTourn(); }).catch(() => { }); }
@@ -148,9 +160,11 @@ function tRoundsHTML(t) {
   const rs = t.rounds || [];
   return `<div class="row tnadd"><button class="btn" data-tn="paste">Paste pairings</button><button class="btn" data-tn="addround">Add a round by hand</button>
       <span class="note">${t.tabroom ? 'Pairings come from Tabroom as they’re posted (every 5 minutes while this page is open, or press Sync from Tabroom). ' + (ui.tabAuth && ui.tabAuth.signedIn ? 'You’re signed in to Tabroom, so winners, ballots and schools come in too.' : 'Tabroom keeps results behind a login: sign in to Tabroom to get them, or click who won here.') : 'On Tabroom: open the round’s pairings, select the table (headers too), copy, and paste here. Or link the tournament in Details to pull pairings on their own.'}</span></div>
+    <label class="tnrem"><input type="checkbox" data-trrem ${tRemindOn() ? 'checked' : ''}> Remind me ${tRemindMin()} minutes before each round starts${t.tabroom ? ' (start times come from Tabroom; you can change them)' : ' (set each round’s start time)'}</label>
     ${rs.length ? '' : '<div class="empty">No rounds yet.</div>'}
     ${rs.slice().reverse().map(r => `<div class="tnround" data-tr="${r.id}">
       <div class="tnrh"><b>${esc(r.name)}</b>${r.elim ? '<span class="chip on">elim</span>' : ''}<span class="lbl">${r.pairs.filter(p => p.win).length}/${r.pairs.length} decided</span>
+        <label class="tnat" title="When the round starts. Podium reminds you ${tRemindMin()} minutes before."><span class="lbl">Starts</span><input type="datetime-local" data-trat value="${esc(r.at || '')}" aria-label="When ${esc(r.name)} starts"></label>
         <span class="grow"></span><button class="link" data-tn="addpair">+ Pairing</button><button class="link" data-tn="rmround">Delete round</button></div>
       <table class="tntab"><thead><tr><th>Aff</th><th>Neg</th><th>Judge</th><th>Room</th><th>Winner</th><th>Ballots</th><th>Speaks A / N</th><th></th></tr></thead><tbody>
       ${r.pairs.map(p => { const fl = tFlowFor(t, r, p); return `<tr data-tp="${p.id}" class="${p.aff === t.me || p.neg === t.me ? 'mine' : ''}">
@@ -368,6 +382,7 @@ async function tSync(t, quiet) {
       let rd = t.rounds.find(x => x.tab === tr.id) || t.rounds.find(x => !x.tab && x.name.toLowerCase() === name.toLowerCase());
       if (!rd) { rd = { id: uid(), name, elim: g.elim || !/round\s*\d|^r\d/i.test(name), pairs: [] }; t.rounds.push(rd); rounds++; }
       rd.tab = tr.id; rd.flip = g.flip;
+      if (g.start && !rd.atHand) { const at = tAtFrom(t, g.start); if (at) rd.at = at; } // "Rounds Start Sat 12:45 PM": for round reminders (remind.js)
       for (const p of g.pairs) {
         const have = rd.pairs.find(x => (x.aff === p.aff && x.neg === p.neg) || (g.flip && x.aff === p.neg && x.neg === p.aff));
         if (have) { if (p.judge) have.judge = p.judge; if (p.room) have.room = p.room; continue; }

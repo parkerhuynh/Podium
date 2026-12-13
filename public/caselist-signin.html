@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Podium: openCaselist sign-in</title><link rel="icon" href="/icon.svg">
+<style>
+:root{--fg:#000;--bg:#fff;--mute:#5f6368;--line:#e2e2e2;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--fg:#fff;--bg:#000;--mute:#9aa0a6;--line:#2a2a2a;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main{max-width:520px;margin:0 auto;padding:64px 20px}h1{font-size:28px;letter-spacing:-.02em;margin:0 0 8px}p{color:var(--mute)}
+button{font:inherit;padding:9px 16px;border:1px solid var(--fg);background:var(--fg);color:var(--bg);cursor:pointer}button[disabled]{opacity:.5}
+.ok{color:#137333}.err{color:#c5221f}
+</style></head><body><main>
+<h1>Sign in to openCaselist</h1>
+<p id="msg">Checking…</p>
+<p><button id="go" hidden>Use this sign-in in Podium</button></p>
+<script>
+// The "Send to Podium" bookmark (Card search → Sign in with your browser) opens this page with the openCaselist
+// sign-in after the #. Nothing happens until you press the button; then it goes to Podium on this computer only.
+(function () {
+  var m = location.hash.match(/[#&]t=([^&]+)/), tok = m ? decodeURIComponent(m[1]) : '';
+  history.replaceState(null, '', location.pathname); // keep the sign-in out of the address bar and history
+  var msg = document.getElementById('msg'), go = document.getElementById('go');
+  if (!/^[A-Za-z0-9._~-]{16,256}$/.test(tok)) { msg.textContent = 'No openCaselist sign-in came with this page. In Podium, open Card search → openCaselist and follow “Sign in with your browser”.'; msg.className = 'err'; return; }
+  msg.textContent = 'You’re signed in to openCaselist in your browser. Press the button to let Podium search openCaselist with this sign-in.';
+  go.hidden = false;
+  go.onclick = function () {
+    go.disabled = true; msg.textContent = 'Signing Podium in…'; msg.className = '';
+    fetch('/api/caselist/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.ok) { go.hidden = true; msg.className = 'ok'; msg.textContent = 'Done. Podium is signed in to openCaselist. You can close this tab and go back to Podium.'; }
+        else { go.disabled = false; msg.className = 'err'; msg.textContent = (j && j.error) || 'Podium couldn’t use that sign-in.'; }
+      })
+      .catch(function () { go.disabled = false; msg.className = 'err'; msg.textContent = 'Couldn’t reach Podium. Is it open?'; });
+  };
+})();
+</script>
+</main></body></html>

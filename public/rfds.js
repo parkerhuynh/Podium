@@ -97,8 +97,8 @@ function renderRfds() {
   const rec = (side) => { const a = base.filter(r => r.side === side); return `${a.filter(r => r.result === 'W').length}–${a.filter(r => r.result === 'L').length}`; };
   v.innerHTML = `<header class="vh"><div><div class="lbl">Reasons for decision</div><h1>RFDs</h1></div>
       <div class="row">${all.length ? '<button class="btn" data-rf="export">Export .docx</button>' : ''}<button class="btn" data-rf="import">Import a doc</button><button class="btn solid" data-rf="new">Log an RFD</button></div></header>
-    ${seg('rftab', [['rounds', 'Rounds'], ['stats', 'Season stats']], ru.tab === 'stats' ? 'stats' : 'rounds')}
-    ${ru.tab === 'stats' && typeof stHTML === 'function' ? `<div class="rfdpane">${stHTML()}</div>` : !all.length ? `<div class="emptyx"><b>No RFDs yet.</b><span>After each round, write down what the judge said and who they voted for. Once you have a few, this page shows the reasons that keep coming up when you win and when you lose. Already keep a feedback doc? Import it: each tournament heading and round heading comes across.</span>
+    ${seg('rftab', [['rounds', 'Rounds'], ['stats', 'Season stats'], ...(typeof oppListHTML === 'function' ? [['opps', 'Opponents']] : [])], ru.tab === 'stats' || ru.tab === 'opps' ? ru.tab : 'rounds')}
+    ${ru.tab === 'stats' && typeof stHTML === 'function' ? `<div class="rfdpane">${stHTML()}</div>` : ru.tab === 'opps' && typeof oppListHTML === 'function' ? `<div class="rfdpane">${oppListHTML()}</div>` : !all.length ? `<div class="emptyx"><b>No RFDs yet.</b><span>After each round, write down what the judge said and who they voted for. Once you have a few, this page shows the reasons that keep coming up when you win and when you lose. Already keep a feedback doc? Import it: each tournament heading and round heading comes across.</span>
       <div class="actions"><button class="btn solid" data-rf="new">Log an RFD</button><button class="btn" data-rf="import">Import a doc</button></div></div>` : `
     <div class="tnhead">
       <div class="tnstat"><b>${base.length}</b><span>rounds</span></div>
