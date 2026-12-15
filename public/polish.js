@@ -145,6 +145,35 @@
     const r = $('#tsRange'), o = $('#tsOut'); if (r) r.value = pct; if (o) o.textContent = pct + '%';
     if (!quiet) toast(`Text size ${pct}%`, 1400);
   };
+  /* ---------- Settings search: type and every matching setting shows, from all tabs at once ---------- */
+  function setFind() {
+    const tabs = $('.settabs', drawer); if (!tabs || $('#setFind', drawer)) return;
+    tabs.insertAdjacentHTML('afterbegin', '<input type="search" id="setFind" class="setfind" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false">');
+    tabs.insertAdjacentHTML('afterend', '<p class="note setnone" hidden>No settings match that. Try another word.</p>');
+    const inp = $('#setFind', drawer), none = $('.setnone', drawer), seg = $('[data-seg=settab]', drawer);
+    const hit = (el, words) => { const t = (el.textContent + ' ' + $$('[title],[aria-label],[placeholder]', el).map(x => x.title + ' ' + (x.getAttribute('aria-label') || '') + ' ' + (x.placeholder || '')).join(' ')).toLowerCase(); return words.every(w => t.includes(w)); };
+    const run = () => {
+      const words = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      $$('[data-sfh]', drawer).forEach(el => { el.hidden = false; el.removeAttribute('data-sfh'); });
+      seg.classList.toggle('dim', !!words.length);
+      let any = false;
+      for (const blk of $$('[data-st]', drawer)) {
+        if (!words.length) { blk.hidden = blk.dataset.st !== (ui.setTab || 'look'); continue; }
+        const head = $(':scope > .lbl.h', blk);
+        let show = hit(blk, words);
+        if (show && head && !hit(head, words)) {
+          // only the rows inside this section that match; the section heading stays for context
+          show = false;
+          for (const row of [...blk.children].filter(c => c !== head)) { if (hit(row, words)) show = true; else { row.hidden = true; row.setAttribute('data-sfh', ''); } }
+        }
+        blk.hidden = !show; any = any || show;
+      }
+      none.hidden = !words.length || any;
+    };
+    inp.addEventListener('input', run);
+    inp.addEventListener('keydown', e => { if (e.key === 'Escape' && inp.value) { e.stopPropagation(); inp.value = ''; run(); } });
+    seg.addEventListener('click', e => { if (e.target.closest('button') && inp.value) { inp.value = ''; run(); } });
+  }
   const openSettings0 = openAppSettings;
   openAppSettings = function () {
     const r = openSettings0.apply(this, arguments);
@@ -172,6 +201,7 @@
         <div class="pinpick">${all.map(b => `<button type="button" class="chip ${isPinned(b.dataset.view) ? 'on' : ''}" data-pinv="${b.dataset.view}" aria-pressed="${isPinned(b.dataset.view)}"${b.hidden ? ' disabled title="This page is turned off"' : ''}>${esc($('span', b)?.textContent || '')}</button>`).join('')}</div>`);
       $('.pinpick', pg).addEventListener('click', e => { const b = e.target.closest('[data-pinv]'); if (!b) return; togglePin(b.dataset.pinv, true); b.classList.toggle('on', isPinned(b.dataset.pinv)); b.setAttribute('aria-pressed', isPinned(b.dataset.pinv)); });
     }
+    setFind();
     return r;
   };
   // ⌘K: pin the page you're on, and change the text size

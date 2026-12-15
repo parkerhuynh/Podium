@@ -145,3 +145,48 @@ html[data-ui=modern] .kscard,html[data-ui=soft] .kscard{border-color:var(--line)
 #zoomBub .zbpct{border:0;font-weight:600;font-variant-numeric:tabular-nums;min-width:48px}
 #zoomBub .zbreset{background:#0a84ff;color:#fff;border-color:#0a84ff}#zoomBub .zbreset:disabled{opacity:.4;cursor:default}
 #zoomBub.small{padding:2px 4px;box-shadow:none;opacity:.85}#zoomBub.small button:not(.zbpct){display:none}
+
+/* Consistency pass (Modern + Soft looks): pages added over time kept bits of the Classic look
+   (mono capitals, square boxes, black "on" chips). These rules bring them in line with the rest. */
+html:is([data-ui=modern],[data-ui=soft]) button.link{font:500 12.5px var(--sans);text-transform:none;letter-spacing:0;color:var(--accent);text-decoration:none}
+html:is([data-ui=modern],[data-ui=soft]) button.link:hover{text-decoration:underline}
+html:is([data-ui=modern],[data-ui=soft]) .chip{border-radius:999px;font:500 12.5px var(--sans);letter-spacing:0;text-transform:none;padding:5px 12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+html:is([data-ui=modern],[data-ui=soft]) .chip.on{background:var(--accent-bg);border-color:var(--accent);color:var(--fg)}
+html:is([data-ui=modern],[data-ui=soft]) :is(input.fsq,input.egsearch,select,.tnlist input,#upQ,.maptools #mapSearch,#v-notes input[type=search],#v-tasks input:not([type=date]):not([type=time]):not(.u)){border-radius:8px}
+html:is([data-ui=modern],[data-ui=soft]) .iconbtn{border-radius:8px;border-color:var(--line)}
+html:is([data-ui=modern],[data-ui=soft]) .iconbtn:hover{background:var(--soft);color:var(--fg)}
+html:is([data-ui=modern],[data-ui=soft]) :is(.uipack,.calhint,.tnstat,.timer,.egsetup,.egform,.drsrc,.drflash,.cxmenuin){border-radius:12px}
+html:is([data-ui=modern],[data-ui=soft]) :is(.tnstat span,.drctx,.maphint,.cxdoc.cxnew,.caltog){font-family:var(--sans);text-transform:none;letter-spacing:0;font-weight:500}
+html:is([data-ui=modern],[data-ui=soft]) :is(.calhint,.maptools #mapSearch,#upQ,.empty,.chartempty,.emptyx.sm span,.drawer .note,.uipack){font-family:var(--sans);letter-spacing:0}
+html:is([data-ui=modern],[data-ui=soft]) .drawer .note{font-size:12px;border-left-color:var(--line)}
+html:is([data-ui=modern],[data-ui=soft]) .empty{font-size:13px}
+#zoomBub .zbreset{background:var(--accent);border-color:var(--accent)}
+.settabs .setfind{display:block;width:100%;box-sizing:border-box;margin:0 0 8px;padding:7px 10px;border:1px solid var(--line,var(--fg));border-radius:8px;font:13px var(--sans);background:var(--bg)}
+html[data-ui=classic] .settabs .setfind,html[data-ui=terminal] .settabs .setfind{border-radius:0}
+.settabs .seg.dim{opacity:.45}
+.drawer .setnone{margin:4px 0 16px}
+
+/* Card search: highlighted words in each result, plus Copy and Send to doc without opening it */
+#cardResults .fsr.card{position:relative}
+#cardResults .fsr.card:not(.open) .fshead{padding-right:150px}
+#cardResults .fsquick{position:absolute;top:12px;right:0;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+#cardResults .fsprev{display:block;max-width:none;box-shadow:none;margin-top:8px;padding:6px 10px;max-height:calc(4.5em + 12px);overflow:hidden;font-size:12.5px;line-height:1.5;border:1px solid color-mix(in srgb,var(--fg) 14%,transparent);border-radius:8px}
+#cardResults .fsprev .cm-u{font-size:inherit}
+#cardResults .fsprevn{font-size:12px;opacity:.6;margin-top:4px}
+.clsendto{float:right;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.clsendto select{max-width:220px;padding:2px 6px;border:1px solid var(--line,var(--fg))}
+@media (max-width:700px){#cardResults .fsr.card:not(.open) .fshead{padding-right:0}#cardResults .fsquick{position:static;flex-direction:row;margin-top:8px}}
+
+/* Home: Today strip on tournament days */
+.htoday{display:flex;flex-wrap:wrap;align-items:stretch;border:2px solid var(--accent,var(--fg));background:var(--accent-bg,transparent);margin:0 0 18px}
+.htoday.over{border-width:1px}
+.htoday>div{padding:12px 18px;display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0}
+.htoday>div+div{border-left:1px solid color-mix(in srgb,var(--accent,var(--fg)) 30%,transparent)}
+.htoday .k{font-size:11.5px;font-weight:600;opacity:.65}
+.htoday .v{font-size:15px;font-weight:600}
+.htoday .v b.aff{color:var(--aff)}.htoday .v b.neg{color:var(--neg)}
+.htoday .s{font-size:12.5px;opacity:.75;max-width:320px}
+.htoday .cd{font-size:22px;font-weight:700;color:var(--accent,var(--fg))}
+.htoday .go{margin-left:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
+html:is([data-ui=modern],[data-ui=soft],[data-ui=paper]) .htoday{border-width:1px;border-radius:14px;overflow:hidden}
+@media (max-width:900px){.htoday>div+div{border-left:0;border-top:1px solid color-mix(in srgb,var(--accent,var(--fg)) 30%,transparent)}.htoday>div{flex:1 1 100%}.htoday .go{margin-left:0}}

@@ -1182,7 +1182,7 @@ function renderCards() {
   }
   const items = r.src === 'logos' ? r.items.filter(c => !ui.cardSide || c.side === ui.cardSide) : r.items, total = r.src === 'logos' ? items.length : r.total;
   ui.cardOpen = ui.cardOpen || {};
-  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}</div>` +
+  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}${clSendPick()}</div>` +
     items.map(clRow).join('') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
 }
@@ -1209,6 +1209,19 @@ function clHouse(c) {
   return { tag: (c.tag || '').trim(), cite, citeRuns, runs };
 }
 const clCredit = c => [c.list, c.school, c.team, !c.list && c.year ? '’' + c.year : '', c.division, c.tournament, c.round ? 'round ' + c.round : ''].filter(Boolean).join(' · ');
+// Card search → Docs: which doc "Send to doc" adds to (the open doc unless you pick another).
+const clSendDoc = () => { const ds = typeof cutDocs === 'function' ? cutDocs() : []; return ds.find(d => d.id === S.settings.cardSendDoc) || (typeof cutCur === 'function' && ds.length ? cutCur() : null); };
+function clSendPick() {
+  if (!pageOn('cut') || typeof cutDocs !== 'function' || !cutDocs().length) return '';
+  const cur = clSendDoc();
+  return `<label class="clsendto">Send to <select id="clSendDoc" aria-label="Doc that Send to doc adds to">${cutDocs().map(d => `<option value="${d.id}" ${cur && cur.id === d.id ? 'selected' : ''}>${esc(d.name || 'Untitled')}</option>`).join('')}</select></label>`;
+}
+async function clFetchCard(id) {
+  if (cardCache[id]) return cardCache[id];
+  const c = await api('GET', (isLogos(id) ? '/api/cards/card?id=' : '/api/caselist/card?id=') + encodeURIComponent(id));
+  if (c && !c.error) cardCache[id] = c; else throw new Error((c && c.error) || 'Couldn’t load that card');
+  return c;
+}
 function clRow(c) {
   const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—';
   const crumbs = [clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
@@ -1229,8 +1242,9 @@ function clRow(c) {
       <div class="fsmain">${o ? `<div class="fscrumb open">${esc((c.tag || '').trim().slice(0, 120))} <span class="fsclose">· close</span></div>` : `<div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
         <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
         <div class="fscrumb">${crumbs}</div>
-        ${read ? `<div class="fssnip"><span class="sr">Read mode: </span>${esc(read.slice(0, 220))}${read.length > 220 ? '…' : ''}</div>` : ''}`}</div>
-    </div>${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
+        ${read ? `<div class="cmcard fsprev"><span class="sr">Highlighted: </span><p class="cm-body"><span class="cm-u cm-hl">${esc(read.slice(0, 400))}</span>${read.length > 400 ? '…' : ''}</p></div>
+        <div class="fsprevn">${readWords(c)} words highlighted · about ${Math.max(1, Math.round(readWords(c) / 4.5))} sec</div>` : ''}`}</div>
+    </div>${o ? '' : `<div class="fsquick">${pageOn('cut') ? `<button class="btn solid" data-csend="${esc(c.id)}" title="Add this card to the end of the doc picked above">→ Send to doc</button>` : ''}<button class="btn" data-ccopy="${esc(c.id)}">Copy</button></div>`}${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
 }
 async function toggleCard(id) {
   ui.cardOpen = ui.cardOpen || {};
@@ -1632,13 +1646,15 @@ function bindStatic() {
     try { const r = await api('POST', '/api/caselist/signin', { user: f.user.value, pass: f.pass.value }); if (r.error) { msg.textContent = r.error; return; } CL.lists = null; await clLiveRefresh(); toast('Signed in to openCaselist'); }
     catch (err) { msg.textContent = err.message; }
   });
+  $('#cardResults').addEventListener('change', e => { if (e.target.id === 'clSendDoc') { S.settings.cardSendDoc = e.target.value; save(); } });
   $('#cardResults').addEventListener('click', async e => {
     if (e.target.closest('[data-more]')) return searchCards(true);
     const inst = e.target.closest('[data-insteadarch],[data-insteadlive]');
     if (inst) { const q = ui.cardQ; ui.cardSrc = inst.hasAttribute('data-insteadlive') ? 'live' : 'archive'; ui.cardQ = ''; $('#cardQ').value = q; renderCards(); return searchCards(); }
     const cv = e.target.closest('[data-seg=cview] button'); if (cv) { ui.cardView = cv.dataset.v; return renderCards(); }
     const cu = e.target.closest('[data-ccut]'); if (cu) { const c = cardCache[cu.dataset.ccut]; if (c) cutAddCards([clHouse(c)]); return; }
-    const cp = e.target.closest('[data-ccopy]'); if (cp) { const c = cardCache[cp.dataset.ccopy]; if (c) copyCard(clHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
+    const sd = e.target.closest('[data-csend]'); if (sd) { try { const c = await clFetchCard(sd.dataset.csend), d = clSendDoc(); cutAddCards([clHouse(c)], d && d.id); } catch (err) { toast(err.message); } return; }
+    const cp = e.target.closest('[data-ccopy]'); if (cp) { let c = cardCache[cp.dataset.ccopy]; if (!c) try { c = await clFetchCard(cp.dataset.ccopy); } catch (err) { return toast(err.message); } copyCard(clHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
     const mp = e.target.closest('[data-cmap]'); if (mp) { const c = cardCache[mp.dataset.cmap]; if (c) cardToMap(c); return; }
     const fl = e.target.closest('[data-clfile]'); if (fl) { toast('Downloading…'); try { const r = await api('POST', '/api/caselist/file', { path: fl.dataset.clfile }); toast(r.error || (r.signedOut ? 'Sign in to openCaselist again' : 'Saved in Downloads › Podium caselist')); } catch (err) { toast(err.message); } return; }
     const r = e.target.closest('[data-card]'); if (r) toggleCard(r.dataset.card);
