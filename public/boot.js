@@ -61,7 +61,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
 @keyframes btLogo{from{opacity:0;transform:scale(.6);filter:blur(14px)}to{opacity:1;transform:none;filter:none}}
 @keyframes btAc{from{transform:translateY(-120px);opacity:0}to{transform:none;opacity:1}}
 #boot .bt-ring{position:absolute;left:-26px;top:-26px;width:calc(100% + 52px);height:calc(100% + 52px);opacity:0;transition:opacity .4s}
-#boot .bt-ring circle{fill:none;stroke:#fff;stroke-width:1.2;stroke-dasharray:2 7;transform-origin:50% 50%}
+#boot .bt-ring circle{fill:none;stroke:#fff;stroke-width:1.2;stroke-dasharray:2 7;transform-box:fill-box;transform-origin:center}
 #boot .bt-ring .r2{transform:rotate(-90deg);stroke:#0a84ff;stroke-width:2;stroke-dasharray:0 600;stroke-linecap:round}
 #boot h1{margin:14px 0 0;font:600 12px var(--mono);letter-spacing:.62em;text-indent:.62em;text-transform:uppercase}
 #boot h1 span{display:inline-block;opacity:0;animation:btLetter .5s cubic-bezier(.2,.8,.2,1) both}
@@ -134,11 +134,9 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
 @keyframes btGone{to{opacity:0;filter:blur(4px)}}
 #boot.go .bt-crt{opacity:1}
 #boot.go .bt-ring{opacity:1}
-#boot.go .bt-ring .r1{animation:btRot 6s linear infinite}
+#boot.go .bt-ring .r1{animation:btRot 6s linear infinite;will-change:transform}
 @keyframes btRot{to{transform:rotate(360deg)}}
 #boot.go .bt-bar,#boot.go .bt-pct{opacity:1}
-#boot .bt-logo.glitch svg{animation:btGlitch .22s steps(2) 1}
-@keyframes btGlitch{0%{transform:translate(3px,-2px);filter:drop-shadow(-4px 0 #0a84ff) drop-shadow(4px 0 rgba(255,255,255,.7))}50%{transform:translate(-3px,1px)}100%{transform:none;filter:none}}
 /* finish: everything clears, the logo settles where the opening animation starts */
 #boot.done .bt-log,#boot.done .bt-bar,#boot.done .bt-pct,#boot.done .bt-ring,#boot.done .bt-crt,#boot.done .bt-skip{opacity:0;transition:opacity .3s}
 #boot.done .bt-logo{transition-duration:.55s;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
@@ -269,7 +267,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
       const T0 = 450, STEP = 260, DUR = T0 + rows.length * STEP + 300;
       rows.forEach((r, i) => {
         later(() => r.classList.add('in'), T0 + i * STEP);
-        later(() => { r.lastChild.classList.add('in'); if (i % 3 === 1) { logo.classList.remove('glitch'); void logo.offsetWidth; logo.classList.add('glitch'); } }, T0 + i * STEP + 150);
+        later(() => { r.lastChild.classList.add('in'); }, T0 + i * STEP + 150);
       });
       const t0 = performance.now();
       const tick = now => {
