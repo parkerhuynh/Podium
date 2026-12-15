@@ -24,7 +24,6 @@ const cxKeyLabel = k => (CX_MAC ? '⌘' : 'Ctrl+') + k;
 // The guide's text macros are on Ctrl (on a Mac too, so ⌘ keeps its usual jobs). On Windows, Ctrl+R reloads and
 // Ctrl+A selects all, so those two add Shift there.
 const cxMacroKey = L => 'Ctrl+' + (!CX_MAC && (L === 'R' || L === 'A') ? '⇧' : '') + L;
-const CX_STYLES = [['p', 'Normal', ''], ['h1', 'Pocket', 'F6'], ['h2', 'Hat', 'F5'], ['h3', 'Block', 'F4'], ['h4', 'Tag', 'F7'], ['h5', 'Undertag', cxKeyLabel('F8')], ['an', 'Analytic', cxKeyLabel(']')]];
 // inline flags, as on cards elsewhere in Podium: 1 underline, 2 bold (with underline: emphasis), 4 highlight; and here 8 cite, 16 shrunk
 const CX_CLS = [[1, 'u'], [2, 'b'], [4, 'hl'], [8, 'ct'], [16, 'sm']];
 const cxCls = f => CX_CLS.filter(([b]) => f & b).map(([, c]) => c).join(' ');
