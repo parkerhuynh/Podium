@@ -185,9 +185,8 @@ input.u,.stack input,.drawer input,.drawer select,.drawer textarea,.addbar input
 .sess{display:flex;gap:12px;align-items:center;padding:7px 0;border-bottom:1px dotted var(--fg);font-size:13px}
 .sess .tm{font:11px var(--mono);width:96px;flex:none;opacity:.6}
 .sess .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sess .du{font:12px var(--mono)}
-.sess .c{font:9px var(--mono);border:1px solid var(--fg);padding:0 4px;text-transform:uppercase;letter-spacing:.08em}
-.sess .c.d{background:var(--fg);color:var(--bg)}
+.sess .du{font:12px var(--mono);min-width:56px;text-align:right}
+.sess .c{font:600 11px var(--sans);color:var(--tc,var(--fg));border:1px solid var(--tc,var(--fg));background:color-mix(in srgb,var(--tc,var(--fg)) 12%,transparent);padding:1px 7px;border-radius:999px;white-space:nowrap}
 .sess:hover .icon{opacity:1}
 
 /* drawer */
