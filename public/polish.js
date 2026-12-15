@@ -1,7 +1,7 @@
 /* ================= UI polish =================
    Page changes that fade and slide, friendlier empty pages, pinned pages at the top of the sidebar, a text size
    slider, stacked toast messages, phone swipes between Flow sheets, a "get set up" checklist on Home, and a
-   shortcut cheat sheet while you hold ⌘ (Ctrl). Loads after app.js, ui21.js and mobile.js; works in every style. */
+   shortcut cheat sheet while you hold ⌘ (Ctrl). Loads after app.js, home.js and mobile.js; works in every style. */
 (function () {
   const H = document.documentElement;
   const reduced = () => H.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
