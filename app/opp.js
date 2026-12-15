@@ -34,8 +34,6 @@ function oppIndex() {
 }
 const oppFind = (all, name) => all.find(e => e.key === jdKey(name)) || all.find(e => oppSame(e.name, name));
 function oppOpen(name) { const all = oppIndex(), e = oppFind(all, name); OP.key = e ? e.key : jdKey(name); OP.name = e ? e.name : String(name || ''); go('opp'); }
-// A link that opens a team's page.
-const oppLink = name => name && String(name).trim() ? `<button class="link oplink" data-oppopen="${esc(name)}">${esc(name)}</button>` : '';
 
 /* --- the list (RFDs → Opponents) --- */
 function oppListHTML() {

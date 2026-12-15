@@ -28,7 +28,8 @@ function cardRun([f, t], inline) {
   let st = f & 1 ? `font-size:${CARD_PT.under}pt;text-decoration:underline;` : f & 2 ? `font-size:${CARD_PT.under}pt;` : `font-size:${CARD_PT.small}pt;`;
   if (f & 2) st += 'font-weight:bold;';
   if ((f & 3) === 3) st += 'border:1pt solid #000;';
-  if (f & 4) st += `background:${(typeof HL_COLORS !== 'undefined' && HL_COLORS[hlName()] && HL_COLORS[hlName()][0]) || '#00ffff'};`;
+  // mso-highlight makes Word (and Verbatim) paste a real highlight, not just shading
+  if (f & 4) { const h = (typeof HL_COLORS !== 'undefined' && HL_COLORS[hlName()] && HL_COLORS[hlName()][0]) ? HL_COLORS[hlName()] : ['#00ffff', 'aqua']; st += `background:${h[0]};mso-highlight:${h[1]};`; }
   return `<span style="${st}">${x}</span>`;
 }
 function citeRunsOf(card) {
@@ -66,6 +67,33 @@ function cardClipboard(card) {
   const text = [card.tag, card.cite, cardParas(runs).map(p => p.map(r => r[1]).join('')).join('\n')].filter(Boolean).join('\n');
   return { html, text };
 }
+// Selecting part of a card and pressing Copy: the browser's own copy writes the highlight as a long "background:" shorthand
+// that Word and the Card cutter drop, and the emphasis box as an outline. Write the same styles Copy card uses instead.
+function cardSelHTML(frag, readOnly) {
+  const box = document.createElement('div'); box.append(frag);
+  const font = 'font-family:' + cardFontStack().replace(/"/g, "'") + ';';
+  box.querySelectorAll('.cm-tag').forEach(h => h.setAttribute('style', `${font}font-size:${CARD_PT.tag}pt;font-weight:bold;margin:0`));
+  box.querySelectorAll('.cm-citep,.cm-body').forEach(p => p.setAttribute('style', font + 'margin:0'));
+  box.querySelectorAll('.cm-cite').forEach(b => b.setAttribute('style', `font-size:${CARD_PT.cite}pt`));
+  box.querySelectorAll('.cm-citerest').forEach(b => b.setAttribute('style', `font-size:${CARD_PT.citeRest}pt`));
+  box.querySelectorAll('.cm-sm,.cm-u,.cm-b,.cm-emph').forEach(sp => {
+    const c = sp.classList, f = (c.contains('cm-u') ? 1 : 0) | (c.contains('cm-b') ? 2 : 0) | (c.contains('cm-emph') ? 3 : 0) | (c.contains('cm-hl') ? 4 : 0);
+    if (readOnly && !(f & 4)) return sp.remove(); // Read mode shows only the highlighted words
+    sp.outerHTML = cardRun([f, sp.textContent], true);
+  });
+  box.querySelectorAll('[class]').forEach(n => n.removeAttribute('class'));
+  return `<div style="${font}">${box.innerHTML}</div>`;
+}
+document.addEventListener('copy', e => {
+  const sel = getSelection(); if (!sel || !sel.rangeCount || sel.isCollapsed || !e.clipboardData) return;
+  const r = sel.getRangeAt(0), n = r.commonAncestorContainer, el = n.nodeType === 1 ? n : n.parentElement;
+  const card = el && el.closest('.cmcard');
+  if (!card && !(el && el.querySelector('.cmcard'))) return;
+  if (el.closest('[contenteditable="true"]')) return; // editors (the Card cutter) copy their own way
+  e.preventDefault();
+  e.clipboardData.setData('text/html', cardSelHTML(r.cloneContents(), !!(card && card.closest('.cmro'))));
+  e.clipboardData.setData('text/plain', sel.toString());
+});
 async function copyCard(card) {
   const { html, text } = cardClipboard(card);
   try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]); }

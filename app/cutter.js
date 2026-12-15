@@ -24,7 +24,6 @@ const cxKeyLabel = k => (CX_MAC ? '⌘' : 'Ctrl+') + k;
 // The guide's text macros are on Ctrl (on a Mac too, so ⌘ keeps its usual jobs). On Windows, Ctrl+R reloads and
 // Ctrl+A selects all, so those two add Shift there.
 const cxMacroKey = L => 'Ctrl+' + (!CX_MAC && (L === 'R' || L === 'A') ? '⇧' : '') + L;
-const CX_STYLES = [['p', 'Normal', ''], ['h1', 'Pocket', 'F6'], ['h2', 'Hat', 'F5'], ['h3', 'Block', 'F4'], ['h4', 'Tag', 'F7'], ['h5', 'Undertag', cxKeyLabel('F8')], ['an', 'Analytic', cxKeyLabel(']')]];
 // inline flags, as on cards elsewhere in Podium: 1 underline, 2 bold (with underline: emphasis), 4 highlight; and here 8 cite, 16 shrunk
 const CX_CLS = [[1, 'u'], [2, 'b'], [4, 'hl'], [8, 'ct'], [16, 'sm']];
 const cxCls = f => CX_CLS.filter(([b]) => f & b).map(([, c]) => c).join(' ');
@@ -478,8 +477,10 @@ function cxFromHTML(html) {
         if (t === 'B' || t === 'STRONG' || /font-weight\s*:\s*(bold|[6-9]00)/i.test(st)) g |= 2;
         if (t === 'B' && /font-weight\s*:\s*(normal|[1-5]00)/i.test(st)) g &= ~2;
         if (t === 'U' || t === 'INS' || /text-decoration[^;]*underline/i.test(st) || /underline/.test(cl)) g |= 1;
-        if (/emphasis|cm-emph/.test(cl) || /border\s*:\s*[^;]*solid/i.test(st)) g |= 3;
-        if (t === 'MARK' || /highlight|cm-hl/.test(cl) || /background(-color)?\s*:\s*(?!transparent|none|initial|inherit|#fff\b|#ffffff|white|rgba?\(\s*255\s*,\s*255\s*,\s*255)/i.test(st)) g |= 4;
+        if (/emphasis|cm-emph/.test(cl) || /(border|outline)\s*:\s*[^;]*solid/i.test(st)) g |= 3;
+        // read the parsed colour, so a "background: none 0% 0% / … rgb(0, 255, 255)" shorthand (Chrome's own copy) counts too
+        const bg = (c.style && c.style.backgroundColor || '').replace(/\s/g, '');
+        if (t === 'MARK' || /highlight|cm-hl/.test(cl) || /mso-highlight\s*:\s*(?!none)\w/i.test(st) || (bg && !/^(transparent|initial|inherit|white|#fff|#ffffff|rgb\(255,255,255\)|rgba\(.*,0\))$/i.test(bg))) g |= 4;
         if (/pmd-cite|cm-cite/.test(cl)) g |= 8;
         const sz = (st.match(/font-size\s*:\s*([\d.]+)(pt|px)/i) || []); if (sz[1] && (sz[2] === 'pt' ? +sz[1] : +sz[1] * 0.75) < 9.5 && !(g & 1)) g |= 16;
         if (/cm-sm|half-p/.test(cl) || c.hasAttribute('data-half-p')) g |= 16;

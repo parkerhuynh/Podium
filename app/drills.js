@@ -127,7 +127,6 @@ function drWords() {
   for (const it of doc.items) for (const x of String(it.t).split(/\s+/).filter(Boolean)) w.push({ t: x, tag: it.k === 'tag' });
   DR._w = w; DR._wdoc = doc; return w;
 }
-const drText = () => drDoc().items.map(it => it.t).join('\n\n');
 const drFmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 function renderDrills() {

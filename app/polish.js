@@ -5,7 +5,6 @@
 (function () {
   const H = document.documentElement;
   const reduced = () => H.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const isPhone = () => matchMedia('(max-width:700px)').matches;
 
   /* ---------- toasts: a small stack at the bottom; each one fades out on its own ---------- */
   const stack = document.createElement('div');

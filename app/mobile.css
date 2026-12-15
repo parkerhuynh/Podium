@@ -41,7 +41,7 @@
   .timer{padding:18px 16px}
   .clock{font-size:clamp(40px,15vw,76px)}
   .stats,.homestats{grid-template-columns:1fr 1fr}
-  .homegrid,.cols,.pgrid,.rec,.drdrills,.drset{grid-template-columns:1fr}
+  .homegrid,.cols,.rec,.drdrills,.drset{grid-template-columns:1fr}
   .maplegend,.maphint,.droppanel,.eglist{display:none}
 }
 @media (max-width:700px) and (orientation:landscape) and (max-height:500px){
