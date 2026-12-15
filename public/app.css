@@ -3,9 +3,9 @@
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
-html{--accent:#1a73e8;--accent-bg:rgba(26,115,232,.12);--aff:#1d4ed8;--neg:#c81e1e;--drop:#d93025;--drop-bg:rgba(217,48,37,.07);--star:#e8a100;--ext:#188038;
+html{--accent:#1a73e8;--accent-bg:rgba(26,115,232,.12);--aff:#1d4ed8;--neg:#c81e1e;--drop:#d93025;--drop-bg:rgba(217,48,37,.14);--star:#e8a100;--ext:#188038;--ext-bg:rgba(24,128,56,.14);
   --c0:#1a73e8;--c1:#188038;--c2:#e37400;--c3:#8430ce;--c4:#d01884}
-html[data-theme=dark]{--fg:#e8e8e6;--bg:#111112;color-scheme:dark;--accent:#8ab4f8;--accent-bg:rgba(138,180,248,.18);--aff:#8ab4f8;--neg:#f28b82;--drop:#f28b82;--drop-bg:rgba(242,139,130,.12);--star:#fdd663;--ext:#81c995;
+html[data-theme=dark]{--fg:#e8e8e6;--bg:#111112;color-scheme:dark;--accent:#8ab4f8;--accent-bg:rgba(138,180,248,.18);--aff:#8ab4f8;--neg:#f28b82;--drop:#f28b82;--drop-bg:rgba(242,139,130,.2);--star:#fdd663;--ext:#81c995;--ext-bg:rgba(129,201,149,.18);
   --c0:#8ab4f8;--c1:#81c995;--c2:#fcad70;--c3:#c58af9;--c4:#ff8bcb}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -272,6 +272,7 @@ input.u,.stack input,.drawer input,.drawer select,.drawer textarea,.addbar input
 .split span{display:flex;align-items:center;gap:6px}.split b{margin-left:auto;font:500 12px var(--mono)}
 .sw{flex:none;vertical-align:-1px}
 .legend2{display:flex;gap:12px}.legend2 span{display:flex;align-items:center;gap:5px}
+.legend2 .tchart{gap:0;margin-left:6px}.legend2 .tchart button{padding:2px 8px;font-size:10px}
 .catrow{display:flex;align-items:center;gap:10px;padding:4px 0}
 .catrow input{flex:1}.catrow .icon{opacity:1}
 
@@ -361,11 +362,11 @@ button.link{font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;
 .fgrid .bd .bstar{color:var(--star);font-size:12px;letter-spacing:0;padding:0;line-height:1}
 .fgrid .bd .bdrop{color:var(--drop)}
 .fgrid .bd .bext{color:var(--ext)}
-.fgrid td.drop{box-shadow:inset 3px 0 0 var(--drop);background:var(--drop-bg)}
-.fgrid td.drop .ct{font-weight:600}
+/* Dropped boxes red, extended boxes green (extended wins): the box, not the text (beats aff/neg tints and Flow styles, not the selection) */
+#v-flow .fgrid td.fcell.drop:not(.ext):not(.insel):not(.act){box-shadow:inset 3px 0 0 var(--drop);background:var(--drop-bg)!important}
 .fgrid td.star .ct{font-weight:600}
 .fgrid td.star:not(.drop){box-shadow:inset 3px 0 0 var(--star)}
-.fgrid td.ext .ct{text-decoration:underline;text-decoration-color:var(--ext);text-decoration-thickness:2px;text-underline-offset:3px}
+#v-flow .fgrid td.fcell.ext:not(.insel):not(.act){background:var(--ext-bg)!important;box-shadow:inset 3px 0 0 var(--ext)}
 .fsel{position:absolute;z-index:2;border:2px solid var(--accent);pointer-events:none;box-sizing:border-box}
 .fsel .fe{position:absolute;pointer-events:auto;cursor:grab}
 .fsel .fe.t{top:-5px;left:0;right:0;height:8px}
@@ -1490,6 +1491,7 @@ body.full .fullbtn{display:block;opacity:.8}
 html:not(.ftopshow) #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease .6s,opacity .18s ease .6s,margin .18s ease .6s} /* stays .6 s after you move away */
 html:not(.ftopshow) #v-flow .ftop:hover,html:not(.ftopshow) #v-flow .ftop:focus-within,html:not(.ftopshow) #v-flow .ftop:has(details[open]){max-height:120px;opacity:1;margin-bottom:0;overflow:visible;transition-delay:0s}
 body.touring #v-flow .ftop{max-height:none!important;opacity:1!important;overflow:visible!important}
+html.ftophide body:not(.touring) #v-flow .ftop{display:none} /* Flow settings → Round bar → Hide (⌘K still reaches Share, + Round, etc.) */
 @media (hover:none){#v-flow .ftop{max-height:none!important;opacity:1!important;overflow:visible!important;margin-bottom:0!important}}
 
 /* Flow: the argument counter sits at the right end of the tools row */

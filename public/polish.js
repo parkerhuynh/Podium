@@ -291,4 +291,32 @@
 
   // the first page and Home's checklist, once the data is in
   if (typeof S !== 'undefined' && S.settings) { try { applyA11y(); } catch { } }
+
+  // Zoom bubble, like a browser's: when the window is zoomed (⌘− / ⌘=), show the level with −, + and Reset.
+  // Needs the zoom bridge from a newer installer for the buttons; older ones get the ⌘0 hint instead.
+  (() => {
+    const A = window.podiumApp; if (!A) return;
+    const LV = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+    const mac = /Mac/.test(navigator.platform), key = k => (mac ? '⌘' : 'Ctrl+') + k;
+    const get = async () => { if (A.zoom) { try { return await A.zoom.get(); } catch { } } const r = outerWidth / innerWidth; return LV.reduce((a, b) => Math.abs(b - r) < Math.abs(a - r) ? b : a); };
+    let box, hideT, last = null;
+    const set = async f => { if (!A.zoom) return toast(`Press ${key('0')} to reset the zoom, ${key('−')} and ${key('=')} to change it`, 6000); await A.zoom.set(f); };
+    const step = d => async () => { const f = await get(), i = LV.reduce((b, x, j) => Math.abs(x - f) < Math.abs(LV[b] - f) ? j : b, 0); await set(LV[Math.max(0, Math.min(LV.length - 1, i + d))]); };
+    function show(f, stay) {
+      if (!box) {
+        box = document.createElement('div'); box.id = 'zoomBub'; box.setAttribute('role', 'status');
+        box.addEventListener('mouseenter', () => clearTimeout(hideT)); box.addEventListener('mouseleave', () => { hideT = setTimeout(() => box.classList.add('small'), 2500); });
+        document.body.appendChild(box);
+      }
+      const off = Math.abs(f - 1) > 0.005;
+      box.innerHTML = `<button class="zbpct" title="Zoom">${Math.round(f * 100)}%</button>${A.zoom ? '<button data-z="-" title="Zoom out">−</button><button data-z="+" title="Zoom in">+</button>' : ''}<button class="zbreset" data-z="0" ${off ? '' : 'disabled'} title="Back to 100% (${key('0')})">Reset</button>`;
+      box.querySelector('[data-z="0"]').onclick = () => set(1);
+      box.querySelector('[data-z="-"]')?.addEventListener('click', step(-1)); box.querySelector('[data-z="+"]')?.addEventListener('click', step(1));
+      box.querySelector('.zbpct').onclick = () => box.classList.remove('small');
+      box.hidden = !off && !!stay; box.classList.toggle('small', !!stay && off);
+      clearTimeout(hideT); if (!stay) hideT = setTimeout(() => { if (off) box.classList.add('small'); else box.hidden = true; }, 3000);
+    }
+    addEventListener('resize', async () => { const f = await get(); if (last !== null && Math.abs(f - last) > 0.001) show(f); last = f; });
+    get().then(f => { last = f; if (Math.abs(f - 1) > 0.005) show(f, true); });
+  })();
 })();

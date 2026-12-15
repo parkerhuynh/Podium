@@ -139,3 +139,9 @@ html[data-ui=modern] .kscard,html[data-ui=soft] .kscard{border-color:var(--line)
   html[data-sheetdir=prev] #gridScroll.swin{animation-name:pgsideb}
   .keysheet{display:none}
 }
+/* zoom bubble (polish.js): full after a zoom change, then a small % pill while not at 100% */
+#zoomBub{position:fixed;top:10px;right:14px;z-index:1200;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:10px;background:var(--bg);color:var(--fg);border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:13px}
+#zoomBub button{border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);background:none;color:inherit;border-radius:6px;min-width:28px;height:26px;padding:0 8px;cursor:pointer;font:inherit}
+#zoomBub .zbpct{border:0;font-weight:600;font-variant-numeric:tabular-nums;min-width:48px}
+#zoomBub .zbreset{background:#0a84ff;color:#fff;border-color:#0a84ff}#zoomBub .zbreset:disabled{opacity:.4;cursor:default}
+#zoomBub.small{padding:2px 4px;box-shadow:none;opacity:.85}#zoomBub.small button:not(.zbpct){display:none}

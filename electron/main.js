@@ -241,6 +241,11 @@ else {
       else if (win && !win.isDestroyed()) win.setIcon(img);
       return true;
     });
+    ipcMain.handle('podium:zoom', (e, f) => {
+      if (!ours(e.senderFrame && e.senderFrame.url)) return 1;
+      if (typeof f === 'number' && f >= 0.25 && f <= 5) e.sender.setZoomFactor(f);
+      return e.sender.getZoomFactor();
+    });
     ipcMain.handle('podium:media-status', e => ours(e.senderFrame && e.senderFrame.url) ? mediaStatus() : null);
     // openCaselist sign-in through its own website, in a small window of its own (a separate, throwaway
     // session, so nothing of Podium's is shared with the site). When the site sets its sign-in cookie,

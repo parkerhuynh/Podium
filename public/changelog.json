@@ -1,4 +1,11 @@
 [
+  { "v": "3.1.8", "date": "2026-12-15", "items": [
+    "Docs: card stats sit in the bar under the doc, in color like the sidebar.",
+    "Docs: a zoom bubble with − , + and Reset (the buttons need the new desktop app; older ones show the ⌘0 shortcut). Docs has a document icon.",
+    "Flow: extended boxes turn green and dropped ones red, and Round bar → Hide tucks the round bar away.",
+    "Sending to CardMirror labels headings as Sheet---Speech #n.",
+    "Tracker: the chart can be a circle."
+  ] },
   { "v": "3.1.7", "date": "2026-12-15", "items": [
     "Docs: New doc asks whether you want a blank doc or one from a template.",
     "Docs: Card stats stay at the bottom of the left pane, and Check → Card stats takes you there. The card you're on also shows its stats in the bar under the doc.",
