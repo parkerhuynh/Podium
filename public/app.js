@@ -830,8 +830,8 @@ async function installPwa() {
   if (!pwaPrompt) return toast('In Chrome: ⋮ → Cast, save and share → Install page as app. In Edge: ⋯ → Apps → Install this site as an app.');
   const p = pwaPrompt; pwaPrompt = null; p.prompt(); try { await p.userChoice; } catch { } renderNav();
 }
-// Flow and Card search use the whole window: the sidebar fades away and comes back when you hover the left edge.
-const AUTOHIDE = ['flow', 'cards'];
+// Flow, Card search and Docs use the whole window: the sidebar fades away and comes back when you hover the left edge.
+const AUTOHIDE = ['flow', 'cards', 'cut'];
 function renderNav() {
   document.body.classList.toggle('autohide', !S.settings.navPin && (S.settings.navHideAll || AUTOHIDE.includes(ui.view))); // Settings → Look can keep it showing
   const vl = $('#verLbl'); if (vl) { vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : ''; vl.title = 'What’s new'; vl.onclick = () => showChangelog(true); }
@@ -1474,7 +1474,7 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
     <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
     <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
-    <label data-st="look"><span class="lbl">Hide the sidebar until I point at it</span>${seg('navpin', [['off', 'On Flow and Card search'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
+    <label data-st="look"><span class="lbl">Hide the sidebar until I point at it</span>${seg('navpin', [['off', 'On Flow, Card search and Docs'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
     <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
     <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
