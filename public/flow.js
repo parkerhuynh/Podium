@@ -309,6 +309,7 @@ function renderFlow() {
           <button role="menuitem" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">Flow a doc…</button>
           <button role="menuitem" data-fa="xlsx">Download .xlsx</button>
           <button role="menuitem" data-fa="manage" title="Delete rounds and tournaments">Manage rounds…</button>
+          <button role="menuitem" data-fa="clearflow" title="Empty every box in this round, keeping its sheets">Clear flow…</button>
           <hr>
           <button role="menuitem" data-fa="fsettings">${ic('settings')} Flow settings…</button>
         </div></details>
@@ -1464,6 +1465,7 @@ function bindGridPointer(v) {
     if (fa === 'new') return openRoundForm();
     if (fa === 'details') return openRoundForm(curFlow());
     if (fa === 'manage') return openManage('flows');
+    if (fa === 'clearflow') return clearFlow(curFlow());
     if (fa === 'xlsx') return downloadXlsx();
     if (fa === 'dropbox') return saveFlowDropbox();
     if (fa === 'sheetmenu' || fa === 'savesheet' || fa === 'delsheet') {
@@ -1951,6 +1953,16 @@ async function openFlowSettings() {
   $('#setFmt').addEventListener('change', e => { st.flowFormat = e.target.value; save(); });
   $('#fcw').addEventListener('input', e => { st.flowColW = +e.target.value; $('#fcwV').textContent = e.target.value + 'px'; if (st.flowColMode !== 'fixed') { st.flowColMode = 'fixed'; $$('[data-seg=fcols] button', drawer).forEach(b => b.classList.toggle('on', b.dataset.v === 'fixed')); } reflow(); });
   $('#ffs').addEventListener('input', e => { st.flowFs = +e.target.value; $('#ffsV').textContent = e.target.value + 'px'; reflow(); });
+}
+
+/* ---------- More → Clear flow: empty every box (sheets and names stay), asks once, Undo in the toast ---------- */
+function clearFlow(f) {
+  if (!f || !f.sheets.some(sh => Object.keys(sh.cells || {}).length)) return toast('This flow is already empty');
+  if (!confirm(`Clear every box in “${flowTitle(f)}”? The sheets stay. You can undo right after.`)) return;
+  const KEYS = ['cells', 'marks', 'star', 'ext', 'head', 'ans', 'cmN'], before = f.sheets.map(sh => JSON.stringify(KEYS.map(k => sh[k])));
+  f.sheets.forEach(sh => { KEYS.forEach(k => { sh[k] = {}; }); delete sh.cmN; });
+  flowEdited(); renderFlow();
+  toast('Flow cleared', 8000, () => { f.sheets.forEach((sh, i) => { if (before[i]) JSON.parse(before[i]).forEach((v, j) => { if (v !== undefined && v !== null) sh[KEYS[j]] = v; }); }); flowEdited(); renderFlow(); toast('Flow is back'); });
 }
 
 /* ---------- ~ : send the selected boxes to CardMirror's speech doc ---------- */
