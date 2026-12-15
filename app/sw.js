@@ -1,7 +1,7 @@
 /* Podium in the browser: keeps a copy of the app so it opens without internet (in a round with bad Wi-Fi).
    Online, every file comes fresh from the website (so updates show up right away) and the copy is refreshed. */
 'use strict';
-const CACHE = 'podium-3.1.6';
+const CACHE = 'podium-3.1.7';
 const ASSETS = ["./app.css","./app.js","./backup.js","./boot.js","./cards.js","./caselist-signin.html","./changelog.json","./chat.js","./checklist.js","./coach.js","./cutcheck.js","./cutter.css","./cutter.js","./day.js","./debate.js","./drillcards.js","./drills.js","./engine.js","./files.js","./find.js","./flow.js","./focus.js","./fonts/carlito-400-italic.woff2","./fonts/carlito-400.woff2","./fonts/carlito-700.woff2","./fonts/tinos-400-italic.woff2","./fonts/tinos-400.woff2","./fonts/tinos-700.woff2","./icon-192.png","./icon-512.png","./icon-blue-512.png","./icon-blue.svg","./icon.svg","./index.html","./judges.css","./judges.js","./legal.html","./manifest.json","./mobile.css","./mobile.js","./notes.css","./notes.js","./office.js","./opp.js","./polish.css","./polish.js","./prefs.js","./recap.js","./recorder.js","./remind.js","./rfds.css","./rfds.js","./rounds.css","./scorer.js","./share.js","./signin.js","./split.css","./split.js","./stats.js","./streak.js","./stt-worker.js","./team.js","./teamday.css","./tour.js","./tourn.js","./ui21.js","./web-after.js","./web.css","./web.js"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => { }).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('podium-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

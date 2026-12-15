@@ -183,13 +183,16 @@ const CK_TPL = {
   Prep: ['Opponent prep', n => [[1, 'Prep: ' + n], [2, 'Notes'], [0, ''], [2, 'Their 1AC'], [0, ''], [2, '1NC'], [0, ''], [2, 'Case'], [0, ''], [2, 'Block'], [0, ''], [2, 'Other strategies'], [0, '']]],
 };
 function ckTemplates() {
-  openDrawer(`<div class="lbl">Docs</div><h2>New doc from a template</h2>
-    <p class="note">You get the headings a file usually needs, with a [CUT] tag wherever a card goes. Put your cursor on a [CUT] tag, then paste a link or an article: the card fills that slot. Check → Check this doc lists the slots still empty.</p>
+  openDrawer(`<div class="lbl">Docs</div><h2>New doc</h2>
     <label><span class="lbl">Name (the argument, team or topic)</span><input id="ckTN" placeholder="e.g. Midterms" maxlength="60"></label>
+    <button class="btn solid ckblank" data-cktpl="Blank">Blank doc</button>
+    <p class="note">Or start from a template: the headings a file usually needs, with a [CUT] tag wherever a card goes. Put your cursor on a [CUT] tag, then paste a link or an article, and the card fills that slot.</p>
     <div class="cktpl">${Object.entries(CK_TPL).map(([k, [n]]) => `<button class="btn" data-cktpl="${k}"><b>${k}</b> <span>${n}</span></button>`).join('')}</div>`, 'cktpl');
   setTimeout(() => $('#ckTN')?.focus());
+  $('#ckTN').onkeydown = e => { if (e.key === 'Enter') ckMakeTemplate('Blank'); };
 }
 function ckMakeTemplate(k) {
+  if (k === 'Blank') { const n = ($('#ckTN')?.value || '').trim(); closeDrawer(); cxNewDoc(); if (n) { cutCur().name = n; save(); cx.docId = ''; renderCut(); } return; }
   const name = ($('#ckTN')?.value || '').trim() || (k === 'Prep' ? 'Opponent' : 'Name'), rows = CK_TPL[k][1](name);
   const html = rows.map(([lv, t]) => lv ? `<h${lv}>${esc(t)}</h${lv}>` : `<h4 class="an">${esc(t) || '<br>'}</h4>`).join('');
   const d = { id: uid(), name: (k === 'Prep' ? 'Prep: ' : k + ': ') + name, html, created: Date.now(), updated: Date.now() };
@@ -198,9 +201,15 @@ function ckMakeTemplate(k) {
 }
 
 function cutCheckDo(a) {
+  if (a === 'stats') {
+    if (!cx.view.outline) cxView('outline');
+    const box = $('#cxCS'); if (!box || !box.offsetParent) return toast('Make the window wider to see the left pane with Card stats');
+    box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+    if (!cxCardHere()) toast('Click in a card (its tag or text) to see its stats');
+    return;
+  }
   if (a === 'check') return ckCheck();
   if (a === 'compare') return ckCompare();
-  if (a === 'tpl') return ckTemplates();
   if (a === 'rehl') return ckRehighlight();
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-cktpl]'); if (b) ckMakeTemplate(b.dataset.cktpl); });
