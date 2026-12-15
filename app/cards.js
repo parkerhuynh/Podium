@@ -68,7 +68,7 @@ function cardClipboard(card) {
   return { html, text };
 }
 // Selecting part of a card and pressing Copy: the browser's own copy writes the highlight as a long "background:" shorthand
-// that Word and the Card cutter drop, and the emphasis box as an outline. Write the same styles Copy card uses instead.
+// that Word and Docs drop, and the emphasis box as an outline. Write the same styles Copy card uses instead.
 function cardSelHTML(frag, readOnly) {
   const box = document.createElement('div'); box.append(frag);
   const font = 'font-family:' + cardFontStack().replace(/"/g, "'") + ';';
@@ -89,7 +89,7 @@ document.addEventListener('copy', e => {
   const r = sel.getRangeAt(0), n = r.commonAncestorContainer, el = n.nodeType === 1 ? n : n.parentElement;
   const card = el && el.closest('.cmcard');
   if (!card && !(el && el.querySelector('.cmcard'))) return;
-  if (el.closest('[contenteditable="true"]')) return; // editors (the Card cutter) copy their own way
+  if (el.closest('[contenteditable="true"]')) return; // editors (Docs) copy their own way
   e.preventDefault();
   e.clipboardData.setData('text/html', cardSelHTML(r.cloneContents(), !!(card && card.closest('.cmro'))));
   e.clipboardData.setData('text/plain', sel.toString());

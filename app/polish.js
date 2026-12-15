@@ -236,7 +236,7 @@
       return ['Flow', [['Type', 'Write in the box'], ['Enter', 'Next line'], ['Tab / ⇧Tab', 'Next / previous speech'], ['Esc', 'Undo the box you’re typing in'], [MODK + 'Enter', 'Another response to the same argument'], [MODK + 'Z', 'Undo']]
         .concat(FLOW_KEYS.map(([id, label]) => [fkey(id), label]).filter(x => x[0]))];
     }
-    if (v === 'cut') return ['Card cutter', [['F2', 'Paste plain text'], ['F3', 'Condense paragraphs'], ['F4–F7', 'Pocket, Hat, Block, Tag'], ['F8', 'Cite'], ['F9', 'Underline'], ['F10', 'Emphasis'], ['F11', 'Highlight'], ['F12', 'Clear formatting'], [MODK + '8', 'Shrink what isn’t underlined'], ['`', 'Send the card to your speech doc']]];
+    if (v === 'cut') return ['Docs', [['F2', 'Paste plain text'], ['F3', 'Condense paragraphs'], ['F4–F7', 'Pocket, Hat, Block, Tag'], ['F8', 'Cite'], ['F9', 'Underline'], ['F10', 'Emphasis'], ['F11', 'Highlight'], ['F12', 'Clear formatting'], [MODK + '8', 'Shrink what isn’t underlined'], ['`', 'Send the card to your speech doc']]];
     if (v === 'prefs') return ['Judge prefs', [['1–9', 'Put the judge in that tier'], ['S', 'Strike'], ['0', 'Take out of their tier'], ['↑ ↓', 'Judge above or below'], ['Alt ↑ ↓', 'Move the judge'], ['Enter', 'Open the judge']]];
     if (v === 'drills') return ['Drills', [['Space', 'Start or stop'], ['← →', 'Back or ahead'], ['↑ ↓', 'Faster or slower'], ['Esc', 'Leave focus mode']]];
     if (v === 'tasks' || v === 'home') return ['Tasks', [['N', 'New task'], ['Enter', 'Add the task you typed']]];
