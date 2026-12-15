@@ -1,5 +1,5 @@
 /* ---------------- Docs: a Verbatim-style evidence editor, with no AI ---------------- */
-// Its own page (sidebar → In round → Docs; Settings → Pages turns it off). Each cut file is a document of
+// Its own page (sidebar → Round → Docs; Settings → Pages turns it off). Each cut file is a document of
 // Pockets, Hats, Blocks and cards (a tag, its cite, the card text), edited in place with the keys debaters already
 // know (the team formatting guide's keys, below).
 // It works with the rest of Podium: Card search and Files add cards to it, Flow's ~ can send to its speech doc,
@@ -287,7 +287,7 @@ function cxInsertAfterCard(html) {
 /* --- the page --- */
 function renderCut() {
   const v = $('#v-cut'); if (!v) return;
-  if (!cutOn()) { v.innerHTML = `<header class="vh"><div><div class="lbl">In round</div><h1>Docs</h1></div></header><div class="empty">Docs is off. <button class="link" onclick="ui.setTab='pages';openAppSettings()">Turn it on in Settings → Pages</button></div>`; return; }
+  if (!cutOn()) { v.innerHTML = `<header class="vh"><div><div class="lbl">Round</div><h1>Docs</h1></div></header><div class="empty">Docs is off. <button class="link" onclick="ui.setTab='pages';openAppSettings()">Turn it on in Settings → Pages</button></div>`; return; }
   const d = cutCur();
   const fresh = !cxEd() || cx.docId !== d.id;
   if (!fresh && v.contains(document.activeElement) && document.activeElement !== v) { cxBar(); cxOutline(); cxStat(); return; }
