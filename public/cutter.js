@@ -185,8 +185,8 @@ function cxMark(op) {
   });
 }
 // The card the cursor is in: its tag and every paragraph under it, up to the next heading.
-function cxCardAt(block) {
-  const ed = cxEd(); if (!ed || !block) return null;
+function cxCardAt(block, root) {
+  const ed = root || cxEd(); if (!ed || !block) return null;
   let t = block; while (t && (t.tagName === 'P' || t.tagName === 'H5')) t = t.previousElementSibling;
   if (!t || t.tagName !== 'H4') return null;
   const all = [t]; for (let n = t.nextElementSibling; n && (n.tagName === 'P' || n.tagName === 'H5'); n = n.nextElementSibling) all.push(n);
@@ -324,6 +324,7 @@ function renderCut() {
         <div class="cxdocs">${cutDocs().map(x => `<div class="cxdocrow"><button class="cxdoc ${x.id === d.id ? 'on' : ''}" data-cxdoc="${esc(x.id)}" title="${esc(x.name)}">${x.id === S.cutSpeech ? '<span class="cxstar" title="Speech doc">★</span>' : ''}<span>${esc(x.name)}</span></button><button class="cxdocx" data-cxdel="${esc(x.id)}" title="Delete this doc" aria-label="Delete ${esc(x.name)}">×</button></div>`).join('')}
           <button class="cxdoc cxnew" data-cx="new">+ New doc</button></div>
         <div class="lbl cxolh">Outline</div><nav class="cxol" id="cxOl"></nav>
+        <section class="cxcs" id="cxCS" aria-live="polite"></section>
       </aside>
       <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''}" style="${cxDocVars()}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
     </div>
@@ -344,6 +345,55 @@ function cxStat() {
   for (const s of ed.querySelectorAll('.hl')) hl += (s.textContent.match(/\S+/g) || []).length;
   const words = (ed.textContent.match(/\S+/g) || []).length, pl = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
   el.textContent = [pl(words, 'word'), pl(cards, 'card'), hl ? `${pl(hl, 'word')} highlighted · about ${Math.max(1, Math.round(hl / 4.5))} s to read` : ''].filter(Boolean).join(' · ');
+  clearTimeout(cx.csT); cx.csT = setTimeout(cxCardStats, 250);
+}
+// Card stats in the side pane: how much of the card under the cursor is underlined, highlighted and
+// emphasized, its read time, and ticks for your own median across every card in your docs.
+function cxMeasure(c) {
+  const m = { all: 0, u: 0, hl: 0, em: 0, paras: c.body.length, author: !!(c.cite && c.cite.querySelector('.ct, .b, b, strong')) };
+  for (const p of c.body) {
+    const fl = []; let txt = '';
+    for (const [f, t] of cxRuns(p)) { txt += t; for (let i = 0; i < t.length; i++) fl.push(f); }
+    // One count per word even when its letters sit in different runs.
+    for (const w of txt.matchAll(/\S+/g)) {
+      let f = 0; for (let i = w.index; i < w.index + w[0].length; i++) f |= fl[i];
+      m.all++; if (f & 5) m.u++; if (f & 4) m.hl++; if ((f & 3) === 3) m.em++;
+    }
+  }
+  return m;
+}
+const cxPct = (n, d) => d ? Math.round(100 * n / d) : 0;
+function cxNorms() {
+  const med = a => { if (!a.length) return null; a.sort((x, y) => x - y); const k = a.length >> 1; return a.length % 2 ? a[k] : Math.round((a[k - 1] + a[k]) / 2); };
+  const cache = cx.normCache || (cx.normCache = {}), u = [], hl = [], em = [];
+  for (const d of cutDocs()) {
+    const live = d.id === cx.docId && cxEd(), key = live ? null : d.id + ':' + (d.updated || 0) + ':' + (d.html || '').length;
+    let ms = key && cache[d.id] && cache[d.id].key === key ? cache[d.id].ms : null;
+    if (!ms) {
+      const root = live || Object.assign(document.createElement('div'), { innerHTML: d.html || '' });
+      ms = [...root.children].filter(b => b.tagName === 'H4' && !b.classList.contains('an')).map(t => cxMeasure(cxCardAt(t, root))).filter(m => m.u);
+      if (key) cache[d.id] = { key, ms };
+    }
+    for (const m of ms) { u.push(cxPct(m.u, m.all)); hl.push(cxPct(m.hl, m.u)); em.push(cxPct(m.em, m.u)); }
+  }
+  return { n: u.length, u: med(u), hl: med(hl), em: med(em) };
+}
+function cxCardStats() {
+  const box = $('#cxCS'); if (!box) return;
+  const c = cxCardHere();
+  if (!c) { box.innerHTML = '<div class="lbl cxolh">Card stats</div><p class="note">Click in a card to see how much of it you read.</p>'; return; }
+  const m = cxMeasure(c), wpm = S.settings.cutWpm || 270, norm = cxNorms(), secs = Math.round(60 * m.hl / wpm);
+  const bar = (name, n, d, tick, color, of) => { const v = cxPct(n, d);
+    return `<div class="cxcsrow"><span>${name}</span><b>${v}%</b></div><div class="cxcsbar" title="${n} of ${d} ${of} words"><i style="width:${Math.min(100, v)}%;background:${color}"></i>${tick != null && norm.n > 2 ? `<em style="left:${tick}%" title="Your median: ${tick}%"></em>` : ''}</div>`; };
+  const checks = [!m.author && 'No author in the cite (F1 or the bold part)', !m.paras && 'No card text yet', m.paras && !m.hl && 'Nothing highlighted yet', m.paras > 0 && m.paras < 3 && `Only ${m.paras} paragraph${m.paras > 1 ? 's' : ''} of context`].filter(Boolean);
+  box.innerHTML = `<div class="lbl cxolh">Card stats</div>
+    <div class="cxcsread"><b>${m.hl.toLocaleString()}</b> words read · <b>${secs < 60 ? secs + 's' : Math.floor(secs / 60) + 'm ' + (secs % 60) + 's'}</b>
+      <select id="cxWpm" aria-label="Speaking speed">${[200, 250, 270, 300, 350, 400].map(n => `<option value="${n}" ${n === wpm ? 'selected' : ''}>${n} wpm</option>`).join('')}</select></div>
+    ${bar('Underlined', m.u, m.all, norm.u, '#6b7c93', 'card')}
+    ${bar('Highlighted', m.hl, m.u, norm.hl, 'var(--hl,#00ffff)', 'underlined')}
+    ${bar('Emphasized', m.em, m.u, norm.em, '#8a6bb8', 'underlined')}
+    <p class="note">${m.all.toLocaleString()} words in the card. Highlighted and emphasized are shares of the underlined words.${norm.n > 2 ? ` Ticks show your median across ${norm.n} cards.` : ''}</p>
+    ${checks.length ? `<ul class="cxcschk">${checks.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`;
 }
 function cxOutline() {
   const ol = $('#cxOl'), ed = cxEd(); if (!ol || !ed) return;
@@ -879,6 +929,7 @@ document.addEventListener('paste', e => {
 document.addEventListener('change', e => {
   if (e.target.id === 'cxFileIn') { cxOpenFile(e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'cxPart') cx.part = e.target.value;
+  if (e.target.id === 'cxWpm') { S.settings.cutWpm = +e.target.value; save(); cxCardStats(); }
   if (e.target.id === 'cxStyle') { const k = e.target.value; cxEd().focus(); cxSetStyle(k); }
 });
 document.addEventListener('selectionchange', () => {
@@ -887,7 +938,7 @@ document.addEventListener('selectionchange', () => {
   const k = cxStyleOf(b); $$('#v-cut .cxgrid.g3 .cxsty').forEach(x => x.classList.toggle('on', x.dataset.cxk === k));
   const sp = cutDocs().find(x => x.id === S.cutSpeech); if (sp && sp.id === cx.docId) sp.caret = [...cxEd().children].indexOf(b);
   const c = cxCardAt(b); if (c && cx.lastCard && c.tag === cx.lastCard.tag) return;
-  if (c || !cx.lastCard || !cx.lastCard.tag.isConnected) { cx.lastCard = c; cxBar(); }
+  if (c || !cx.lastCard || !cx.lastCard.tag.isConnected) { cx.lastCard = c; cxBar(); cxCardStats(); }
 });
 document.addEventListener('wheel', e => {
   if (!(e.ctrlKey || e.metaKey) || !cutHere() || !e.target.closest || !e.target.closest('#cxCanvas')) return;

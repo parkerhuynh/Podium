@@ -68,6 +68,16 @@
 .cxdoc.cxnew{opacity:.7;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em}
 .cxstar{flex:none}
 .cxolh{margin-top:4px}
+.cxcs{margin-top:auto;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--fg) 12%,transparent);font-size:12px;display:flex;flex-direction:column;gap:3px}
+.cxcs .note{margin:2px 0 0;font-size:11px;opacity:.7}
+.cxcsread{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:2px}
+.cxcsread select{margin-left:auto;font-size:11px;padding:1px 2px}
+.cxcsrow{display:flex;justify-content:space-between}
+.cxcsbar{position:relative;height:6px;border-radius:3px;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.cxcsbar i{display:block;height:100%;border-radius:3px}
+.cxcsbar em{position:absolute;top:-3px;width:2px;height:12px;margin-left:-1px;background:var(--fg);opacity:.75}
+.cxcschk{margin:4px 0 0;padding-left:16px;font-size:11px;color:#c0392b}
+html[data-theme=dark] .cxcschk{color:#ff8a7a}
 .cxol{display:flex;flex-direction:column}
 .cxoli{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:2px 6px;font:12px/1.35 var(--sans,inherit);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
 .cxoli:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
