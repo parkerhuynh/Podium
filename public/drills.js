@@ -360,8 +360,7 @@ function drPaste() {
 }
 
 /* --- Focus: the drills are the only thing on screen --- */
-const _drGo = go;
-go = function (v) { if (v !== 'drills') { document.documentElement.classList.remove('drillfocus'); if (DR.playing) drPlay(false); if (typeof recOff === 'function') recOff(); } return _drGo(v); };
+AFTER_GO.push(() => { if (ui.view !== 'drills') { document.documentElement.classList.remove('drillfocus'); if (DR.playing) drPlay(false); if (typeof recOff === 'function') recOff(); } });
 RENDERERS.drills = renderDrills;
 
 (function bindDrills() {

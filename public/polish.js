@@ -51,10 +51,7 @@
 
   /* ---------- page changes: the old page fades out while the new one slides in from the side you're heading ---------- */
   const order = v => { if (v === 'home') return -1; const i = [...document.querySelectorAll('.nav .v[data-view]')].findIndex(b => b.dataset.view === v); return i < 0 ? 99 : i; };
-  const go0 = go;
-  go = function (v) {
-    const from = ui.view, fromEl = $('.view.on');
-    const r = go0.apply(this, arguments);
+  AFTER_GO.push((from, fromEl) => {
     const to = ui.view;
     if (from !== to && fromEl && !reduced()) {
       H.dataset.navdir = order(to) >= order(from) ? 'fwd' : 'back';
@@ -63,8 +60,7 @@
       clearTimeout(go.t); go.t = setTimeout(() => $$('.view.leaving').forEach(x => x.classList.remove('leaving')), 200);
     }
     if (to !== from) seenPage(to);
-    return r;
-  };
+  });
 
   /* ---------- empty pages: an icon from the page's own sidebar button over every "nothing here yet" ---------- */
   function decorateEmpty() {
@@ -175,17 +171,14 @@
     return r;
   };
   // ⌘K: pin the page you're on, and change the text size
-  const items0 = cmdkItems;
-  cmdkItems = function () {
-    const out = items0.apply(this, arguments);
-    const add = (name, sub, run, also) => out.push({ kind: 'Do', name, sub, run, key: '', also });
+  (window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(push => {
+    const add = (name, sub, run, also) => push('Do', name, sub, run, '', also);
     if (ui.view !== 'home' && $(`.nav .v[data-view="${ui.view}"]`)) add(isPinned(ui.view) ? `Unpin ${pinName(ui.view)}` : `Pin ${pinName(ui.view)} to the top`, 'Sidebar', () => togglePin(ui.view), 'star favorite pinned sidebar');
     add('Bigger text', `Text size ${tsPct()}%`, () => setTextSize(tsPct() + 10), 'zoom larger font size projector');
     add('Smaller text', `Text size ${tsPct()}%`, () => setTextSize(tsPct() - 10), 'zoom font size');
     if (tsPct() !== 100) add('Normal text size', 'Back to 100%', () => setTextSize(100), 'zoom reset');
     if (S.settings.setupHide) add('Show the “Get set up” list', 'Home', () => { delete S.settings.setupHide; save(); go('home'); }, 'onboarding checklist start');
-    return out;
-  };
+  });
 
   /* ---------- Home: a "Get set up" checklist until you've done the basics ---------- */
   function seenPage(v) {

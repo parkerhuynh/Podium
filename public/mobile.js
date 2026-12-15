@@ -33,7 +33,7 @@
     const v = typeof ui !== 'undefined' ? ui.view : '', menu = document.body.classList.contains('navopen');
     bar.querySelectorAll('[data-mt]').forEach(b => b.classList.toggle('on', menu ? b.dataset.mt === 'more' : b.dataset.mt === v || (b.dataset.mt === 'more' && !TABS.some(t => t[0] === v))));
   }
-  if (typeof go === 'function') { const go0 = go; go = function () { const r = go0.apply(this, arguments); sync(); return r; }; }
+  AFTER_GO.push(sync);
   const paint = () => { build(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
 })();
