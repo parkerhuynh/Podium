@@ -312,7 +312,7 @@ function renderCut() {
       <nav class="cxmenus" aria-label="Doc menus">
         ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('popout', 'Pop out into its own window', ''), item('fullscreen', 'Full screen', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', (CX_MAC ? '⌥' : 'Alt+') + 'R'), item('docset', 'Doc settings…', ''), item('zout', 'Zoom out', (CX_MAC ? '⌥' : 'Alt+') + '−'), item('zin', 'Zoom in', (CX_MAC ? '⌥' : 'Alt+') + '+'), ...[0.5, 0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
         ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', ''), '<hr>', item('rehl', 'Rehighlight: old read turns gray', '')])}
-        ${menu('Check', [item('stats', 'Card stats', ''), item('check', 'Check this doc…', ''), item('compare', 'Compare with another doc…', '')])}
+        ${menu('Check', [item('check', 'Check this doc…', ''), item('compare', 'Compare with another doc…', '')])}
       </nav>
       <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
     </div>
@@ -325,7 +325,6 @@ function renderCut() {
         <div class="cxdocs">${cutDocs().map(x => `<div class="cxdocrow"><button class="cxdoc ${x.id === d.id ? 'on' : ''}" data-cxdoc="${esc(x.id)}" title="${esc(x.name)}">${x.id === S.cutSpeech ? '<span class="cxstar" title="Speech doc">★</span>' : ''}<span>${esc(x.name)}</span></button><button class="cxdocx" data-cxdel="${esc(x.id)}" title="Delete this doc" aria-label="Delete ${esc(x.name)}">×</button></div>`).join('')}
           <button class="cxdoc cxnew" data-cx="new">+ New doc</button></div>
         <div class="lbl cxolh">Outline</div><nav class="cxol" id="cxOl"></nav>
-        <section class="cxcs" id="cxCS" aria-live="polite"></section>
       </aside><div class="cxgrip" role="separator" aria-orientation="vertical" aria-label="Resize the side pane" title="Drag to resize. Double-click to reset."></div>
       <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''}" style="${cxDocVars()}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
     </div>
@@ -364,39 +363,15 @@ function cxMeasure(c) {
   return m;
 }
 const cxPct = (n, d) => d ? Math.round(100 * n / d) : 0;
-function cxNorms() {
-  const med = a => { if (!a.length) return null; a.sort((x, y) => x - y); const k = a.length >> 1; return a.length % 2 ? a[k] : Math.round((a[k - 1] + a[k]) / 2); };
-  const cache = cx.normCache || (cx.normCache = {}), u = [], hl = [], em = [];
-  for (const d of cutDocs()) {
-    const live = d.id === cx.docId && cxEd(), key = live ? null : d.id + ':' + (d.updated || 0) + ':' + (d.html || '').length;
-    let ms = key && cache[d.id] && cache[d.id].key === key ? cache[d.id].ms : null;
-    if (!ms) {
-      const root = live || Object.assign(document.createElement('div'), { innerHTML: d.html || '' });
-      ms = [...root.children].filter(b => b.tagName === 'H4' && !b.classList.contains('an')).map(t => cxMeasure(cxCardAt(t, root))).filter(m => m.u);
-      if (key) cache[d.id] = { key, ms };
-    }
-    for (const m of ms) { u.push(cxPct(m.u, m.all)); hl.push(cxPct(m.hl, m.u)); em.push(cxPct(m.em, m.u)); }
-  }
-  return { n: u.length, u: med(u), hl: med(hl), em: med(em) };
-}
+// Card stats in the bar under the doc: words read and read time at your speed, then colored bars for how much
+// of the card is underlined and how much of that is highlighted and emphasized.
 function cxCardStats() {
-  const box = $('#cxCS'); if (!box) return;
-  const c = cxCardHere();
-  if (!c) { box.innerHTML = '<div class="lbl cxolh">Card stats</div><p class="note">Click in a card to see how much of it you read.</p>'; return; }
-  const m = cxMeasure(c), wpm = S.settings.cutWpm || 270, norm = cxNorms(), secs = Math.round(60 * m.hl / wpm);
-  // Also in the bar under the doc, which shows even when the side pane is hidden (narrow window, doc beside Flow).
-  const mini = $('#cxCSmini'); if (mini) { mini.textContent = `${m.hl} words read · ${secs}s · ${cxPct(m.u, m.all)}% underlined · ${cxPct(m.hl, m.u)}% highlighted · ${cxPct(m.em, m.u)}% emphasized`; mini.title = 'Card stats. Check → Card stats shows more.'; }
-  const bar = (name, n, d, tick, color, of) => { const v = cxPct(n, d);
-    return `<div class="cxcsrow"><span>${name}</span><b>${v}%</b></div><div class="cxcsbar" title="${n} of ${d} ${of} words"><i style="width:${Math.min(100, v)}%;background:${color}"></i>${tick != null && norm.n > 2 ? `<em style="left:${tick}%" title="Your median: ${tick}%"></em>` : ''}</div>`; };
-  const checks = [!m.author && 'No author in the cite (F1 or the bold part)', !m.paras && 'No card text yet', m.paras && !m.hl && 'Nothing highlighted yet', m.paras > 0 && m.paras < 3 && `Only ${m.paras} paragraph${m.paras > 1 ? 's' : ''} of context`].filter(Boolean);
-  box.innerHTML = `<div class="lbl cxolh">Card stats</div>
-    <div class="cxcsread"><b>${m.hl.toLocaleString()}</b> words read · <b>${secs < 60 ? secs + 's' : Math.floor(secs / 60) + 'm ' + (secs % 60) + 's'}</b>
-      <select id="cxWpm" aria-label="Speaking speed">${[200, 250, 270, 300, 350, 400].map(n => `<option value="${n}" ${n === wpm ? 'selected' : ''}>${n} wpm</option>`).join('')}</select></div>
-    ${bar('Underlined', m.u, m.all, norm.u, '#6b7c93', 'card')}
-    ${bar('Highlighted', m.hl, m.u, norm.hl, 'var(--hl,#00ffff)', 'underlined')}
-    ${bar('Emphasized', m.em, m.u, norm.em, '#8a6bb8', 'underlined')}
-    <p class="note">${m.all.toLocaleString()} words in the card. Highlighted and emphasized are shares of the underlined words.${norm.n > 2 ? ` Ticks show your median across ${norm.n} cards.` : ''}</p>
-    ${checks.length ? `<ul class="cxcschk">${checks.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`;
+  const mini = $('#cxCSmini'), c = cxCardHere(); if (!mini || !c) return;
+  const m = cxMeasure(c), wpm = S.settings.cutWpm || 270, secs = Math.round(60 * m.hl / wpm);
+  const chip = (name, v, color, of) => `<span class="cxmb" title="${name}: ${v}% of ${of}"><span class="cxmbt"><i style="width:${Math.min(100, v)}%;background:${color}"></i></span>${v}% ${name.toLowerCase()}</span>`;
+  mini.innerHTML = `<b class="cxmread">${m.hl} words · ${secs < 60 ? secs + 's' : Math.floor(secs / 60) + 'm ' + (secs % 60) + 's'}</b>`
+    + `<select id="cxWpm" class="cxmwpm" aria-label="Speaking speed">${[200, 250, 270, 300, 350, 400].map(n => `<option value="${n}" ${n === wpm ? 'selected' : ''}>${n} wpm</option>`).join('')}</select>`
+    + chip('Underlined', cxPct(m.u, m.all), '#6b7c93', 'the card') + chip('Highlighted', cxPct(m.hl, m.u), 'var(--hl,#00ffff)', 'the underlined words') + chip('Emphasized', cxPct(m.em, m.u), '#8a6bb8', 'the underlined words');
 }
 function cxOutline() {
   const ol = $('#cxOl'), ed = cxEd(); if (!ol || !ed) return;
@@ -409,7 +384,7 @@ function cxBar() {
   const bar = $('#cxBar'); if (!bar) return;
   const c = cxCardHere(), name = c ? (c.tag.textContent.trim() || 'Untitled card') : '';
   const lists = (S.fileLists || []).flatMap(l => l.parts.filter(p => !p.done).map(p => [`${l.id}:${p.id}`, `${l.name}: ${p.text}`]));
-  bar.innerHTML = c ? `<span class="lbl cxbarname" title="${esc(name)}">${esc(name.slice(0, 40))}</span><span class="lbl cxcsmini" id="cxCSmini"></span>
+  bar.innerHTML = c ? `<span class="lbl cxbarname" title="${esc(name)}">${esc(name.slice(0, 40))}</span><span class="lbl cxcsmini" id="cxCSmini" aria-live="polite"></span>
       <button class="btn solid" data-cx="copy">Copy card</button>
       <button class="btn" data-cx="tospeech" title="Send to your speech doc at your cursor there (\`), or to its end (${cxKeyLabel('\'')})">To speech doc <kbd>\`</kbd></button>
       <button class="btn" data-cx="cm" title="Send the card to your CardMirror speech doc">Send to CardMirror</button>

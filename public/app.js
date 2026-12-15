@@ -148,7 +148,7 @@ const ICONS = {
   online: '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/>',
   inperson: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
   hybrid: '<rect x="2" y="5" width="11" height="8" rx="1"/><path d="M5 17h5M7.5 13v4"/><path d="M17.5 20s-4-3.7-4-7a4 4 0 0 1 8 0c0 3.3-4 7-4 7z"/>',
-  cut: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 19M8.6 15.4 20 5"/>',
+  cut: '<path d="M5 2.5h9.5L19 7v14.5H5z"/><path d="M14.5 2.5V7H19"/><rect x="7.5" y="9.3" width="9" height="2.6" rx=".6" fill="currentColor" stroke="none"/><path d="M8 14.5h3.5M13.5 14.5H16M8 18h8"/>',
   trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 21h8M9 18h6"/>',
   files: '<path d="M3 6h7l2 2h9v12H3z"/><circle cx="12" cy="14" r="2.6"/><path d="M14 16l2.5 2.5"/>',
   doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
