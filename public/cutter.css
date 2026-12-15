@@ -68,7 +68,7 @@
 .cxdoc.cxnew{opacity:.7;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em}
 .cxstar{flex:none}
 .cxolh{margin-top:4px}
-.cxcs{margin-top:auto;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--fg) 12%,transparent);font-size:12px;display:flex;flex-direction:column;gap:3px}
+.cxcs{margin-top:auto;position:sticky;bottom:-10px;margin-bottom:-10px;padding:8px 0 10px;background:inherit;border-top:1px solid color-mix(in srgb,var(--fg) 12%,transparent);font-size:12px;display:flex;flex-direction:column;gap:3px}
 .cxcs .note{margin:2px 0 0;font-size:11px;opacity:.7}
 .cxcsread{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:2px}
 .cxcsread select{margin-left:auto;font-size:11px;padding:1px 2px}
@@ -146,3 +146,6 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 .cktpl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
 .cktpl .btn{justify-content:flex-start;gap:6px}
 .cktpl .btn span{opacity:.65;font-size:12px}
+.ckblank{width:100%;margin:6px 0 4px}
+.cxcs.flash{animation:ckflash 1.2s}
+@keyframes ckflash{0%,40%{box-shadow:0 0 0 2px #0a84ff}100%{box-shadow:none}}

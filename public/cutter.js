@@ -312,7 +312,7 @@ function renderCut() {
       <nav class="cxmenus" aria-label="Doc menus">
         ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', (CX_MAC ? '⌥' : 'Alt+') + 'R'), item('docset', 'Doc settings…', ''), item('zout', 'Zoom out', (CX_MAC ? '⌥' : 'Alt+') + '−'), item('zin', 'Zoom in', (CX_MAC ? '⌥' : 'Alt+') + '+'), ...[0.5, 0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
         ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', ''), '<hr>', item('rehl', 'Rehighlight: old read turns gray', '')])}
-        ${menu('Check', [item('check', 'Check this doc…', ''), item('compare', 'Compare with another doc…', ''), '<hr>', item('tpl', 'New doc from a template…', '')])}
+        ${menu('Check', [item('stats', 'Card stats', ''), item('check', 'Check this doc…', ''), item('compare', 'Compare with another doc…', '')])}
       </nav>
       <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
     </div>
@@ -867,7 +867,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-cx]'); if (!t) return;
   t.closest('details')?.removeAttribute('open');
   const a = t.dataset.cx;
-  if (a === 'new') return cxNewDoc();
+  if (a === 'new') return typeof ckTemplates === 'function' ? ckTemplates() : cxNewDoc();
   if (a === 'saveas') return cxSaveAs();
   if (a === 'savespeech') return cxDocx(S.cutSpeech);
   if (a === 'undo' || a === 'redo') return cxUndo(a === 'redo');
@@ -955,7 +955,7 @@ document.addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey, K = e.key, k = K.length === 1 ? K.toLowerCase() : K;
   const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   // doc keys work anywhere on the page
-  if (mod && !e.altKey && !e.shiftKey && k === 'n' && (!CX_MAC || e.metaKey)) { stop(); return cxNewDoc(); }
+  if (mod && !e.altKey && !e.shiftKey && k === 'n' && (!CX_MAC || e.metaKey)) { stop(); return typeof ckTemplates === 'function' ? ckTemplates() : cxNewDoc(); }
   if (mod && !e.altKey && !e.shiftKey && k === 'o' && (!CX_MAC || e.metaKey)) { stop(); return $('#cxFileIn').click(); }
   if (mod && (e.code === 'KeyS')) { stop(); return e.altKey ? cxDocx(S.cutSpeech) : e.shiftKey ? cxSaveAs() : cxDocx(); }
   // zoom (⌥/Alt with - = 0; ⌘- is the whole window's zoom) and read mode (⌥/Alt+R), anywhere on the page
