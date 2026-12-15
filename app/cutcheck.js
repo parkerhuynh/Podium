@@ -99,8 +99,15 @@ function ckCheck() {
   const d = cutCur(), { cards, items } = ckRun(d), wpm = S.settings.cutWpm || 270, cut = cards.filter(c => c.m.u);
   const read = cards.reduce((a, c) => a + c.m.hl, 0);
   const groups = []; for (const x of items) { const g = groups.find(g => g.i === x.i); if (g) g.msgs.push(x.msg); else groups.push({ i: x.i, tag: x.tag, msgs: [x.msg] }); }
+  const T = k => cards.reduce((a, c) => a + c.m[k], 0), all = T('all'), u = T('u'), em = T('em'), secs = Math.round(60 * read / wpm);
+  const med = k => cut.length ? ckMed(cut.map(c => k === 'u' ? ckPct(c.m.u, c.m.all) : ckPct(c.m[k], c.m.u))) : null;
+  const bar = (name, n, base, tick, color) => { const v = ckPct(n, base); return `<div class="ckbar"><div class="ckbarh"><span>${name}</span><b>${v}%</b></div><div class="cxcsbar"><i style="width:${Math.min(100, v)}%;background:${color}"></i>${tick != null ? `<em style="left:${tick}%" title="Median card: ${tick}%"></em>` : ''}</div></div>`; };
+  const most = Math.max(1, ...cards.map(c => c.m.hl));
   openDrawer(`<div class="lbl">Docs · Check</div><h2>Check “${esc(d.name)}”</h2>
-    <p class="note">${cards.length} card${cards.length === 1 ? '' : 's'} · ${read.toLocaleString()} words read · about ${ckTime(Math.round(60 * read / wpm))} at ${wpm} wpm${cut.length ? ` · median ${ckMed(cut.map(c => ckPct(c.m.u, c.m.all)))}% underlined, ${ckMed(cut.map(c => ckPct(c.m.hl, c.m.u)))}% of that highlighted, ${ckMed(cut.map(c => ckPct(c.m.em, c.m.u)))}% emphasized` : ''}</p>
+    <div class="cktiles"><div><b>${cards.length}</b><span>card${cards.length === 1 ? '' : 's'}</span></div><div><b>${read.toLocaleString()}</b><span>words read</span></div><div><b>${ckTime(secs)}</b><span>at ${wpm} wpm</span></div><div class="${items.length ? 'warn' : 'ok'}"><b>${items.length}</b><span>to check</span></div></div>
+    ${all ? `<div class="ckbars">${bar('Underlined', u, all, med('u'), '#6b7c93')}${bar('Highlighted', read, u, med('hl'), 'var(--hl,#00ffff)')}${bar('Emphasized', em, u, med('em'), '#8a6bb8')}</div>
+    <p class="note">Whole doc. Highlighted and emphasized are shares of the underlined words. Ticks mark the median card.</p>` : ''}
+    ${cards.length > 1 ? `<div class="lbl">Words read per card</div><div class="ckcols" role="list">${cards.map(c => `<button class="ckcol" role="listitem" data-cxgo="${c.i}" title="${esc(c.tag.slice(0, 80))}: ${c.m.hl} words read, ${Math.round(60 * c.m.hl / wpm)}s"><i style="height:${Math.max(2, Math.round(100 * c.m.hl / most))}%"></i></button>`).join('')}</div>` : ''}
     ${groups.length ? `<p class="note">${items.length} thing${items.length === 1 ? '' : 's'} to look at. Click a card to jump to it. These are prompts to check, not errors: Podium can’t see the original article.</p>
     <div class="ckl">${groups.map(g => `<div class="cki"><button class="link ckgo" data-cxgo="${g.i}">${esc(g.tag.slice(0, 90))}</button><ul>${g.msgs.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>`).join('')}</div>`
     : '<p>Nothing to flag. Still read each card against its article before a round.</p>'}`, 'ckcheck');
@@ -200,10 +207,24 @@ function ckMakeTemplate(k) {
   toast('Made the doc. Put your cursor on a [CUT] tag, then paste a link or an article to fill it.', 6000);
 }
 
+// Pop out: the Docs page alone in its own window (/?docwin=1), to sit beside Flow or go full screen.
+// Same app and data as the main window; the two windows already merge each other's saves.
+const CK_DOCWIN = new URLSearchParams(location.search).has('docwin');
+if (CK_DOCWIN) { document.body.classList.add('docwin'); history.replaceState(null, '', location.pathname + '#cut'); document.title = 'Podium Docs'; }
+function ckPopOut() {
+  const w = window.open('', 'podium-doc', 'popup,width=1100,height=900');
+  if (!w) return toast('Your browser blocked the pop-out window');
+  cxStore(); save();
+  // Save first so the new window opens on what's here now.
+  Promise.resolve(flush()).catch(() => { }).then(() => { w.location.href = '/?docwin=1#cut'; });
+  if (ui.view === 'cut') go('flow');
+}
 function cutCheckDo(a) {
+  if (a === 'popout') return ckPopOut();
+  if (a === 'fullscreen') return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('Full screen isn’t available here'));
   if (a === 'stats') {
     if (!cx.view.outline) cxView('outline');
-    const box = $('#cxCS'); if (!box || !box.offsetParent) return toast('Make the window wider to see the left pane with Card stats');
+    const box = $('#cxCS'); if (!box || !box.offsetParent) return toast('The side pane is hidden here. Card stats show in the bar under the doc; make the window wider for the full box.', 6000);
     box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
     if (!cxCardHere()) toast('Click in a card (its tag or text) to see its stats');
     return;
