@@ -1,4 +1,7 @@
 [
+  { "v": "3.1.11", "date": "2026-12-15", "items": [
+    "Docs: an arrow on the card bar puts it away (▾) and brings it back (▴ Card bar). Podium remembers your choice, and Doc → Card bar under the doc does the same."
+  ] },
   { "v": "3.1.10", "date": "2026-12-15", "items": [
     "Settings: a search box above the tabs finds any setting from every tab at once.",
     "Card search: each result shows its highlighted words and read time, and Copy and Send to doc work without opening the card. Pick which doc gets it above the results.",
