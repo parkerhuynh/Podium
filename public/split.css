@@ -1,11 +1,15 @@
 /* ---------------- Flow + doc side by side (split.js) ---------------- */
 #main.fdsplit #v-flow{right:var(--fdw,42%)}
+/* the flow eases aside as the doc slides in, and back when it closes; not while dragging the divider */
+#v-flow{transition:right .38s cubic-bezier(.22,1,.36,1),left .38s cubic-bezier(.22,1,.36,1)}
+#main.fddrag #v-flow{transition:none}
+@media (prefers-reduced-motion:reduce){#v-flow{transition:none}#v-cut.side{animation:none}}
 #main.fdsplit.fdleft #v-flow{right:0;left:var(--fdw,42%)}
-#v-cut.side{display:flex;background:var(--bg);flex-direction:column;left:auto;width:var(--fdw,42%);z-index:2;container-type:inline-size;border-left:1px solid color-mix(in srgb,var(--fg) 14%,transparent);animation:fdin .28s cubic-bezier(.2,.8,.2,1) backwards}
+#v-cut.side{display:flex;background:var(--bg);flex-direction:column;left:auto;width:var(--fdw,42%);z-index:2;container-type:inline-size;border-left:1px solid color-mix(in srgb,var(--fg) 14%,transparent);animation:fdin .38s cubic-bezier(.22,1,.36,1) backwards;will-change:transform}
 #main.fdleft #v-cut.side{left:0;right:auto;border-left:0;border-right:1px solid color-mix(in srgb,var(--fg) 14%,transparent)}
-@keyframes fdin{from{opacity:0;transform:translateX(18px)}}
+@keyframes fdin{from{opacity:.4;transform:translateX(100%)}}
 #main.fdleft #v-cut.side{animation-name:fdinl}
-@keyframes fdinl{from{opacity:0;transform:translateX(-18px)}}
+@keyframes fdinl{from{opacity:.4;transform:translateX(-100%)}}
 #fdGrip{position:absolute;top:0;bottom:0;right:var(--fdw,42%);width:9px;margin-right:-5px;cursor:col-resize;z-index:3;touch-action:none}
 #main.fdleft #fdGrip{right:auto;left:var(--fdw,42%);margin:0 0 0 -4px}
 #fdGrip::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:1px;background:transparent;transition:background .15s}
