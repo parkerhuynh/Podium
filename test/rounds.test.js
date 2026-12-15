@@ -67,7 +67,7 @@ async function openApp() {
   await ctx.route(url => !url.href.startsWith(P.base), r => r.abort());
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(String(e && e.stack || e)));
-  await page.goto(P.base + '/');
+  await page.goto(P.home());
   await page.waitForFunction(() => typeof go === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
   await page.waitForTimeout(1200);
   await page.keyboard.press('Escape');

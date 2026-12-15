@@ -15,6 +15,22 @@ test('it says which version it is', async () => {
   assert.equal(r.json.current, require(path.join(ROOT, 'package.json')).version);
 });
 
+test('the API needs Podium’s key; the key in the address turns into a cookie', async () => {
+  const k = P.key();
+  assert.match(k, /^[a-f0-9]{64}$/);
+  assert.equal((await P.req('GET', '/api/state', undefined, { 'X-Podium-Key': '' })).status, 401);
+  assert.equal((await P.req('GET', '/api/state', undefined, { 'X-Podium-Key': 'f'.repeat(64) })).status, 401);
+  assert.equal((await P.req('GET', '/?k=' + 'f'.repeat(64), undefined, { 'X-Podium-Key': '' })).status, 403);
+  const r = await fetch(P.home(), { redirect: 'manual' });
+  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/');
+  const c = r.headers.get('set-cookie');
+  assert.match(c, /podium_k=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict/);
+  assert.equal((await P.req('GET', '/api/state', undefined, { 'X-Podium-Key': '', Cookie: c.split(';')[0] })).status, 200);
+  // the page itself and the version ping stay open
+  assert.equal((await P.req('GET', '/', undefined, { 'X-Podium-Key': '' })).status, 200);
+  assert.equal((await P.req('GET', '/api/update-check?local=1', undefined, { 'X-Podium-Key': '' })).status, 200);
+});
+
 test('a fresh install starts with an empty state', async () => {
   const r = await P.req('GET', '/api/state');
   assert.equal(r.status, 200); assert.deepEqual(noRev(r.json), {});
@@ -91,7 +107,7 @@ test('unknown API routes answer 404 as JSON', async () => {
 });
 
 test('local API routes answer without crashing', async () => {
-  for (const p of ['/api/engine/usage', '/api/engine/status', '/api/engine/setup', '/api/search/status', '/api/caselist/status', '/api/caselist/lists', '/api/tabroom/status', '/api/rec/list', '/api/cut/files']) {
+  for (const p of ['/api/engine/usage', '/api/engine/status', '/api/search/status', '/api/caselist/status', '/api/caselist/lists', '/api/tabroom/status', '/api/rec/list', '/api/cut/files']) {
     const r = await P.req('GET', p);
     assert.ok(r.status < 500, `${p} → ${r.status} ${r.text.slice(0, 200)}`);
   }

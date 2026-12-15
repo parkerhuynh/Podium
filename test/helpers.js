@@ -24,8 +24,10 @@ async function startPodium(opts = {}) {
   const base = `http://127.0.0.1:${port}`;
   const t = {
     port, data, root, base, child, log: () => log,
+    key: () => { try { return fs.readFileSync(path.join(data, 'local-key'), 'utf8').trim(); } catch { return ''; } },
+    home: () => base + '/?k=' + t.key(),
     async req(method, p, body, headers = {}) {
-      const h = { ...headers };
+      const h = { 'X-Podium-Key': t.key(), ...headers };
       if (method !== 'GET' && !('Origin' in h)) h.Origin = base;
       if (body !== undefined && typeof body !== 'string') { body = JSON.stringify(body); h['Content-Type'] = 'application/json'; }
       const r = await fetch(base + p, { method, headers: h, body, signal: AbortSignal.timeout(20000) });

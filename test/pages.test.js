@@ -24,7 +24,7 @@ async function open(onErr) {
 test('first launch loads with no script errors', { skip }, async () => {
   const errs = [];
   const { ctx, page } = await open(e => errs.push(e));
-  await page.goto(P.base + '/');
+  await page.goto(P.home());
   await page.waitForFunction(() => typeof go === 'function' && typeof S === 'object' && S && S.settings, null, { timeout: 15000 });
   await page.waitForTimeout(2500); // boot screen, terms, look picker
   await ctx.close();
@@ -35,7 +35,7 @@ test('every page opens with no script errors', { skip }, async () => {
   await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', showMap: true } });
   const errs = [];
   const { ctx, page } = await open(e => errs.push(e));
-  await page.goto(P.base + '/');
+  await page.goto(P.home());
   await page.waitForFunction(() => typeof go === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
   await page.waitForTimeout(1500);
   await page.keyboard.press('Escape');

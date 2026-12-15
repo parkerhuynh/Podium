@@ -19,13 +19,11 @@
 .fdbar .grow{flex:1}
 .fdbtn.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 /* the docked doc is narrower than the full page: tighter top, no doc list (the bar's picker has it), wrap the ribbon */
-#v-cut.side .cxtop{padding:6px 12px 2px}
-#v-cut.side .cxdocic{display:none}
 #v-cut.side .cxname{font-size:15px}
 #v-cut.side .cxribbon{flex-wrap:wrap;row-gap:4px}
 #v-cut.side .cxcanvas{padding:10px}
 #v-cut.side .cxed.cmcard{padding:.45in .5in;min-height:60vh}
 @container (max-width:760px){#v-cut.side .cxside{display:none}}
-@container (max-width:560px){#v-cut.side .cxurl,#v-cut.side .cxget,#v-cut.side .cxb kbd,#v-cut.side .cxsep{display:none}#v-cut.side .cxed.cmcard{padding:.3in}}
+@container (max-width:560px){#v-cut.side .cxurl,#v-cut.side .cxget,#v-cut.side .cxb kbd{display:none}#v-cut.side .cxed.cmcard{padding:.3in}}
 /* phones: no room for two; the button hides and Flow takes the screen */
 @media (max-width:700px){#v-cut.side,#fdGrip,.fdbtn{display:none!important}#main.fdsplit #v-flow{left:0;right:0}}

@@ -477,8 +477,10 @@ function cxFromHTML(html) {
         if (t === 'B' || t === 'STRONG' || /font-weight\s*:\s*(bold|[6-9]00)/i.test(st)) g |= 2;
         if (t === 'B' && /font-weight\s*:\s*(normal|[1-5]00)/i.test(st)) g &= ~2;
         if (t === 'U' || t === 'INS' || /text-decoration[^;]*underline/i.test(st) || /underline/.test(cl)) g |= 1;
-        if (/emphasis|cm-emph/.test(cl) || /border\s*:\s*[^;]*solid/i.test(st)) g |= 3;
-        if (t === 'MARK' || /highlight|cm-hl/.test(cl) || /background(-color)?\s*:\s*(?!transparent|none|initial|inherit|#fff\b|#ffffff|white|rgba?\(\s*255\s*,\s*255\s*,\s*255)/i.test(st)) g |= 4;
+        if (/emphasis|cm-emph/.test(cl) || /(border|outline)\s*:\s*[^;]*solid/i.test(st)) g |= 3;
+        // read the parsed colour, so a "background: none 0% 0% / … rgb(0, 255, 255)" shorthand (Chrome's own copy) counts too
+        const bg = (c.style && c.style.backgroundColor || '').replace(/\s/g, '');
+        if (t === 'MARK' || /highlight|cm-hl/.test(cl) || /mso-highlight\s*:\s*(?!none)\w/i.test(st) || (bg && !/^(transparent|initial|inherit|white|#fff|#ffffff|rgb\(255,255,255\)|rgba\(.*,0\))$/i.test(bg))) g |= 4;
         if (/pmd-cite|cm-cite/.test(cl)) g |= 8;
         const sz = (st.match(/font-size\s*:\s*([\d.]+)(pt|px)/i) || []); if (sz[1] && (sz[2] === 'pt' ? +sz[1] : +sz[1] * 0.75) < 9.5 && !(g & 1)) g |= 16;
         if (/cm-sm|half-p/.test(cl) || c.hasAttribute('data-half-p')) g |= 16;
