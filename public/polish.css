@@ -190,3 +190,17 @@ html[data-ui=classic] .settabs .setfind,html[data-ui=terminal] .settabs .setfind
 .htoday .go{margin-left:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
 html:is([data-ui=modern],[data-ui=soft],[data-ui=paper]) .htoday{border-width:1px;border-radius:14px;overflow:hidden}
 @media (max-width:900px){.htoday>div+div{border-left:0;border-top:1px solid color-mix(in srgb,var(--accent,var(--fg)) 30%,transparent)}.htoday>div{flex:1 1 100%}.htoday .go{margin-left:0}}
+
+/* Page colors (Settings → Look → Page colors): each page takes its sidebar group's color, with a light wash at the top */
+html.pgcolor{--pc:var(--accent)}
+html.pgcolor[data-pg="0"]{--pc:var(--c0)}html.pgcolor[data-pg="1"]{--pc:var(--c2)}html.pgcolor[data-pg="2"]{--pc:var(--c3)}
+html.pgcolor[data-pg="3"]{--pc:var(--c1)}html.pgcolor[data-pg="4"]{--pc:var(--c4)}
+html.pgcolor .view.on:not(#v-flow):not(#v-cut):not(#v-map){background-image:linear-gradient(color-mix(in srgb,var(--pc) 6%,var(--bg)),var(--bg) 180px)}
+html.pgcolor .view.on > .vh h1{display:flex;align-items:center;gap:12px}
+html.pgcolor .view.on > .vh h1::before{content:"";flex:none;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--pc) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--pc) 35%,transparent)}
+html.pgcolor .view.on > .vh h1::after{content:"";position:absolute;width:18px;height:18px;margin-left:8px;background:var(--pc);-webkit-mask:var(--pgicon) center/contain no-repeat;mask:var(--pgicon) center/contain no-repeat}
+html.pgcolor .view.on > .vh h1{position:relative}
+html.pgcolor .view.on .btn.solid{background:var(--pc);border-color:var(--pc);color:#fff}
+html.pgcolor .view.on button.link{color:var(--pc)}
+html.pgcolor[data-ui=classic] .view.on > .vh h1::before,html.pgcolor[data-ui=terminal] .view.on > .vh h1::before{border-radius:0}
+html.pgcolor .view.on .chip.on{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 14%,var(--bg))}

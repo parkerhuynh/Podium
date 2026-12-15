@@ -235,10 +235,18 @@ function go(v) {
   ui.view = v;
   $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  pageColor(v);
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   renderView();
 }
 const RENDERERS = {};
+// Page colors (Settings → Look): each page wears its sidebar group's color; the icon by its title comes from the sidebar.
+function pageColor(v) {
+  const h = document.documentElement, b = $(`.nav .v[data-view="${v === 'day' ? 'tourn' : v}"]`), svg = b && $('svg', b);
+  h.dataset.pg = b && b.dataset.g != null ? b.dataset.g : '-1';
+  const ico = svg ? svg.innerHTML : '';
+  h.style.setProperty('--pgicon', ico ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="square">${ico}</svg>`)}")` : 'none');
+}
 function renderView() {
   Object.assign(RENDERERS, { tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker, cards: renderCards }, RENDERERS);
   if (RENDERERS[ui.view]) RENDERERS[ui.view]();
@@ -1429,7 +1437,8 @@ function applyA11y() {
   h.classList.toggle('navtop', !!st.navTop);
   const pack = uiPack(); if (pack !== 'classic') h.dataset.ui = pack; else delete h.dataset.ui;
   if (typeof applyFlowLook === 'function') applyFlowLook();
-  h.classList.toggle('tint', st.tint !== false); // a little color: each sidebar group's icons, solid buttons, picked options
+  h.classList.toggle('tint', st.tint !== false);
+  h.classList.toggle('pgcolor', st.tint !== false && st.pageColor !== false); // page colors need a little color on // a little color: each sidebar group's icons, solid buttons, picked options
   { let g = -1; const nav = $('.nav'); if (nav) for (const el of nav.children) { if (el.classList.contains('navgrp')) g++; else if (el.classList.contains('v')) el.dataset.g = g; } }
   document.body.classList.toggle('full', !!st.full);
   applyPages(); applyLogo(); h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
@@ -1474,6 +1483,7 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
     <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
     <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
+    <label data-st="look"><span class="lbl">Page colors: each page takes its sidebar color, with a light wash at the top</span>${seg('pgcolor', [['on', 'On'], ['off', 'Off']], S.settings.pageColor === false ? 'off' : 'on')}</label>
     <label data-st="look"><span class="lbl">Hide the sidebar until I point at it</span>${seg('navpin', [['off', 'On Flow, Card search and Docs'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
     <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
@@ -1536,6 +1546,7 @@ function openAppSettings() {
   $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
   $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   segSet('tint', v => { S.settings.tint = v === 'on'; });
+  segSet('pgcolor', v => { S.settings.pageColor = v === 'on'; });
   segSet('navpin', v => { S.settings.navPin = v === 'on'; S.settings.navHideAll = v === 'all'; renderNav(); });
   segSet('introalways', v => { S.settings.introAlways = v === 'on'; try { S.settings.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { } });
   $('#setName').addEventListener('input', e => { S.settings.userName = e.target.value.trim().slice(0, 40); S.settings.nameAsked = true; save(); if (ui.view === 'home') renderHome(); });
