@@ -1185,6 +1185,18 @@ function renderCards() {
   el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}${clSendPick()}</div>` +
     items.map(clRow).join('') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
+  clFillPreviews();
+}
+// The search only returns the highlighted words as plain text; swap in the real card's highlighted runs (emphasis boxes and all).
+let clPrevRun = 0;
+async function clFillPreviews() {
+  const run = ++clPrevRun;
+  for (const el of $$('#cardResults .fsprev[data-prev]').slice(0, 30)) {
+    let c; try { c = await clFetchCard(el.dataset.prev); } catch { continue; }
+    if (run !== clPrevRun) return; // a newer search replaced these results
+    el.removeAttribute('data-prev'); el.classList.add('cmro');
+    el.innerHTML = '<span class="sr">Highlighted: </span>' + cardParas(clHouse(c).runs).map(p => `<p class="cm-body">${p.map(x => cardRun(x)).join('')}</p>`).join('');
+  }
 }
 // openCaselist's snippets come with <b> around the words that matched; everything else is shown as text.
 const clSnip = s => esc(s).replace(/&lt;(\/?)b&gt;/g, '<$1b>');
@@ -1242,7 +1254,7 @@ function clRow(c) {
       <div class="fsmain">${o ? `<div class="fscrumb open">${esc((c.tag || '').trim().slice(0, 120))} <span class="fsclose">· close</span></div>` : `<div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
         <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
         <div class="fscrumb">${crumbs}</div>
-        ${read ? `<div class="cmcard fsprev"><span class="sr">Highlighted: </span><p class="cm-body"><span class="cm-u cm-hl">${esc(read.slice(0, 400))}</span>${read.length > 400 ? '…' : ''}</p></div>
+        ${read ? `<div class="cmcard fsprev" data-prev="${esc(c.id)}"><span class="sr">Highlighted: </span><p class="cm-body"><span class="cm-u cm-hl">${esc(read.slice(0, 400))}</span>${read.length > 400 ? '…' : ''}</p></div>
         <div class="fsprevn">${readWords(c)} words highlighted · about ${Math.max(1, Math.round(readWords(c) / 4.5))} sec</div>` : ''}`}</div>
     </div>${o ? '' : `<div class="fsquick">${pageOn('cut') ? `<button class="btn solid" data-csend="${esc(c.id)}" title="Add this card to the end of the doc picked above">→ Send to doc</button>` : ''}<button class="btn" data-ccopy="${esc(c.id)}">Copy</button></div>`}${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
 }
