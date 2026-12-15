@@ -155,3 +155,11 @@ body.cxdrag{cursor:col-resize;user-select:none}
 .cxapp.nool .cxgrip{display:none}
 @media (max-width:900px){.cxgrip{display:none}}
 .cxcsmini{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.85}
+.cktiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 10px}
+.cktiles>div{display:flex;flex-direction:column;align-items:center;padding:8px 4px;border-radius:8px;background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.cktiles b{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}.cktiles span{font-size:11px;opacity:.7}
+.cktiles .warn b{color:#d9822b}.cktiles .ok b{color:#34c759}
+.ckbars{display:flex;flex-direction:column;gap:6px}.ckbarh{display:flex;justify-content:space-between;font-size:12px}
+.ckcols{display:flex;align-items:flex-end;gap:2px;height:70px;margin:4px 0 12px;padding:4px;border-radius:6px;background:color-mix(in srgb,var(--fg) 4%,transparent)}
+.ckcol{flex:1;min-width:2px;max-width:24px;height:100%;display:flex;align-items:flex-end;padding:0;border:0;background:none;cursor:pointer}
+.ckcol i{display:block;width:100%;background:var(--hl,#00ffff);border-radius:2px 2px 0 0}.ckcol:hover i{outline:1px solid var(--fg)}
