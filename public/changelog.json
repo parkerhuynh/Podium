@@ -3,7 +3,8 @@
     "Docs: an arrow on the card bar puts it away (▾) and brings it back (▴ Card bar). Podium remembers your choice, and Doc → Card bar under the doc does the same.",
     "Card search: previews show the highlighted words with their emphasis boxes, bold and underline.",
     "Hiding the sidebar until you point at it now covers Docs too, along with Flow and Card search.",
-    "Tracker: the log shows full category names in their colors."
+    "Tracker: the log shows full category names in their colors.",
+    "Page colors: each page takes its sidebar group's color (Plan blue, Tournaments orange, Research purple, Round green, Practice pink), with a light wash at the top, a colored icon tile by the title, and buttons in that color. Turn it off in Settings → Look → Page colors."
   ] },
   { "v": "3.1.10", "date": "2026-12-15", "items": [
     "Settings: a search box above the tabs finds any setting from every tab at once.",
