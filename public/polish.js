@@ -293,14 +293,24 @@
   if (typeof S !== 'undefined' && S.settings) { try { applyA11y(); } catch { } }
 
   // Zoom bubble, like a browser's: when the window is zoomed (⌘− / ⌘=), show the level with −, + and Reset.
-  // Needs the zoom bridge from a newer installer for the buttons; older ones get the ⌘0 hint instead.
+  // Newer installers change the window zoom (podium:zoom); older ones fall back to CSS zoom on the page.
   (() => {
     const A = window.podiumApp; if (!A) return;
     const LV = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
     const mac = /Mac/.test(navigator.platform), key = k => (mac ? '⌘' : 'Ctrl+') + k;
-    const get = async () => { if (A.zoom) { try { return await A.zoom.get(); } catch { } } const r = outerWidth / innerWidth; return LV.reduce((a, b) => Math.abs(b - r) < Math.abs(a - r) ? b : a); };
+    const near = r => LV.reduce((a, b) => Math.abs(b - r) < Math.abs(a - r) ? b : a);
+    const win = () => near(outerWidth / innerWidth); // the window's own zoom, guessed from its size
+    // Installers without the zoom bridge (3.1.7 and older): the buttons zoom the page with CSS on top of the
+    // window's zoom, so Reset still lands at 100%. Kept only while the window zoom it was made for holds.
+    // shortcut: CSS zoom, not the real window zoom; drop it once every install has the podium:zoom bridge.
+    const CK = 'pz-css', H = document.documentElement;
+    let css = 1;
+    if (!A.zoom) { try { const v = JSON.parse(localStorage.getItem(CK) || 'null'); if (v && Math.abs(v.w - win()) < 0.005) css = v.css; } catch { } }
+    const applyCss = c => { css = c; H.style.zoom = Math.abs(c - 1) < 0.005 ? '' : String(c); try { if (H.style.zoom) localStorage.setItem(CK, JSON.stringify({ css: c, w: win() })); else localStorage.removeItem(CK); } catch { } };
+    if (css !== 1) applyCss(css);
+    const get = async () => { if (A.zoom) { try { return await A.zoom.get(); } catch { } } return near(win() * css); };
     let box, hideT, last = null;
-    const set = async f => { if (!A.zoom) return toast(`Press ${key('0')} to reset the zoom, ${key('−')} and ${key('=')} to change it`, 6000); await A.zoom.set(f); };
+    const set = async f => { if (A.zoom) return A.zoom.set(f); applyCss(f / win()); show(f); };
     const step = d => async () => { const f = await get(), i = LV.reduce((b, x, j) => Math.abs(x - f) < Math.abs(LV[b] - f) ? j : b, 0); await set(LV[Math.max(0, Math.min(LV.length - 1, i + d))]); };
     function show(f, stay) {
       if (!box) {
@@ -309,14 +319,18 @@
         document.body.appendChild(box);
       }
       const off = Math.abs(f - 1) > 0.005;
-      box.innerHTML = `<button class="zbpct" title="Zoom">${Math.round(f * 100)}%</button>${A.zoom ? '<button data-z="-" title="Zoom out">−</button><button data-z="+" title="Zoom in">+</button>' : ''}<button class="zbreset" data-z="0" ${off ? '' : 'disabled'} title="Back to 100% (${key('0')})">Reset</button>`;
+      box.innerHTML = `<button class="zbpct" title="Zoom">${Math.round(f * 100)}%</button><button data-z="-" title="Zoom out">−</button><button data-z="+" title="Zoom in">+</button><button class="zbreset" data-z="0" ${off ? '' : 'disabled'} title="Back to 100% (${key('0')})">Reset</button>`;
       box.querySelector('[data-z="0"]').onclick = () => set(1);
       box.querySelector('[data-z="-"]')?.addEventListener('click', step(-1)); box.querySelector('[data-z="+"]')?.addEventListener('click', step(1));
       box.querySelector('.zbpct').onclick = () => box.classList.remove('small');
       box.hidden = !off && !!stay; box.classList.toggle('small', !!stay && off);
       clearTimeout(hideT); if (!stay) hideT = setTimeout(() => { if (off) box.classList.add('small'); else box.hidden = true; }, 3000);
     }
-    addEventListener('resize', async () => { const f = await get(); if (last !== null && Math.abs(f - last) > 0.001) show(f); last = f; });
+    let lastW = win();
+    addEventListener('resize', async () => {
+      if (!A.zoom) { const w = win(); if (Math.abs(w - lastW) > 0.001 && css !== 1) applyCss(1); lastW = w; } // ⌘0/⌘−/⌘= take over again
+      const f = await get(); if (last !== null && Math.abs(f - last) > 0.001) show(f); last = f;
+    });
     get().then(f => { last = f; if (Math.abs(f - 1) > 0.005) show(f, true); });
   })();
 })();
