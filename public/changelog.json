@@ -2,7 +2,8 @@
   { "v": "3.1.11", "date": "2026-12-15", "items": [
     "Docs: an arrow on the card bar puts it away (▾) and brings it back (▴ Card bar). Podium remembers your choice, and Doc → Card bar under the doc does the same.",
     "Card search: previews show the highlighted words with their emphasis boxes, bold and underline.",
-    "Hiding the sidebar until you point at it now covers Docs too, along with Flow and Card search."
+    "Hiding the sidebar until you point at it now covers Docs too, along with Flow and Card search.",
+    "Tracker: the log shows full category names in their colors."
   ] },
   { "v": "3.1.10", "date": "2026-12-15", "items": [
     "Settings: a search box above the tabs finds any setting from every tab at once.",
