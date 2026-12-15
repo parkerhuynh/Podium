@@ -149,3 +149,19 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 .ckblank{width:100%;margin:6px 0 4px}
 .cxcs.flash{animation:ckflash 1.2s}
 @keyframes ckflash{0%,40%{box-shadow:0 0 0 2px #0a84ff}100%{box-shadow:none}}
+.cxgrip{flex:none;width:7px;margin-left:-4px;cursor:col-resize;touch-action:none;position:relative;z-index:2}
+.cxgrip:hover,body.cxdrag .cxgrip{background:color-mix(in srgb,#0a84ff 35%,transparent)}
+body.cxdrag{cursor:col-resize;user-select:none}
+.cxapp.nool .cxgrip{display:none}
+@media (max-width:900px){.cxgrip{display:none}}
+.cxcsmini{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.85}
+.cktiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 10px}
+.cktiles>div{display:flex;flex-direction:column;align-items:center;padding:8px 4px;border-radius:8px;background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.cktiles b{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}.cktiles span{font-size:11px;opacity:.7}
+.cktiles .warn b{color:#d9822b}.cktiles .ok b{color:#34c759}
+.ckbars{display:flex;flex-direction:column;gap:6px}.ckbarh{display:flex;justify-content:space-between;font-size:12px}
+.ckcols{display:flex;align-items:flex-end;gap:2px;height:70px;margin:4px 0 12px;padding:4px;border-radius:6px;background:color-mix(in srgb,var(--fg) 4%,transparent)}
+.ckcol{flex:1;min-width:2px;max-width:24px;height:100%;display:flex;align-items:flex-end;padding:0;border:0;background:none;cursor:pointer}
+.ckcol i{display:block;width:100%;background:var(--hl,#00ffff);border-radius:2px 2px 0 0}.ckcol:hover i{outline:1px solid var(--fg)}
+/* popped-out doc window: just the doc */
+body.docwin .nav,body.docwin #intro,body.docwin #boot,body.docwin .mtabs{display:none!important}

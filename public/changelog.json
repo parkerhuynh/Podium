@@ -1,7 +1,10 @@
 [
   { "v": "3.1.7", "date": "2026-12-15", "items": [
     "Docs: New doc asks whether you want a blank doc or one from a template.",
-    "Docs: Card stats stay at the bottom of the left pane, and Check → Card stats takes you there."
+    "Docs: Card stats stay at the bottom of the left pane, and Check → Card stats takes you there. The card you're on also shows its stats in the bar under the doc.",
+    "Docs: drag the edge of the side pane (tags, pockets and hats) to make it wider or narrower.",
+    "Docs: Check this doc opens as a visual report with tiles, bars and a chart of words read per card.",
+    "Docs: Doc → Pop out opens just the doc in its own window, so you can put it beside Flow, and Doc → Full screen fills the window with it."
   ] },
   { "v": "3.1.6", "date": "2026-12-15", "items": [
     "Docs: a Card stats box for the card you're on, with words read, read time at your speed, and how heavily it's underlined, highlighted and emphasized compared with how you usually cut.",
