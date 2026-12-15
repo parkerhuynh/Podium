@@ -171,7 +171,7 @@ html[data-ui=classic] .settabs .setfind,html[data-ui=terminal] .settabs .setfind
 #cardResults .fsr.card:not(.open) .fshead{padding-right:150px}
 #cardResults .fsquick{position:absolute;top:12px;right:0;display:flex;flex-direction:column;gap:6px;align-items:stretch}
 #cardResults .fsprev{display:block;max-width:none;box-shadow:none;margin-top:8px;padding:6px 10px;max-height:calc(4.5em + 12px);overflow:hidden;font-size:12.5px;line-height:1.5;border:1px solid color-mix(in srgb,var(--fg) 14%,transparent);border-radius:8px}
-#cardResults .fsprev .cm-u{font-size:inherit}
+#cardResults .fsprev :is(.cm-u,.cm-emph,.cm-b,.cm-sm){font-size:inherit}
 #cardResults .fsprevn{font-size:12px;opacity:.6;margin-top:4px}
 .clsendto{float:right;font-weight:500;display:inline-flex;align-items:center;gap:6px}
 .clsendto select{max-width:220px;padding:2px 6px;border:1px solid var(--line,var(--fg))}

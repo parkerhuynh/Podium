@@ -830,8 +830,8 @@ async function installPwa() {
   if (!pwaPrompt) return toast('In Chrome: ⋮ → Cast, save and share → Install page as app. In Edge: ⋯ → Apps → Install this site as an app.');
   const p = pwaPrompt; pwaPrompt = null; p.prompt(); try { await p.userChoice; } catch { } renderNav();
 }
-// Flow and Card search use the whole window: the sidebar fades away and comes back when you hover the left edge.
-const AUTOHIDE = ['flow', 'cards'];
+// Flow, Card search and Docs use the whole window: the sidebar fades away and comes back when you hover the left edge.
+const AUTOHIDE = ['flow', 'cards', 'cut'];
 function renderNav() {
   document.body.classList.toggle('autohide', !S.settings.navPin && (S.settings.navHideAll || AUTOHIDE.includes(ui.view))); // Settings → Look can keep it showing
   const vl = $('#verLbl'); if (vl) { vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : ''; vl.title = 'What’s new'; vl.onclick = () => showChangelog(true); }
@@ -1185,6 +1185,18 @@ function renderCards() {
   el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}${clSendPick()}</div>` +
     items.map(clRow).join('') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
+  clFillPreviews();
+}
+// The search only returns the highlighted words as plain text; swap in the real card's highlighted runs (emphasis boxes and all).
+let clPrevRun = 0;
+async function clFillPreviews() {
+  const run = ++clPrevRun;
+  for (const el of $$('#cardResults .fsprev[data-prev]').slice(0, 30)) {
+    let c; try { c = await clFetchCard(el.dataset.prev); } catch { continue; }
+    if (run !== clPrevRun) return; // a newer search replaced these results
+    el.removeAttribute('data-prev'); el.classList.add('cmro');
+    el.innerHTML = '<span class="sr">Highlighted: </span>' + cardParas(clHouse(c).runs).map(p => `<p class="cm-body">${p.map(x => cardRun(x)).join('')}</p>`).join('');
+  }
 }
 // openCaselist's snippets come with <b> around the words that matched; everything else is shown as text.
 const clSnip = s => esc(s).replace(/&lt;(\/?)b&gt;/g, '<$1b>');
@@ -1242,7 +1254,7 @@ function clRow(c) {
       <div class="fsmain">${o ? `<div class="fscrumb open">${esc((c.tag || '').trim().slice(0, 120))} <span class="fsclose">· close</span></div>` : `<div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
         <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
         <div class="fscrumb">${crumbs}</div>
-        ${read ? `<div class="cmcard fsprev"><span class="sr">Highlighted: </span><p class="cm-body"><span class="cm-u cm-hl">${esc(read.slice(0, 400))}</span>${read.length > 400 ? '…' : ''}</p></div>
+        ${read ? `<div class="cmcard fsprev" data-prev="${esc(c.id)}"><span class="sr">Highlighted: </span><p class="cm-body"><span class="cm-u cm-hl">${esc(read.slice(0, 400))}</span>${read.length > 400 ? '…' : ''}</p></div>
         <div class="fsprevn">${readWords(c)} words highlighted · about ${Math.max(1, Math.round(readWords(c) / 4.5))} sec</div>` : ''}`}</div>
     </div>${o ? '' : `<div class="fsquick">${pageOn('cut') ? `<button class="btn solid" data-csend="${esc(c.id)}" title="Add this card to the end of the doc picked above">→ Send to doc</button>` : ''}<button class="btn" data-ccopy="${esc(c.id)}">Copy</button></div>`}${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
 }
@@ -1462,7 +1474,7 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
     <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
     <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
-    <label data-st="look"><span class="lbl">Hide the sidebar until I point at it</span>${seg('navpin', [['off', 'On Flow and Card search'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
+    <label data-st="look"><span class="lbl">Hide the sidebar until I point at it</span>${seg('navpin', [['off', 'On Flow, Card search and Docs'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
     <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
     <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>

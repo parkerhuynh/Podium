@@ -481,7 +481,7 @@ html[data-logo=blue] :is(.blogo,#intro) .lb{fill:#0a84ff}html[data-logo=blue] :i
 .btn,.iconbtn{transition:transform .2s cubic-bezier(.2,.8,.2,1),background .2s,color .2s}
 .btn:active,.iconbtn:active{transform:scale(.96)}
 
-/* sidebar fades away on Flow and Card search; hover the left edge to bring it back */
+/* sidebar fades away on Flow, Card search and Docs; hover the left edge to bring it back */
 .nav{transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .3s,box-shadow .3s}
 #navEdge{display:none}
 body.autohide #navEdge{display:block;position:fixed;left:0;top:0;bottom:0;width:12px;z-index:30}
