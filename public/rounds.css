@@ -50,7 +50,6 @@
 .opargs{display:flex;flex-wrap:wrap;gap:4px}
 .opflow{margin:4px 0 8px}
 .opp-sec tr[data-oprfd]{cursor:pointer}
-.oplink{font-weight:600}
 
 /* --- round reminders on Tournaments --- */
 .tnat{display:inline-flex;align-items:center;gap:6px;margin-left:10px}

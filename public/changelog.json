@@ -1,4 +1,10 @@
 [
+  { "v": "3.1.5", "date": "2026-12-15", "items": [
+    "Safer on shared computers: Podium's local server now needs a secret key that only your Podium window has, so other apps and other users on your computer can't read your data or use your Tabroom sign-in through it. Nothing to set up. For the strongest protection, install the new desktop app.",
+    "Copying part of a card in Card search (Logos, Haku or openCaselist) and pasting it into Word, Verbatim or Podium's Card cutter keeps the highlighting, underlining and emphasis.",
+    "Settings tabs all fit and are the same size.",
+    "Cleanup: removed old code and styles nothing used any more."
+  ] },
   { "v": "3.1.4", "date": "2026-12-13", "items": [
     "Drills › Record has sounds: a beep for each second of the countdown, a rising tone as recording starts (it finishes before recording begins, so it isn't in your recording), a falling tone when you stop, a chime when it's saved, and a soft beep at 30 seconds left and when time's up. Turn them off with the Sounds box.",
     "Card cutter: zoom from the status bar (− and +, ⌥− ⌥= ⌥0, or Ctrl+scroll), and a Read mode button on the ribbon (⌥R) that shows just tags, cites and highlighted words."

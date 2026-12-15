@@ -656,7 +656,6 @@ async function handleApi(req, res, u) {
   if (p === '/api/engine/usage' && m === 'GET') return send(res, 200, readJSON(USAGE_FILE, {}));
   if (p === '/api/engine/status' && m === 'GET') return send(res, 200, engineStatus(readJSON(STATE_FILE, {})));
   if (p === '/api/engine/send' && m === 'POST') return engineSend(req, res);
-  if (p === '/api/engine/setup' && m === 'GET') return send(res, 200, setupState());
   if (p === '/api/engine/setup' && m === 'POST') { const { step } = await readBody(req); try { return send(res, 200, engineSetup(String(step || ''))); } catch (e) { return send(res, 200, { error: e.message }); } }
   if (p === '/api/engine/stop' && m === 'POST') {
     const { runId } = await readBody(req); const c = engineRuns.get(String(runId || ''));
@@ -927,12 +926,45 @@ function serveStatic(req, res, u) {
 }
 
 lockDown();
+/* ---------------- local key ----------------
+   Every /api call needs Podium's secret key (data/local-key, readable only by you), carried in an HttpOnly cookie,
+   so other apps and other users on this computer can't read your data or drive Tabroom and the Engine.
+   The window gets the cookie by opening /?k=<key>: the desktop app reads the key file (PODIUM_KEYED), and the
+   browser launcher (openApp) puts it in the address it opens. Desktop apps from before 3.1.5 don't know the key,
+   so for them the first page load after each start gets it (they load the page right after starting the server). */
+const KEY_FILE = path.join(DATA, 'local-key');
+const KEY = (() => {
+  try { const k = fs.readFileSync(KEY_FILE, 'utf8').trim(); if (/^[a-f0-9]{64}$/.test(k)) return k; } catch { }
+  const k = crypto.randomBytes(32).toString('hex');
+  fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(KEY_FILE, k, { mode: 0o600 });
+  return k;
+})();
+const KEY_COOKIE = 'podium_k';
+let firstLoadFree = DESKTOP && !process.env.PODIUM_KEYED;
+const keyOk = k => typeof k === 'string' && k.length === KEY.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(KEY));
+const cookieKey = req => { const m = /(?:^|;\s*)podium_k=([a-f0-9]+)/.exec(req.headers.cookie || ''); return m ? m[1] : ''; };
+const keyCookie = () => `${KEY_COOKIE}=${KEY}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`;
+// Left open: the version ping (the desktop app's "is it up" check), quit (older desktop apps send it on exit), Google's
+// return from sign-in (it carries a one-time state), and the openCaselist hand-off page, which opens in your own browser.
+const keyFree = (m, p) => (m === 'GET' && p === '/api/update-check') || (m === 'POST' && p === '/api/quit')
+  || p === '/oauth/callback' || (m === 'POST' && p === '/api/caselist/token');
 const server = http.createServer(async (req, res) => {
   try {
     // Only answer requests addressed to this machine (blocks DNS-rebinding tricks).
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) return send(res, 403, 'Forbidden', 'text/plain');
     const u = new URL(req.url, ORIGIN);
     noteReq(req.method + ' ' + u.pathname);
+    if (u.searchParams.has('k')) {
+      if (!keyOk(u.searchParams.get('k'))) return send(res, 403, 'Wrong key. Open Podium from its app.', 'text/plain');
+      u.searchParams.delete('k');
+      return send(res, 302, '', 'text/plain', { Location: u.pathname + u.search + u.hash, 'Set-Cookie': keyCookie() });
+    }
+    const hasKey = keyOk(cookieKey(req)) || keyOk(req.headers['x-podium-key']);
+    if (!hasKey && firstLoadFree && req.method === 'GET' && u.pathname === '/') res.setHeader('Set-Cookie', keyCookie());
+    if (u.pathname === '/') firstLoadFree = false;
+    if (!hasKey && (u.pathname.startsWith('/api/') || u.pathname === '/auth/google') && !keyFree(req.method, u.pathname)) {
+      return send(res, 401, { error: 'Podium needs its key. Quit Podium and open it again from its app.' });
+    }
     if (u.pathname.startsWith('/api/') || u.pathname === '/auth/google' || u.pathname === '/oauth/callback') return await handleApi(req, res, u);
     if (u.pathname.startsWith('/stt/')) return await sttServe(req, res, u);
     serveStatic(req, res, u);
@@ -2443,7 +2475,6 @@ async function sttServe(req, res, u) {
 async function sttApi(req, res, p, m) {
   if (p === '/api/stt/status' && m === 'GET') return send(res, 200, sttStatus());
   if (p === '/api/stt/install' && m === 'POST') { sttInstall(); return send(res, 200, sttStatus()); }
-  if (p === '/api/stt/remove' && m === 'POST') { if (STTJOB && !STTJOB.done) return send(res, 200, { error: 'Still downloading' }); try { fs.rmSync(STT_DIR, { recursive: true, force: true }); } catch { } STTJOB = null; return send(res, 200, sttStatus()); }
   return send(res, 404, { error: 'Not found' });
 }
 
@@ -2706,7 +2737,7 @@ async function mapAutofill(req, res) {
 }
 
 /* ---------------- Engine setup, one button per step ---------------- */
-// Each step runs a fixed command in the background. The page polls /api/engine/setup to show its progress.
+// Each step runs a fixed command in the background. The page polls /api/engine/status (its setup field) to show its progress.
 const setupJobs = {};
 const PLUGIN_REPO = 'https://github.com/parkerhuynh/Debate-Engine.git';
 const PLUGIN_DIR = homeP('Documents', 'Debate-Engine');
@@ -2908,7 +2939,7 @@ function toolDetail(name, i) {
 
 /* ---------------- open as an app window ---------------- */
 function openApp() {
-  const url = ORIGIN;
+  const url = `${ORIGIN}/?k=${KEY}`;
   const fallback = () => exec(process.platform === 'darwin' ? `open "${url}"` : process.platform === 'win32' ? `start "" "${url}"` : `xdg-open "${url}"`);
   if (process.platform === 'darwin') {
     const newWindow = () => exec(`open -na "Google Chrome" --args --app="${url}"`, err => err && fallback());
@@ -2993,7 +3024,7 @@ function retireOldLauncher() {
 
 function start() {
   server.listen(PORT, HOST, () => {
-    console.log(`\n  Podium ${PKG.version} is running → ${ORIGIN}`);
+    console.log(`\n  Podium ${PKG.version} is running → ${DESKTOP ? ORIGIN : ORIGIN + "/?k=" + KEY}`); // the desktop app logs this to server.log, which people share: no key there
     if (SELFTEST) return; // a trial start: no app shortcuts, no browser window
     // Running fine a minute after an update: it's a keeper, so the desktop app shouldn't roll it back.
     if (fs.existsSync(UPDATE_MARK)) setTimeout(() => { try { fs.rmSync(UPDATE_MARK, { force: true }); } catch { } }, 60000).unref();

@@ -18,6 +18,8 @@ const HOME_DIR = process.env.PODIUM_HOME || path.join(app.getPath('appData'), 'P
 const APP_DIR = path.join(HOME_DIR, 'app');
 let win = null, server = null, quitting = false;
 
+// The server's secret key (data/local-key) goes in the first address the window opens; the server swaps it for a cookie.
+const homeURL = () => { try { const k = fs.readFileSync(path.join(APP_DIR, 'data', 'local-key'), 'utf8').trim(); if (/^[a-f0-9]{64}$/.test(k)) return ORIGIN + '/?k=' + k; } catch { } return ORIGIN + '/'; };
 const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const version = dir => (readJSON(path.join(dir, 'package.json')) || {}).version || '0.0.0';
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
@@ -103,7 +105,7 @@ function startServer() {
   const log = fs.openSync(path.join(HOME_DIR, 'server.log'), 'a');
   const child = server = spawn(process.execPath, [path.join(APP_DIR, 'server.js')], {
     cwd: APP_DIR, detached: true, stdio: ['ignore', log, log], windowsHide: true,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PODIUM_SHELL: 'electron' },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PODIUM_SHELL: 'electron', PODIUM_KEYED: '1' },
   });
   server.unref();
   // A server that quits with an error (not a normal quit, and not handing over to an updated copy) is started again.
@@ -143,7 +145,7 @@ async function revive(why) {
     if (await waitForServer(30000) && win && !win.isDestroyed()) {
       // the page saves again by itself; reload it only if it never loaded (it showed an error instead)
       const alive = await win.webContents.executeJavaScript("typeof flush === 'function' ? (pending && flush(), true) : false").catch(() => false);
-      if (!alive) win.loadURL(ORIGIN + '/');
+      if (!alive) win.loadURL(homeURL());
     }
   } finally { reviving = false; }
 }
@@ -170,7 +172,7 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   // tells the page this app can ask for the camera and mic (older Mac builds can't, and macOS would close them)
   win.webContents.setUserAgent(win.webContents.getUserAgent() + ' PodiumMedia/1');
-  win.loadURL(ORIGIN + '/');
+  win.loadURL(homeURL());
   // Links to the web open in your browser; Podium's own pop-outs (the timer) open as app windows.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(ORIGIN)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, alwaysOnTop: /popout|timer/i.test(url), webPreferences: { contextIsolation: true, sandbox: true } } };
@@ -190,7 +192,7 @@ function createWindow() {
     if (quitting || !d || d.reason === 'clean-exit') return;
     crashes = crashes.filter(t => Date.now() - t < 60000); crashes.push(Date.now());
     if (crashes.length > 3) { dialog.showErrorBox('Podium keeps crashing', `Quit Podium (⌘Q) and open it again. What happened is noted in ${path.join(HOME_DIR, 'app.log')}.`); return; }
-    if (!win.isDestroyed()) { win.loadURL(ORIGIN + '/'); win.show(); }
+    if (!win.isDestroyed()) { win.loadURL(homeURL()); win.show(); }
   });
   win.on('unresponsive', () => {
     note('page not responding');

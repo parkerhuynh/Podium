@@ -37,7 +37,7 @@ Your data is in Podium's folder (**Help → Show Podium's folder**): `~/Library/
 
 ### Running from the code instead
 You can still run Podium from the source with **Node.js** (https://nodejs.org, LTS): click the green **Code** button → **Download ZIP**, unzip it, then
-double-click `start.command` (Mac) or `start.bat` (Windows), or run `npm start` in the folder. It opens at http://127.0.0.1:4317.
+double-click `start.command` (Mac) or `start.bat` (Windows), or run `npm start` in the folder. It opens Podium for you; to open it yourself, use the address it prints (it carries the secret key that keeps other apps out of your data).
 To build the desktop app yourself: `cd electron && npm install && npx electron-builder`.
 
 ## 2. Connect Google Calendar (one-time, about 5 minutes)
