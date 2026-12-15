@@ -13,6 +13,10 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call: # the Desktop app workflow runs these before it builds a release
+    inputs:
+      skip_mac: # GitHub's Mac machines can be scarce for hours; the release gate doesn't wait on one
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,11 +32,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22]
+        exclude:
+          - os: ${{ inputs.skip_mac && 'macos-latest' || 'none' }}
         include:
           - { os: ubuntu-latest, node: 22, pages: true }
           - { os: ubuntu-latest, node: 20 }
-          - { os: macos-latest, node: 22 }
-          - { os: windows-latest, node: 22 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
