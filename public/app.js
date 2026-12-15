@@ -712,9 +712,24 @@ function renderTracker() {
     if (tot >= 180000) bars += `<text x="${X + w / 2}" y="${y - 5}" text-anchor="middle">${(tot / 3600000).toFixed(1)}</text>`;
     bars += `<text x="${X + w / 2}" y="${H - 6}" text-anchor="middle" ${x.d === td ? 'font-weight="700"' : 'opacity=".6"'}>${'SMTWTFS'[dt.getDay()]} ${dt.getDate()}</text>`;
   });
-  $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between"><span>Last 14 days · hours</span><span class="legend2">${[...Array(nC)].map((_, i) => `<span>${swatch(i)}${esc(catLabel(i))}</span>`).join('')}</span></div>
-    <svg viewBox="0 0 ${W} ${H}"><defs>${PATTERN_DEFS}</defs>
-    <line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>${data.some(x => x.v.some(Boolean)) ? '' : '<div class="chartempty">No hours in the last 14 days.<br>Press Start above, or add time by hand below.</div>'}`;
+  // Settings: the chart as a circle (S.settings.trackChart = 'ring'): 14-day hours by category around a ring, total inside
+  const ring = S.settings.trackChart === 'ring';
+  let svg = `<svg viewBox="0 0 ${W} ${H}"><defs>${PATTERN_DEFS}</defs><line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>`;
+  if (ring) {
+    const sums = [...Array(nC)].map((_, i) => data.reduce((a, x) => a + x.v[i], 0)), all = sums.reduce((a, b) => a + b, 0);
+    const cx = W / 2, cy = H / 2, R = 78, r = 50, pt = (a, rad) => `${(cx + rad * Math.sin(a)).toFixed(2)} ${(cy - rad * Math.cos(a)).toFixed(2)}`;
+    let a0 = 0, arcs = '';
+    sums.forEach((ms, ci) => {
+      if (!all || !ms) return;
+      const a1 = a0 + ms / all * Math.PI * 2 - (ms === all ? 1e-4 : 0), big = a1 - a0 > Math.PI ? 1 : 0;
+      arcs += `<path d="M${pt(a0, R)}A${R} ${R} 0 ${big} 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 ${big} 0 ${pt(a0, r)}Z" ${catFill(ci)}><title>${esc(catLabel(ci))}: ${fmtHM(ms)}</title></path>`;
+      a0 = a1;
+    });
+    svg = `<svg viewBox="0 0 ${W} ${H}" class="tring"><defs>${PATTERN_DEFS}</defs><circle cx="${cx}" cy="${cy}" r="${(R + r) / 2}" fill="none" stroke="currentColor" stroke-opacity=".12" stroke-width="${R - r}"/>${arcs}
+      <text x="${cx}" y="${cy + 2}" text-anchor="middle" style="font-size:20px;font-weight:700">${fmtHM(all)}</text><text x="${cx}" y="${cy + 18}" text-anchor="middle" opacity=".6">14 days</text></svg>`;
+  }
+  $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Last 14 days · hours</span><span class="legend2">${[...Array(nC)].map((_, i) => `<span>${swatch(i)}${esc(catLabel(i))}</span>`).join('')}<span class="seg tchart" role="group" aria-label="Chart shape"><button type="button" data-tchart="bars" class="${ring ? '' : 'on'}">Bars</button><button type="button" data-tchart="ring" class="${ring ? 'on' : ''}">Circle</button></span></span></div>
+    ${svg}${data.some(x => x.v.some(Boolean)) ? '' : '<div class="chartempty">No hours in the last 14 days.<br>Press Start above, or add time by hand below.</div>'}`;
 
   // log
   const byDay = {};
@@ -1638,6 +1653,7 @@ function bindStatic() {
   $('#tLabel').addEventListener('input', e => { if (S.timer) { S.timer.label = e.target.value; save(); } });
   $('#tCat').addEventListener('click', () => { if (S.timer) { S.timer.cat = segVal($('#tCat')); save(); } });
   $('#navTimer').onclick = () => go('tracker');
+  $('#chart').addEventListener('click', e => { const b = e.target.closest('[data-tchart]'); if (!b) return; S.settings.trackChart = b.dataset.tchart; save(); renderTracker(); });
   $('#goal').oninput = e => { S.settings.weeklyGoal = Number(e.target.value) || 0; save(); renderTracker(); };
   $('#manual').addEventListener('submit', e => {
     e.preventDefault(); const f = e.target; const d = parseYmd(f.date.value); d.setHours(12);
