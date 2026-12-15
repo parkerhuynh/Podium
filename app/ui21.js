@@ -21,7 +21,7 @@ function renderHome() {
       <p class="hometip"><span class="lbl">Tip</span> ${esc(HOME_TIPS[Math.floor(Date.now() / 86400000) % HOME_TIPS.length])}</p></div>
       <div class="tools"><button class="btn" data-h="cmdk" title="Find anything (${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K)">${ic('cmd')} Find anything <kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K</kbd></button>${!(S.flows || []).length ? '<button class="btn" data-h="sample" title="Open a filled-in practice round to see how flowing works">Try a sample round</button>' : ''}</div></header>
     ${homeStats()}
-    ${live.map(t => tDayHTML(t, true)).join('')}
+    ${live.map(t => typeof homeTodayHTML === 'function' ? homeTodayHTML(t) : tDayHTML(t, true)).join('')}
     ${ahead.length ? `<div class="calcount homecd">${ahead.map(t => `<button class="calcd" data-tnid="${t.id}"><b>${upDays(t) > 0 ? upDays(t) : '●'}</b><span>${upDays(t) > 1 ? 'days to ' : upDays(t) === 1 ? 'day to ' : ''}${esc(t.name)}</span><span class="lbl">${esc(upDays(t) > 1 ? upFmt(t.date, t.end) : upCountText(t))}</span></button>`).join('')}</div>` : ''}
     <div class="homegrid">
       <section class="homep homet"><div class="hph"><b>Tasks</b><button class="link" data-h="tasks">All tasks</button></div>

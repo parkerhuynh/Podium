@@ -156,3 +156,34 @@ document.addEventListener('keydown', e => {
 function openDay(t) { DY.tid = t ? t.id : ''; go('day'); }
 (window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => add('Page', 'Tournament day', 'Next round, judge, opponent, timer and chat', () => openDay(), '', 'day mode round room judge opponent timer pairing'));
 document.addEventListener('click', e => { const b = e.target.closest('[data-dyopen]'); if (!b) return; e.preventDefault(); e.stopPropagation(); openDay(tourns().find(t => t.id === b.dataset.dyopen)); }, true);
+
+/* --- Home: a "Today" strip on tournament days (next round, side, room, judge and your pref, then prep, cards, flow) --- */
+function htCount(at) {
+  const ms = new Date(at).getTime() - Date.now(); if (isNaN(ms)) return '';
+  const m = Math.round(Math.abs(ms) / 60000), txt = m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  return ms > 0 ? 'in ' + txt : m < 1 ? 'starting now' : 'started ' + txt + ' ago';
+}
+function homeTodayHTML(t) {
+  const nx = tNext4Me(t);
+  if (!nx) return tDayHTML(t, true); // no team code or no pairing yet: the older card says what to do
+  const sn = typeof sideNames === 'function' ? sideNames({ format: (S.settings || {}).flowFormat || 'hs' }) : ['Aff', 'Neg'];
+  const fl = tFlowFor(t, nx.r, nx.p), at = nx.r.at && !nx.done ? nx.r.at : '';
+  const time = at ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  const jn = nx.p.judge ? jdSplit(nx.p.judge) : [], je = jn.length ? jdFind(jdIndex(), jn[0]) : null;
+  const pref = je && je.pref && je.pref.hist[0], tags = je ? jdNotes(je).tags.slice(0, 3) : [];
+  const school = nx.opp ? tschool(t, nx.opp) : '';
+  return `<div class="htoday ${nx.done ? 'over' : ''}" role="region" aria-label="Today at ${esc(t.name)}">
+    <div><span class="k">${nx.done ? 'Last round' : 'Next round'} · ${esc(t.name)}</span><span class="v">${esc(nx.r.name)}${time ? ' · ' + esc(time) : ''}</span>
+      ${at ? `<span class="cd" data-htat="${esc(at)}">${esc(htCount(at))}</span>` : nx.done ? `<span class="s">${nx.won ? 'You won' : 'You lost'}${nx.p.ballots ? ' ' + esc(nx.p.ballots) : ''}. The next pairing shows here once it’s out.</span>` : ''}</div>
+    <div><span class="k">Side and room</span><span class="v"><b class="${nx.side === 'A' ? 'aff' : 'neg'}">${esc(nx.side === 'A' ? sn[0] : sn[1])}</b> vs ${esc(nx.opp || 'TBA')}</span><span class="s">${esc([nx.p.room ? 'Room ' + nx.p.room : 'Room not posted', school].filter(Boolean).join(' · '))}</span></div>
+    <div><span class="k">Judge</span><span class="v">${nx.p.judge ? jdLinks(nx.p.judge) : 'Not posted yet'}</span><span class="s">${esc([pref ? 'Your pref ' + pref.place : jn.length ? 'Not preffed' : '', ...tags].filter(Boolean).join(' · '))}</span></div>
+    <div class="go">${!nx.done ? `<button class="btn solid" ${rpGo({ tourn: t.name, round: nx.r.name, side: nx.side === 'A' ? 'aff' : 'neg', opp: nx.opp, judge: nx.p.judge || '' })}>Prep sheet</button>` : ''}
+      ${school ? `<button class="btn" data-htcards="${esc(school)}" title="Search Card search for ${esc(school)}">Their cards</button>` : ''}
+      ${fl ? `<button class="btn" data-tnflow="${fl.id}">Open the flow</button>` : nx.done ? '' : `<button class="btn" data-tn="dayflow" data-tid="${t.id}">Start a flow</button>`}
+      <button class="btn" data-htday="${t.id}" title="Day mode: judge, opponent, timer and partner chat">Day mode</button></div></div>`;
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-htcards]'); if (c) { go('cards'); const i = $('#cardQ'); if (i) { i.value = c.dataset.htcards; $('#cardForm').requestSubmit(); } return; }
+  const d = e.target.closest('[data-htday]'); if (d) { const t = tourns().find(x => x.id === d.dataset.htday); if (t) openDay(t); }
+});
+setInterval(() => $$('[data-htat]').forEach(el => { el.textContent = htCount(el.dataset.htat); }), 30000);
