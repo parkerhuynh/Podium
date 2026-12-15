@@ -1,4 +1,10 @@
 [
+  { "v": "3.1.10", "date": "2026-12-15", "items": [
+    "Settings: a search box above the tabs finds any setting from every tab at once.",
+    "Card search: each result shows its highlighted words and read time, and Copy and Send to doc work without opening the card. Pick which doc gets it above the results.",
+    "Home: on a tournament day, a Today strip shows your next round with a countdown, your opponent, room, judge and your pref, with buttons for the prep sheet, their cards, the flow and Day mode.",
+    "Modern and Soft looks: pages added lately now match the rest, with rounded controls, accent links and the app font."
+  ] },
   { "v": "3.1.9", "date": "2026-12-15", "items": [
     "The zoom bubble's −, + and Reset buttons now work in every copy of the desktop app, including ones installed before 3.1.8.",
     "Flow: More → Clear flow… empties the flow after asking once, and the toast has an Undo."
