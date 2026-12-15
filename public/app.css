@@ -1096,8 +1096,9 @@ html.compact .emptyx{padding:22px 0}
 /* settings: the setting's name, then the control under it */
 .drawer div > label > .lbl,.drawer > label > .lbl{display:block;margin-bottom:2px}
 .drawer > label + label,.drawer > label + div{margin-top:0}
-.settabs .seg{flex-wrap:nowrap}
-.settabs .seg button{padding:5px 8px}
+/* 7 tabs don't fit the 400px drawer in one row: two rows of equal cells */
+.settabs .seg{display:grid;grid-template-columns:repeat(4,1fr);width:100%}
+.settabs .seg button{padding:5px 4px;text-align:center;min-width:0}
 /* the selected cell covers the bar of a set of responses */
 .fgrid td.grp.act::before,.fgrid td.grp.editing::before{opacity:0}
 .fgrid td.grp.insel::before{opacity:.3}
