@@ -149,3 +149,9 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 .ckblank{width:100%;margin:6px 0 4px}
 .cxcs.flash{animation:ckflash 1.2s}
 @keyframes ckflash{0%,40%{box-shadow:0 0 0 2px #0a84ff}100%{box-shadow:none}}
+.cxgrip{flex:none;width:7px;margin-left:-4px;cursor:col-resize;touch-action:none;position:relative;z-index:2}
+.cxgrip:hover,body.cxdrag .cxgrip{background:color-mix(in srgb,#0a84ff 35%,transparent)}
+body.cxdrag{cursor:col-resize;user-select:none}
+.cxapp.nool .cxgrip{display:none}
+@media (max-width:900px){.cxgrip{display:none}}
+.cxcsmini{font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.85}

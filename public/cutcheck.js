@@ -203,7 +203,7 @@ function ckMakeTemplate(k) {
 function cutCheckDo(a) {
   if (a === 'stats') {
     if (!cx.view.outline) cxView('outline');
-    const box = $('#cxCS'); if (!box || !box.offsetParent) return toast('Make the window wider to see the left pane with Card stats');
+    const box = $('#cxCS'); if (!box || !box.offsetParent) return toast('The side pane is hidden here. Card stats show in the bar under the doc; make the window wider for the full box.', 6000);
     box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
     if (!cxCardHere()) toast('Click in a card (its tag or text) to see its stats');
     return;

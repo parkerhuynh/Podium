@@ -317,7 +317,7 @@ function renderCut() {
       <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
     </div>
     <div class="cxbody">
-      <aside class="cxside" aria-label="Docs and outline">
+      <aside class="cxside" aria-label="Docs and outline" style="width:${Math.min(520, Math.max(160, +(S.settings || {}).cutSideW || 240))}px">
         <input id="cxName" class="cxname" value="${esc(d.name)}" aria-label="Doc name" spellcheck="false">
       <div class="cxfetch"><input id="cxUrl" class="cxurl" type="url" placeholder="Paste a link to cut an article" autocomplete="off" spellcheck="false" aria-label="Link to an article">
       <button class="btn solid cxget" data-cx="fetch" ${cx.busy ? 'disabled' : ''}>${cx.busy ? 'Getting…' : 'Get'}</button></div>
@@ -326,7 +326,7 @@ function renderCut() {
           <button class="cxdoc cxnew" data-cx="new">+ New doc</button></div>
         <div class="lbl cxolh">Outline</div><nav class="cxol" id="cxOl"></nav>
         <section class="cxcs" id="cxCS" aria-live="polite"></section>
-      </aside>
+      </aside><div class="cxgrip" role="separator" aria-orientation="vertical" aria-label="Resize the side pane" title="Drag to resize. Double-click to reset."></div>
       <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''}" style="${cxDocVars()}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
     </div>
     <footer class="cxstatus"><div class="cxzoom" role="group" aria-label="Zoom"><button data-cx="zout" title="Zoom out (${CX_MAC ? '⌥' : 'Alt+'}−)" aria-label="Zoom out">−</button><button data-cx="zreset" id="cxZoomV" title="Back to 100% (${CX_MAC ? '⌥' : 'Alt+'}0)">${Math.round(view.zoom * 100)}%</button><button data-cx="zin" title="Zoom in (${CX_MAC ? '⌥' : 'Alt+'}+)" aria-label="Zoom in">+</button></div><span id="cxStat" class="lbl"></span><span class="cxsaved lbl" id="cxSaved">Saved</span><span class="grow"></span><div class="cxcardbar" id="cxBar"></div></footer>
@@ -384,6 +384,8 @@ function cxCardStats() {
   const c = cxCardHere();
   if (!c) { box.innerHTML = '<div class="lbl cxolh">Card stats</div><p class="note">Click in a card to see how much of it you read.</p>'; return; }
   const m = cxMeasure(c), wpm = S.settings.cutWpm || 270, norm = cxNorms(), secs = Math.round(60 * m.hl / wpm);
+  // Also in the bar under the doc, which shows even when the side pane is hidden (narrow window, doc beside Flow).
+  const mini = $('#cxCSmini'); if (mini) { mini.textContent = `${m.hl} words read · ${secs}s · ${cxPct(m.u, m.all)}% underlined · ${cxPct(m.hl, m.u)}% highlighted · ${cxPct(m.em, m.u)}% emphasized`; mini.title = 'Card stats. Check → Card stats shows more.'; }
   const bar = (name, n, d, tick, color, of) => { const v = cxPct(n, d);
     return `<div class="cxcsrow"><span>${name}</span><b>${v}%</b></div><div class="cxcsbar" title="${n} of ${d} ${of} words"><i style="width:${Math.min(100, v)}%;background:${color}"></i>${tick != null && norm.n > 2 ? `<em style="left:${tick}%" title="Your median: ${tick}%"></em>` : ''}</div>`; };
   const checks = [!m.author && 'No author in the cite (F1 or the bold part)', !m.paras && 'No card text yet', m.paras && !m.hl && 'Nothing highlighted yet', m.paras > 0 && m.paras < 3 && `Only ${m.paras} paragraph${m.paras > 1 ? 's' : ''} of context`].filter(Boolean);
@@ -407,7 +409,7 @@ function cxBar() {
   const bar = $('#cxBar'); if (!bar) return;
   const c = cxCardHere(), name = c ? (c.tag.textContent.trim() || 'Untitled card') : '';
   const lists = (S.fileLists || []).flatMap(l => l.parts.filter(p => !p.done).map(p => [`${l.id}:${p.id}`, `${l.name}: ${p.text}`]));
-  bar.innerHTML = c ? `<span class="lbl cxbarname" title="${esc(name)}">${esc(name.slice(0, 40))}</span>
+  bar.innerHTML = c ? `<span class="lbl cxbarname" title="${esc(name)}">${esc(name.slice(0, 40))}</span><span class="lbl cxcsmini" id="cxCSmini"></span>
       <button class="btn solid" data-cx="copy">Copy card</button>
       <button class="btn" data-cx="tospeech" title="Send to your speech doc at your cursor there (\`), or to its end (${cxKeyLabel('\'')})">To speech doc <kbd>\`</kbd></button>
       <button class="btn" data-cx="cm" title="Send the card to your CardMirror speech doc">Send to CardMirror</button>
@@ -899,6 +901,16 @@ document.addEventListener('click', e => {
   if (a === 'prevcite') return cxPrevCite();
   if (typeof cutCheckDo === 'function') cutCheckDo(a);
 });
+// Drag the edge of the side pane to resize it; double-click puts it back. Width kept in S.settings.cutSideW.
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest && e.target.closest('.cxgrip'); if (!g) return;
+  const side = g.previousElementSibling, x0 = e.clientX, w0 = side.offsetWidth;
+  e.preventDefault(); g.setPointerCapture(e.pointerId); document.body.classList.add('cxdrag');
+  const move = ev => { side.style.width = Math.min(520, Math.max(160, w0 + ev.clientX - x0)) + 'px'; };
+  const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); document.body.classList.remove('cxdrag'); S.settings.cutSideW = side.offsetWidth; save(); };
+  g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+});
+document.addEventListener('dblclick', e => { const g = e.target.closest && e.target.closest('.cxgrip'); if (!g) return; g.previousElementSibling.style.width = '240px'; S.settings.cutSideW = 240; save(); });
 // keep the toolbar from taking the selection out of the doc
 document.addEventListener('mousedown', e => { if (cxLive() && e.target.closest('.cxribbon button, .cxribbon .cxb, .cxzoom button, .cxmenus summary, .cxmenuin button, #cxBar [data-cx]')) e.preventDefault(); });
 // one menu open at a time, and a click elsewhere closes it
