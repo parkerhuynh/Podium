@@ -1,4 +1,11 @@
 [
+  { "v": "3.1.6", "date": "2026-12-15", "items": [
+    "Docs: a Card stats box for the card you're on, with words read, read time at your speed, and how heavily it's underlined, highlighted and emphasized compared with how you usually cut.",
+    "Docs: Rehighlight (Card → Rehighlight) grays out a card's old read so you can highlight a new one on top. Word export keeps the old read in light gray.",
+    "Docs: start a new doc from a template (DA, CP, K, T, Theory, 1AC, 2AC, Prep) with [CUT] slots that fill in when you bring in an article.",
+    "Docs: Check this doc finds empty slots, incomplete cites, unhighlighted cards, repeated sources, skipped negations and old cites on time-sensitive tags.",
+    "Docs: Compare with another doc lists the changed, new and removed cards, with a word-by-word diff of what's read."
+  ] },
   { "v": "3.1.5", "date": "2026-12-15", "items": [
     "Safer on shared computers: Podium's local server now needs a secret key that only your Podium window has, so other apps and other users on your computer can't read your data or use your Tabroom sign-in through it. Nothing to set up. For the strongest protection, install the new desktop app.",
     "Copying part of a card in Card search (Logos, Haku or openCaselist) and pasting it into Word, Verbatim or Podium's Card cutter keeps the highlighting, underlining and emphasis.",
