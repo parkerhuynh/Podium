@@ -1440,7 +1440,7 @@ async function sendToSpeechDoc(items) {
   return cmDone(doc, t.speech);
 }
 
-/* ---------------- Card cutter: article in, card out (no AI) ---------------- */
+/* ---------------- Docs: article in, card out (no AI) ---------------- */
 // Fetches a page (or reads a file you open), pulls out the article's paragraphs and what a cite needs (authors,
 // date, title, site), and writes cut cards into Word files in your folders. Everything runs on this computer.
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', hellip: '…', copy: '©', reg: '®', trade: '™', middot: '·', bull: '•', shy: '', thinsp: ' ', ensp: ' ', emsp: ' ' };
@@ -1725,7 +1725,7 @@ function notesDocx(b) {
   const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(NOTE_STYLES) : d]));
 }
-/* ---------------- Card cutter: a cut file as a Verbatim-style Word file ---------------- */
+/* ---------------- Docs: a cut file as a Verbatim-style Word file ---------------- */
 // b: { title, paras: [{ level: 0 body | 1 pocket | 2 hat | 3 block | 4 tag, an: analytic, runs: [[flags, text]] }] }
 // flags 1 underline, 2 bold (underlined too: emphasis, boxed), 4 highlight, 8 cite (bold, 13pt), 16 shrunk (8pt)
 function cutDocx(b) {

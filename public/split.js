@@ -1,6 +1,6 @@
 /* ---------------- Flow + doc side by side ---------------- */
-// The Doc button on Flow's top bar opens a Card cutter doc beside the round, so you can flow while you read
-// from your speech doc, or cut and send cards between speeches. It is the real Card cutter (same doc, same keys,
+// The Doc button on Flow's top bar opens a doc beside the round, so you can flow while you read
+// from your speech doc, or cut and send cards between speeches. It is the real Docs (same doc, same keys,
 // same speech doc), docked to one side: its keys work while your cursor is in it, Flow's while you're on the grid.
 // Drag the line between them to resize; ⇄ swaps sides. S.settings.flowDoc keeps it open on Flow between launches,
 // flowDocW is the doc's share of the width, flowDocLeft puts it on the left. Plain code on this computer: no Claude.
@@ -37,7 +37,7 @@
       ${sp && sp.id !== d.id ? `<button class="btn" data-fdk="speech" title="Show your speech doc">★ Speech doc</button>` : ''}
       <span class="grow"></span>
       <button class="btn fdic" data-fdk="swap" title="Swap sides" aria-label="Swap sides">⇄</button>
-      <button class="btn fdic" data-fdk="full" title="Open it full size in Card cutter" aria-label="Open in Card cutter">↗</button>
+      <button class="btn fdic" data-fdk="full" title="Open it full size in Docs" aria-label="Open in Docs">↗</button>
       <button class="btn fdic" data-fdk="close" title="Close the doc" aria-label="Close the doc">×</button>`;
     const bar = old || document.createElement('div');
     bar.className = 'fdbar'; bar.innerHTML = html;
@@ -56,12 +56,12 @@
     }
     const on = !!st().flowDoc;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-    b.title = on ? 'Hide the doc beside the flow' : 'Show a Card cutter doc beside the flow, like your speech doc';
+    b.title = on ? 'Hide the doc beside the flow' : 'Show a doc beside the flow, like your speech doc';
   }
 
   function fdToggle(on) {
     on = on === undefined ? !st().flowDoc : !!on;
-    if (on && !pageOn('cut')) return toast('Turn on the Card cutter in Settings → Pages first');
+    if (on && !pageOn('cut')) return toast('Turn on Docs in Settings → Pages first');
     st().flowDoc = on;
     if (on && S.cutSpeech && cutDocs().some(x => x.id === S.cutSpeech)) S.cutDocId = S.cutSpeech; // the speech doc first
     save();
@@ -106,7 +106,7 @@
     }
   }, true);
 
-  // hook in: after every page change, Flow render and Card cutter render
+  // hook in: after every page change, Flow render and Docs render
   const go0 = go;
   go = function () { const r = go0.apply(this, arguments); fdApply(); return r; };
   const rf0 = renderFlow;
