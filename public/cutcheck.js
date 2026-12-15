@@ -207,7 +207,21 @@ function ckMakeTemplate(k) {
   toast('Made the doc. Put your cursor on a [CUT] tag, then paste a link or an article to fill it.', 6000);
 }
 
+// Pop out: the Docs page alone in its own window (/?docwin=1), to sit beside Flow or go full screen.
+// Same app and data as the main window; the two windows already merge each other's saves.
+const CK_DOCWIN = new URLSearchParams(location.search).has('docwin');
+if (CK_DOCWIN) { document.body.classList.add('docwin'); history.replaceState(null, '', location.pathname + '#cut'); document.title = 'Podium Docs'; }
+function ckPopOut() {
+  const w = window.open('', 'podium-doc', 'popup,width=1100,height=900');
+  if (!w) return toast('Your browser blocked the pop-out window');
+  cxStore(); save();
+  // Save first so the new window opens on what's here now.
+  Promise.resolve(flush()).catch(() => { }).then(() => { w.location.href = '/?docwin=1#cut'; });
+  if (ui.view === 'cut') go('flow');
+}
 function cutCheckDo(a) {
+  if (a === 'popout') return ckPopOut();
+  if (a === 'fullscreen') return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('Full screen isn’t available here'));
   if (a === 'stats') {
     if (!cx.view.outline) cxView('outline');
     const box = $('#cxCS'); if (!box || !box.offsetParent) return toast('The side pane is hidden here. Card stats show in the bar under the doc; make the window wider for the full box.', 6000);

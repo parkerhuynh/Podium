@@ -163,3 +163,5 @@ body.cxdrag{cursor:col-resize;user-select:none}
 .ckcols{display:flex;align-items:flex-end;gap:2px;height:70px;margin:4px 0 12px;padding:4px;border-radius:6px;background:color-mix(in srgb,var(--fg) 4%,transparent)}
 .ckcol{flex:1;min-width:2px;max-width:24px;height:100%;display:flex;align-items:flex-end;padding:0;border:0;background:none;cursor:pointer}
 .ckcol i{display:block;width:100%;background:var(--hl,#00ffff);border-radius:2px 2px 0 0}.ckcol:hover i{outline:1px solid var(--fg)}
+/* popped-out doc window: just the doc */
+body.docwin .nav,body.docwin #intro,body.docwin #boot,body.docwin .mtabs{display:none!important}
