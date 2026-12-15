@@ -156,12 +156,12 @@ function cmdkItems() {
   add('Do', 'New task', '', () => { go('tasks'); setTimeout(() => $('#addTitle')?.focus(), 30); }, 'N', 'add todo');
   add('Do', 'New round', 'Start a flow', () => { go('flow'); openRoundForm(); });
   if (pageOn('cut')) {
-    add('Do', 'Cut a card', 'Card cutter', () => go('cut'), '', 'cardmirror verbatim cutter evidence underline highlight');
-    add('Do', 'New cut file', 'Card cutter', () => { go('cut'); $('[data-cx=new]')?.click(); }, '', 'doc verbatim');
-    add('Do', 'Get an article to cut', 'Card cutter', () => { go('cut'); setTimeout(() => $('#cxUrl')?.focus(), 30); }, '', 'link url pdf');
-    for (const d of S.cutDocs || []) add('Cut file', d.name, d.id === S.cutSpeech ? 'Speech doc' : 'Card cutter', () => { S.cutDocId = d.id; go('cut'); });
+    add('Do', 'Cut a card', 'Docs', () => go('cut'), '', 'cardmirror verbatim cutter evidence underline highlight');
+    add('Do', 'New cut file', 'Docs', () => { go('cut'); $('[data-cx=new]')?.click(); }, '', 'doc verbatim');
+    add('Do', 'Get an article to cut', 'Docs', () => { go('cut'); setTimeout(() => $('#cxUrl')?.focus(), 30); }, '', 'link url pdf');
+    for (const d of S.cutDocs || []) add('Cut file', d.name, d.id === S.cutSpeech ? 'Speech doc' : 'Docs', () => { S.cutDocId = d.id; go('cut'); });
   }
-  add('Do', 'Turn pages on or off', 'Settings → Pages', () => { ui.setTab = 'pages'; openAppSettings(); }, '', 'research map card cutter hide show sidebar');
+  add('Do', 'Turn pages on or off', 'Settings → Pages', () => { ui.setTab = 'pages'; openAppSettings(); }, '', 'research map card cutter docs hide show sidebar');
   add('Do', 'New tournament', '', () => { go('tourn'); tEdit(); });
   add('Do', 'Find a tournament on Tabroom', 'Upcoming', () => { tu.id = 'upcoming'; go('tourn'); });
   add('Do', 'Start a file checklist', 'DA, CP, K, T…', () => { go('tasks'); setTimeout(() => $('#fcType')?.focus(), 30); });
@@ -256,7 +256,7 @@ function openKeys() {
       [k('Space'), 'Starts or stops speed words, the timer, the WPM test or a recording.'], [k('←') + ' ' + k('→'), 'Back or ahead in speed words, the next card or tongue twister.'],
       [k('↑') + ' ' + k('↓'), 'Faster or slower in speed words.'], [k('Esc'), 'Leaves focus mode.'],
     ])}
-    ${sec('Card cutter (while typing in the doc)', [[k('F1'), 'Cite (the author and date). ' + k('Alt+F1') + ' copies the cite of the card above; ' + k('Alt+Shift+F1') + ' makes a new card from the selected text.'],
+    ${sec('Docs (while typing in the doc)', [[k('F1'), 'Cite (the author and date). ' + k('Alt+F1') + ' copies the cite of the card above; ' + k('Alt+Shift+F1') + ' makes a new card from the selected text.'],
       [k('F2'), 'Pastes plain text.'], [k('F3'), 'Condenses the selected paragraphs, or the card’s text, into one. ' + k('Shift+F3') + ' changes case.'],
       [k('F4') + ' ' + k('F5') + ' ' + k('F6') + ' ' + k('F7'), 'Block, Hat, Pocket, Tag. Press again to go back to text.'],
       [k(MODK + 'F8') + ' ' + k(MODK + ']'), 'Undertag, analytic.'],

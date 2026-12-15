@@ -1,4 +1,4 @@
-/* ---------------- Card cutter (cutter.js) ---------------- */
+/* ---------------- Docs (cutter.js) ---------------- */
 #v-cut{padding:0!important;overflow:hidden}
 #v-cut.on{display:flex;flex-direction:column;height:100vh}
 .cxapp{display:flex;flex-direction:column;height:100%;min-height:0}
@@ -57,6 +57,11 @@
 .cxapp.nool .cxside{display:none}
 .cxdocs{display:flex;flex-direction:column;gap:1px;margin-bottom:10px}
 .cxdoc{display:flex;gap:5px;width:100%;text-align:left;padding:4px 8px;font:13px var(--sans,inherit);border:0;background:none;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-radius:3px}
+.cxdocrow{display:flex;align-items:center;border-radius:3px}
+.cxdocrow .cxdoc{flex:1;min-width:0}
+.cxdocx{flex:none;width:22px;height:22px;margin-right:2px;border:0;border-radius:3px;background:none;color:inherit;font-size:15px;line-height:1;cursor:pointer;opacity:0}
+.cxdocrow:hover .cxdocx,.cxdocx:focus-visible{opacity:.6}
+.cxdocx:hover{opacity:1!important;background:color-mix(in srgb,#ff3b30 18%,transparent);color:#ff3b30}
 .cxdoc span{overflow:hidden;text-overflow:ellipsis}
 .cxdoc:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .cxdoc.on{background:color-mix(in srgb,var(--fg) 14%,transparent);font-weight:600}

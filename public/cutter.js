@@ -1,5 +1,5 @@
-/* ---------------- Card cutter: a Verbatim-style evidence editor, with no AI ---------------- */
-// Its own page (sidebar → Research → Card cutter; Settings → Pages turns it off). Each cut file is a document of
+/* ---------------- Docs: a Verbatim-style evidence editor, with no AI ---------------- */
+// Its own page (sidebar → In round → Docs; Settings → Pages turns it off). Each cut file is a document of
 // Pockets, Hats, Blocks and cards (a tag, its cite, the card text), edited in place with the keys debaters already
 // know (the team formatting guide's keys, below).
 // It works with the rest of Podium: Card search and Files add cards to it, Flow's ~ can send to its speech doc,
@@ -269,12 +269,12 @@ const cxCardHere = () => { const c = cxCardAt(cxCaretBlock()) || cx.lastCard; re
 function cxNeedCard() { const c = cxCardHere(); if (!c) toast('Click in a card first (its tag or text)'); return c; }
 // Adds cards to the end of a doc (the open one unless another is named) and says where they went.
 function cutAddCards(cards, docId) {
-  if (!cutOn()) return toast('Turn on the Card cutter in Settings → Pages first');
+  if (!cutOn()) return toast('Turn on Docs in Settings → Pages first');
   const d = docId ? cutDocs().find(x => x.id === docId) : cutCur(); if (!d) return;
   const html = cards.map(cxCardHTML).join('');
   if (cxShown() && cx.docId === d.id) { cxSnap(true); cxEd().insertAdjacentHTML('beforeend', html); cxStore(); }
   else { d.html = (d.html || '').replace(/^<p><br><\/p>$/, '') + html; d.updated = Date.now(); save(); }
-  toast(`Added ${cards.length === 1 ? 'the card' : cards.length + ' cards'} to “${d.name}” in Card cutter`);
+  toast(`Added ${cards.length === 1 ? 'the card' : cards.length + ' cards'} to “${d.name}” in Docs`);
 }
 function cxInsertAfterCard(html) {
   const ed = cxEd(), c = cxCardHere(); cxSnap(true);
@@ -287,7 +287,7 @@ function cxInsertAfterCard(html) {
 /* --- the page --- */
 function renderCut() {
   const v = $('#v-cut'); if (!v) return;
-  if (!cutOn()) { v.innerHTML = `<header class="vh"><div><div class="lbl">Research</div><h1>Card cutter</h1></div></header><div class="empty">The Card cutter is off. <button class="link" onclick="ui.setTab='pages';openAppSettings()">Turn it on in Settings → Pages</button></div>`; return; }
+  if (!cutOn()) { v.innerHTML = `<header class="vh"><div><div class="lbl">In round</div><h1>Docs</h1></div></header><div class="empty">Docs is off. <button class="link" onclick="ui.setTab='pages';openAppSettings()">Turn it on in Settings → Pages</button></div>`; return; }
   const d = cutCur();
   const fresh = !cxEd() || cx.docId !== d.id;
   if (!fresh && v.contains(document.activeElement) && document.activeElement !== v) { cxBar(); cxOutline(); cxStat(); return; }
@@ -298,7 +298,7 @@ function renderCut() {
   const st = (k, n, key) => `<button class="cxsty cxsty-${k}" data-cxk="${k}" title="${n} (${key})">${n}</button>`;
   const sk = (a, label, tip, attr = 'data-cx') => `<button class="cxsk" ${attr}="${a}" title="${tip}">${label}</button>`;
   v.innerHTML = `<div class="cxapp ${view.outline ? '' : 'nool'}">
-    <div class="cxribbon" role="toolbar" aria-label="Card cutter ribbon">
+    <div class="cxribbon" role="toolbar" aria-label="Docs ribbon">
       <div class="cxstack">${sk('undo', '↶', 'Undo (' + K('Z') + ')')}${sk('redo', '↷', 'Redo (' + K('⇧Z') + ')')}</div>
       <div class="cxstack c2">${sk('open', 'Open', 'Open a Word, PDF or text file (' + K('O') + ')')}${sk('new', 'New', 'New doc (' + K('N') + ')')}${sk('docx', 'Save', 'Save as Word (' + K('S') + ')')}${sk('saveas', 'Save as', 'Save as… (' + K('⇧S') + ')')}</div>
       <div class="cxstack c2 cxspst">${sk('speech', d.id === S.cutSpeech ? '★ Speech' : '☆ Speech', d.id === S.cutSpeech ? 'This is the speech doc. Click to stop using it as one' : 'Make this the speech doc')}${sk('cm', 'To CardMirror', 'Send the card under your cursor to CardMirror')}${sk('tospeech', 'Send ⤓', 'Send the card to the speech doc at its cursor (`)')}${sk('tospeechend', 'Send ⇥', 'Send the card to the end of the speech doc (' + K('\'') + ')')}</div>
@@ -321,7 +321,7 @@ function renderCut() {
       <div class="cxfetch"><input id="cxUrl" class="cxurl" type="url" placeholder="Paste a link to cut an article" autocomplete="off" spellcheck="false" aria-label="Link to an article">
       <button class="btn solid cxget" data-cx="fetch" ${cx.busy ? 'disabled' : ''}>${cx.busy ? 'Getting…' : 'Get'}</button></div>
         <div class="lbl cxolh">Docs</div>
-        <div class="cxdocs">${cutDocs().map(x => `<button class="cxdoc ${x.id === d.id ? 'on' : ''}" data-cxdoc="${esc(x.id)}" title="${esc(x.name)}">${x.id === S.cutSpeech ? '<span class="cxstar" title="Speech doc">★</span>' : ''}<span>${esc(x.name)}</span></button>`).join('')}
+        <div class="cxdocs">${cutDocs().map(x => `<div class="cxdocrow"><button class="cxdoc ${x.id === d.id ? 'on' : ''}" data-cxdoc="${esc(x.id)}" title="${esc(x.name)}">${x.id === S.cutSpeech ? '<span class="cxstar" title="Speech doc">★</span>' : ''}<span>${esc(x.name)}</span></button><button class="cxdocx" data-cxdel="${esc(x.id)}" title="Delete this doc" aria-label="Delete ${esc(x.name)}">×</button></div>`).join('')}
           <button class="cxdoc cxnew" data-cx="new">+ New doc</button></div>
         <div class="lbl cxolh">Outline</div><nav class="cxol" id="cxOl"></nav>
       </aside>
@@ -403,7 +403,7 @@ async function cxFetch() {
 }
 const cxBusy = () => { const b = $('[data-cx="fetch"]'); if (b) { b.disabled = cx.busy; b.textContent = cx.busy ? 'Getting it…' : 'Get article'; } };
 function cxPasteArticle() {
-  openDrawer(`<div class="lbl">Card cutter</div><h2>Paste an article</h2>
+  openDrawer(`<div class="lbl">Docs</div><h2>Paste an article</h2>
     <p class="note">Copy the article’s text from your browser or a PDF and paste it here. Blank lines split paragraphs. It comes in as a new card.</p>
     <label><span class="lbl">Article text</span><textarea id="cxPT" rows="14" placeholder="Paste here"></textarea></label>
     <label><span class="lbl">Link (for the cite)</span><input id="cxPU" placeholder="https://…"></label>
@@ -544,6 +544,13 @@ function cxToSpeech(atEnd) {
   sp.html = box.innerHTML; sp.updated = Date.now(); save();
   toast(`Sent to “${sp.name}”${after ? ' at your cursor' : ''}.${cxCheckOff('')}`);
 }
+function cxDelDoc(d) {
+  if (!d || !confirm(`Delete “${d.name}”? This can’t be undone. Download it as Word first if you want a copy.`)) return;
+  const cur = d.id === S.cutDocId;
+  S.cutDocs = cutDocs().filter(x => x !== d); if (S.cutSpeech === d.id) S.cutSpeech = '';
+  if (cur) { S.cutDocId = ''; cx.docId = ''; }
+  save(); renderCut();
+}
 function cxNewDoc() { const d = { id: uid(), name: 'New doc', html: '', created: Date.now(), updated: Date.now() }; cutDocs().push(d); S.cutDocId = d.id; save(); renderCut(); setTimeout(() => { $('#cxName')?.select(); }); }
 // Doc settings (Doc → Doc settings…): font, sizes and heading looks, kept in S.settings.cutDoc.
 const CX_FONTS = [['app', 'Podium’s font', 'var(--sans)'], ['times', 'Times New Roman', "'Times New Roman',Times,serif"], ['calibri', 'Calibri', 'Calibri,Carlito,Arial,sans-serif'], ['arial', 'Arial', 'Arial,Helvetica,sans-serif'], ['georgia', 'Georgia', 'Georgia,serif']];
@@ -555,7 +562,7 @@ function cxDocVars() {
 }
 function cxDocSettings() {
   const o = cxDocSet(), opt = (v, list) => list.map(([k, n]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${n}</option>`).join('');
-  openDrawer(`<div class="lbl">Card cutter</div><h2>Doc settings</h2>
+  openDrawer(`<div class="lbl">Docs</div><h2>Doc settings</h2>
     <label><span class="lbl">Font</span><select data-cds="font">${opt(o.font, CX_FONTS)}</select></label>
     <label><span class="lbl">Card text size</span><select data-cds="size">${opt(o.size, [10, 10.5, 11, 12, 13, 14].map(n => [n, n + ' pt' + (n === 11 ? ' (standard)' : '')]))}</select></label>
     <label><span class="lbl">Line spacing</span><select data-cds="line">${opt(o.line, [[1, 'Single'], [1.15, '1.15'], [1.3, '1.3 (standard)'], [1.5, '1.5'], [2, 'Double']])}</select></label>
@@ -572,7 +579,7 @@ function cxDocSettings() {
 }
 function cxSaveAs() {
   const d = cutCur();
-  openDrawer(`<div class="lbl">Card cutter</div><h2>Save as</h2><label><span class="lbl">File name</span><input id="cxSAN" value="${esc(d.name)}"></label>
+  openDrawer(`<div class="lbl">Docs</div><h2>Save as</h2><label><span class="lbl">File name</span><input id="cxSAN" value="${esc(d.name)}"></label>
     <p class="note">Saves a Word file to your Downloads. To add one card to a Word file in your Files folders, use Save to a Word file on the card.</p>
     <div class="actions"><button class="btn solid" id="cxSAGo">Save as Word</button></div>`, 'cxsaveas');
   setTimeout(() => $('#cxSAN').select());
@@ -657,7 +664,7 @@ async function cxSendCM() {
 function cxToNote() {
   const c = cxNeedCard(); if (!c) return; const card = cxCardOf(c);
   const list = (S.notes || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  openDrawer(`<div class="lbl">Card cutter</div><h2>Copy to a note</h2>
+  openDrawer(`<div class="lbl">Docs</div><h2>Copy to a note</h2>
     <p class="note">The card goes at the end of the note, with its underlining and highlighting.</p>
     <div class="cxnotes"><button class="btn solid" data-cxnote="">+ A new note</button>${list.map(n => `<button class="btn" data-cxnote="${esc(n.id)}">${esc(typeof ntTitle === 'function' ? ntTitle(n) : n.title || 'Untitled')}</button>`).join('')}</div>`, 'cxnote');
   drawer.onclick = e => {
@@ -675,7 +682,7 @@ function cxSaveFile() {
   const c = cxNeedCard(); if (!c) return; const card = cxCardOf(c);
   if (!card.tag) return toast('Write a tag first');
   const fl = cx.files || { folders: [], files: [] };
-  openDrawer(`<div class="lbl">Card cutter</div><h2>Save to a Word file</h2>
+  openDrawer(`<div class="lbl">Docs</div><h2>Save to a Word file</h2>
     ${fl.folders.length ? `<p class="note">Adds the card to the end of a Word file in your Files folders, or makes a new file. A copy of the file as it was is kept first.</p>
     <label><span class="lbl">Word file (pick one, or type a new name)</span><input id="cxF" list="cxFL" value="${esc(cx.file || '')}" autocomplete="off" spellcheck="false"></label>
     <datalist id="cxFL">${fl.files.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
@@ -699,7 +706,7 @@ function cxSaveFile() {
 // Cite details: write the cite again from its parts.
 function cxDetails() {
   const c = cxNeedCard(); if (!c) return;
-  openDrawer(`<div class="lbl">Card cutter</div><h2>Cite details</h2>
+  openDrawer(`<div class="lbl">Docs</div><h2>Cite details</h2>
     <p class="note">Fill these in and the cite under the tag is written again, with the author and year as the cite.</p>
     <label><span class="lbl">Authors (one per line)</span><textarea id="cdA" rows="2"></textarea></label>
     <label><span class="lbl">Qualifications</span><input id="cdQ" placeholder="Professor of economics at …"></label>
@@ -769,7 +776,7 @@ async function cxCopyAll() {
 // Flow it: every tag (with its author and year) and analytic goes into the current speech on the open round.
 function cxFlow() {
   if (typeof curFlow !== 'function' || typeof flowDoc !== 'function') return;
-  const f = curFlow(); if (!f) { go('flow'); return toast('Start a round first, then Flow it again from the Card cutter'); }
+  const f = curFlow(); if (!f) { go('flow'); return toast('Start a round first, then Flow it again from Docs'); }
   const items = [];
   for (const b of cxEd().children) {
     const lv = CX_BLOCK[b.tagName], t = b.textContent.replace(/\s+/g, ' ').trim(); if (!lv || !t) continue;
@@ -786,6 +793,7 @@ function cxFlow() {
 /* --- events --- */
 document.addEventListener('click', e => {
   if (!cxLive()) return;
+  const dx = e.target.closest('[data-cxdel]'); if (dx) return cxDelDoc(cutDocs().find(x => x.id === dx.dataset.cxdel));
   const dk = e.target.closest('[data-cxdoc]'); if (dk) { S.cutDocId = dk.dataset.cxdoc; save(); return renderCut(); }
   const og = e.target.closest('[data-cxgo]');
   if (og) { const b = cxEd().children[+og.dataset.cxgo]; if (b) { b.scrollIntoView({ block: 'start', behavior: 'smooth' }); const r = document.createRange(); r.selectNodeContents(b); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); cxEd().focus({ preventScroll: true }); } return; }
@@ -823,8 +831,7 @@ document.addEventListener('click', e => {
   if (a === 'copyall') return cxCopyAll();
   if (a === 'flow') return cxFlow();
   if (a === 'del') {
-    const d = cutCur(); if (!confirm(`Delete “${d.name}”? This can’t be undone. Download it as Word first if you want a copy.`)) return;
-    S.cutDocs = cutDocs().filter(x => x !== d); if (S.cutSpeech === d.id) S.cutSpeech = ''; S.cutDocId = ''; save(); cx.docId = ''; return renderCut();
+    return cxDelDoc(cutCur());
   }
   if (a === 'fetch') return cxFetch();
   if (a === 'paste') return cxPasteArticle();

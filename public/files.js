@@ -73,7 +73,7 @@ function fcardRow(c, i) {
       ${!open && c.snippet ? `<div class="fssnip">${fmark(esc(c.snippet))}</div>` : ''}</div>
     </div>
     ${open ? `<div class="fsbody">${open === 1 ? 'Loading…' : open.error ? esc(open.error) : cardBox(open)}
-      <div class="actions"><button class="btn solid" data-fcopy="${i}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-fcut="${i}">Add to Card cutter</button>` : ''}<button class="btn" data-fofile="${i}">Open file</button><button class="btn" data-freveal="${i}">Show in folder</button></div></div>` : ''}
+      <div class="actions"><button class="btn solid" data-fcopy="${i}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-fcut="${i}">Add to Docs</button>` : ''}<button class="btn" data-fofile="${i}">Open file</button><button class="btn" data-freveal="${i}">Show in folder</button></div></div>` : ''}
   </div>`;
 }
 function ffileRow(f, i) {
