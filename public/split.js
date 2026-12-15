@@ -107,20 +107,16 @@
   }, true);
 
   // hook in: after every page change, Flow render and Docs render
-  const go0 = go;
-  go = function () { const r = go0.apply(this, arguments); fdApply(); return r; };
+  AFTER_GO.push(() => fdApply());
   const rf0 = renderFlow;
   renderFlow = function () { const r = rf0.apply(this, arguments); fdButton(); return r; };
   RENDERERS.flow = renderFlow;
   const rc0 = renderCut;
   renderCut = function () { const r = rc0.apply(this, arguments); fdBar(); return r; };
   RENDERERS.cut = renderCut;
-  const items0 = cmdkItems;
-  cmdkItems = function () {
-    const out = items0.apply(this, arguments);
-    if (pageOn('cut')) out.push({ kind: 'Do', name: st().flowDoc ? 'Hide the doc beside the flow' : 'Show a doc beside the flow', sub: 'Flow', run: () => fdToggle(), key: 'Alt+D', also: 'split side by side speech doc card cutter flow' });
-    return out;
-  };
+  (window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => {
+    if (pageOn('cut')) add('Do', st().flowDoc ? 'Hide the doc beside the flow' : 'Show a doc beside the flow', 'Flow', () => fdToggle(), 'Alt+D', 'split side by side speech doc card cutter flow');
+  });
   window.fdToggle = fdToggle;
   setTimeout(fdApply);
 })();

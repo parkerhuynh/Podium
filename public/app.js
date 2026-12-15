@@ -230,13 +230,17 @@ function applyPages() {
   for (const v of ['map', 'cut']) { const b = $(`.nav .v[data-view="${v}"]`); if (b) b.hidden = !pageOn(v); }
   labelNavKeys();
 }
+// run after each page change, with the page left and its element
+const AFTER_GO = [];
 function go(v) {
+  const from = ui.view, fromEl = $('.view.on');
   if (v === 'prep') v = pageOn('cut') ? 'cut' : 'home'; // the old Debate prep page is now Docs
   ui.view = v;
   $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   renderView();
+  AFTER_GO.forEach(f => f(from, fromEl));
 }
 const RENDERERS = {};
 function renderView() {
