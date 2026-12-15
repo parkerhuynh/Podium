@@ -1297,6 +1297,7 @@ function flowColorNow(k) {
 const flowStyleNow = () => { const f = S.settings.flowStyle; if (f) return f === 'plain' ? '' : f; return ({ modern: 'modern', soft: 'modern', paper: 'paper', terminal: 'terminal' })[typeof uiPack === 'function' ? uiPack() : ''] || ''; };
 function applyFlowLook() {
   document.documentElement.classList.toggle('ftopshow', !!S.settings.flowTopShow);
+  document.documentElement.classList.toggle('ftophide', !!S.settings.flowTopHide);
   const el = $('#v-flow'); if (!el) return;
   const c = S.settings.flowColors || {}, dark = document.documentElement.dataset.theme === 'dark';
   for (const [k] of FLOW_COLORS) { const v = c[k] && (c[k][dark ? 'dark' : 'light'] || c[k].light); if (v) el.style.setProperty('--' + k, v); else el.style.removeProperty('--' + k); }
@@ -1891,7 +1892,7 @@ async function openFlowSettings() {
     <label><span class="lbl">Number arguments (1, 2, 3; responses to one argument 1a, 1b)</span>${seg('fnum', [['off', 'Off'], ['on', 'On']], st.flowNumber ? 'on' : 'off')}</label>
     <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'Show'], ['off', 'Hide (more room)']], st.flowPanel === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
-    <label><span class="lbl">Round bar at the top (round, + Round, Share, Save, More)</span>${seg('ftopshow', [['hover', 'Show when I point at it'], ['always', 'Always show']], st.flowTopShow ? 'always' : 'hover')}</label>
+    <label><span class="lbl">Round bar at the top (round, + Round, Share, Save, More)</span>${seg('ftopshow', [['hover', 'Show when I point at it'], ['always', 'Always show'], ['hide', 'Hide']], st.flowTopHide ? 'hide' : st.flowTopShow ? 'always' : 'hover')}</label>
     <label><span class="lbl">Cross-ex notes (a notes box during each CX, saved with the round)</span>${seg('fcx', [['off', 'Off'], ['on', 'On']], st.flowCx ? 'on' : 'off')}</label>
     <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
@@ -1908,7 +1909,7 @@ async function openFlowSettings() {
     <p class="note">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p>
     <div><div class="lbl h">~ sends to your CardMirror speech doc</div>
       <p class="note">Select boxes on the flow and press <b>~</b>: the sheet’s name goes into CardMirror’s speech doc as a block heading, with each box under it as an analytic (header boxes come in as tags). CardMirror must be open with a speech doc marked. The first time, CardMirror asks whether to allow Podium: pick <b>Always Allow</b>.</p>
-      <label><span class="lbl">Send the sheet name as a heading</span>${seg('fcmhead', [['on', 'On'], ['off', 'Off']], st.cmHeading === false ? 'off' : 'on')}</label>
+      <label><span class="lbl">Send a heading (Sheet---Speech #1)</span>${seg('fcmhead', [['on', 'On'], ['off', 'Off']], st.cmHeading === false ? 'off' : 'on')}</label>
       <p class="note">To flow what you copied in Verbatim or CardMirror instead, press <b>${MOD}⇧V</b> on the flow.</p></div>`, 'flowsettings');
   const reflow = () => { save(); if (ui.view === 'flow') renderFlow(); };
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); reflow(); });
@@ -1918,7 +1919,7 @@ async function openFlowSettings() {
   segSet('fextc', v => { st.extendCopy = v === 'on'; });
   segSet('fsound', v => { st.flowSound = v === 'on'; });
   segSet('fcx', v => { st.flowCx = v === 'on'; });
-  segSet('ftopshow', v => { st.flowTopShow = v === 'always'; document.documentElement.classList.toggle('ftopshow', st.flowTopShow); });
+  segSet('ftopshow', v => { st.flowTopShow = v === 'always'; st.flowTopHide = v === 'hide'; document.documentElement.classList.toggle('ftopshow', st.flowTopShow); document.documentElement.classList.toggle('ftophide', st.flowTopHide); });
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
   segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
   $('#fsMacros').addEventListener('click', openMacros);
@@ -1958,7 +1959,14 @@ async function sendToSpeech() {
   const keys = rangeKeys(true).map(k => k.split(':').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   if (!keys.length) return toast('Select the boxes to send, then press ~');
   const items = [];
-  if (S.settings.cmHeading !== false && (sh.name || '').trim()) items.push({ role: 'block', text: sh.name.trim() });
+  // Heading: "Sheet---Speech #n", n counting each send from this sheet in that speech
+  let head = '', sp = '';
+  if (S.settings.cmHeading !== false && (sh.name || '').trim()) {
+    sp = colName(f, keys[keys.length - 1][1]);
+    sh.cmN = sh.cmN || {};
+    head = `${sh.name.trim()}---${sp} #${(sh.cmN[sp] || 0) + 1}`;
+    items.push({ role: 'block', text: head });
+  }
   for (const [r, c] of keys) {
     const k = cellKey(r, c), t = (sh.cells[k] || '').replace(/\s*\n\s*/g, ' ').trim();
     if (!t) continue;
@@ -1968,9 +1976,11 @@ async function sendToSpeech() {
     items.push({ role: sh.head && sh.head[k] ? 'tag' : 'analytic', text: src ? `AT: ${src.slice(0, 80)} — ${t}` : t });
   }
   let res; try { res = await api('POST', './api/cardmirror/speech', { items }); } catch { res = { ok: false, error: 'podium' }; }
+  const bump = () => { if (head) { sh.cmN[sp] = (sh.cmN[sp] || 0) + 1; flowEdited(); } };
+  if (res && res.ok && !res.pending) bump();
   const n = keys.length, what = `${n} ${n === 1 ? 'box' : 'boxes'}`;
   // CardMirror isn't open: Docs' speech doc takes them instead, if you have one
-  if (res && !res.ok && res.error === 'not-running' && typeof cutSpeechItems === 'function') { const nm = cutSpeechItems(items); if (nm) { announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to “${nm}” in Docs`); } }
+  if (res && !res.ok && res.error === 'not-running' && typeof cutSpeechItems === 'function') { const nm = cutSpeechItems(items); if (nm) { bump(); announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to “${nm}” in Docs`); } }
   if (res && res.ok && res.pending) { announce('Waiting for approval in CardMirror'); return toast('CardMirror is asking whether to allow Podium. Pick Always Allow and it goes in'); }
   if (res && res.ok) { announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to ${res.title ? '“' + res.title + '”' : 'your speech doc'}`); }
   const msg = {

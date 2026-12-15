@@ -148,7 +148,7 @@ const ICONS = {
   online: '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/>',
   inperson: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
   hybrid: '<rect x="2" y="5" width="11" height="8" rx="1"/><path d="M5 17h5M7.5 13v4"/><path d="M17.5 20s-4-3.7-4-7a4 4 0 0 1 8 0c0 3.3-4 7-4 7z"/>',
-  cut: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 19M8.6 15.4 20 5"/>',
+  cut: '<path d="M5 2.5h9.5L19 7v14.5H5z"/><path d="M14.5 2.5V7H19"/><rect x="7.5" y="9.3" width="9" height="2.6" rx=".6" fill="currentColor" stroke="none"/><path d="M8 14.5h3.5M13.5 14.5H16M8 18h8"/>',
   trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 21h8M9 18h6"/>',
   files: '<path d="M3 6h7l2 2h9v12H3z"/><circle cx="12" cy="14" r="2.6"/><path d="M14 16l2.5 2.5"/>',
   doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
@@ -712,9 +712,24 @@ function renderTracker() {
     if (tot >= 180000) bars += `<text x="${X + w / 2}" y="${y - 5}" text-anchor="middle">${(tot / 3600000).toFixed(1)}</text>`;
     bars += `<text x="${X + w / 2}" y="${H - 6}" text-anchor="middle" ${x.d === td ? 'font-weight="700"' : 'opacity=".6"'}>${'SMTWTFS'[dt.getDay()]} ${dt.getDate()}</text>`;
   });
-  $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between"><span>Last 14 days · hours</span><span class="legend2">${[...Array(nC)].map((_, i) => `<span>${swatch(i)}${esc(catLabel(i))}</span>`).join('')}</span></div>
-    <svg viewBox="0 0 ${W} ${H}"><defs>${PATTERN_DEFS}</defs>
-    <line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>${data.some(x => x.v.some(Boolean)) ? '' : '<div class="chartempty">No hours in the last 14 days.<br>Press Start above, or add time by hand below.</div>'}`;
+  // Settings: the chart as a circle (S.settings.trackChart = 'ring'): 14-day hours by category around a ring, total inside
+  const ring = S.settings.trackChart === 'ring';
+  let svg = `<svg viewBox="0 0 ${W} ${H}"><defs>${PATTERN_DEFS}</defs><line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>`;
+  if (ring) {
+    const sums = [...Array(nC)].map((_, i) => data.reduce((a, x) => a + x.v[i], 0)), all = sums.reduce((a, b) => a + b, 0);
+    const cx = W / 2, cy = H / 2, R = 78, r = 50, pt = (a, rad) => `${(cx + rad * Math.sin(a)).toFixed(2)} ${(cy - rad * Math.cos(a)).toFixed(2)}`;
+    let a0 = 0, arcs = '';
+    sums.forEach((ms, ci) => {
+      if (!all || !ms) return;
+      const a1 = a0 + ms / all * Math.PI * 2 - (ms === all ? 1e-4 : 0), big = a1 - a0 > Math.PI ? 1 : 0;
+      arcs += `<path d="M${pt(a0, R)}A${R} ${R} 0 ${big} 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 ${big} 0 ${pt(a0, r)}Z" ${catFill(ci)}><title>${esc(catLabel(ci))}: ${fmtHM(ms)}</title></path>`;
+      a0 = a1;
+    });
+    svg = `<svg viewBox="0 0 ${W} ${H}" class="tring"><defs>${PATTERN_DEFS}</defs><circle cx="${cx}" cy="${cy}" r="${(R + r) / 2}" fill="none" stroke="currentColor" stroke-opacity=".12" stroke-width="${R - r}"/>${arcs}
+      <text x="${cx}" y="${cy + 2}" text-anchor="middle" style="font-size:20px;font-weight:700">${fmtHM(all)}</text><text x="${cx}" y="${cy + 18}" text-anchor="middle" opacity=".6">14 days</text></svg>`;
+  }
+  $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Last 14 days · hours</span><span class="legend2">${[...Array(nC)].map((_, i) => `<span>${swatch(i)}${esc(catLabel(i))}</span>`).join('')}<span class="seg tchart" role="group" aria-label="Chart shape"><button type="button" data-tchart="bars" class="${ring ? '' : 'on'}">Bars</button><button type="button" data-tchart="ring" class="${ring ? 'on' : ''}">Circle</button></span></span></div>
+    ${svg}${data.some(x => x.v.some(Boolean)) ? '' : '<div class="chartempty">No hours in the last 14 days.<br>Press Start above, or add time by hand below.</div>'}`;
 
   // log
   const byDay = {};
@@ -1638,6 +1653,7 @@ function bindStatic() {
   $('#tLabel').addEventListener('input', e => { if (S.timer) { S.timer.label = e.target.value; save(); } });
   $('#tCat').addEventListener('click', () => { if (S.timer) { S.timer.cat = segVal($('#tCat')); save(); } });
   $('#navTimer').onclick = () => go('tracker');
+  $('#chart').addEventListener('click', e => { const b = e.target.closest('[data-tchart]'); if (!b) return; S.settings.trackChart = b.dataset.tchart; save(); renderTracker(); });
   $('#goal').oninput = e => { S.settings.weeklyGoal = Number(e.target.value) || 0; save(); renderTracker(); };
   $('#manual').addEventListener('submit', e => {
     e.preventDefault(); const f = e.target; const d = parseYmd(f.date.value); d.setHours(12);
