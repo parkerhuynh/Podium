@@ -24,8 +24,8 @@ const cxKeyLabel = k => (CX_MAC ? '⌘' : 'Ctrl+') + k;
 // The guide's text macros are on Ctrl (on a Mac too, so ⌘ keeps its usual jobs). On Windows, Ctrl+R reloads and
 // Ctrl+A selects all, so those two add Shift there.
 const cxMacroKey = L => 'Ctrl+' + (!CX_MAC && (L === 'R' || L === 'A') ? '⇧' : '') + L;
-// inline flags, as on cards elsewhere in Podium: 1 underline, 2 bold (with underline: emphasis), 4 highlight; and here 8 cite, 16 shrunk
-const CX_CLS = [[1, 'u'], [2, 'b'], [4, 'hl'], [8, 'ct'], [16, 'sm']];
+// inline flags, as on cards elsewhere in Podium: 1 underline, 2 bold (with underline: emphasis), 4 highlight; and here 8 cite, 16 shrunk, 32 old read (gray, after a rehighlight)
+const CX_CLS = [[1, 'u'], [2, 'b'], [4, 'hl'], [8, 'ct'], [16, 'sm'], [32, 'og']];
 const cxCls = f => CX_CLS.filter(([b]) => f & b).map(([, c]) => c).join(' ');
 
 /* --- the doc --- */
@@ -311,7 +311,8 @@ function renderCut() {
       <div class="cxstack c2">${sk('plain', 'Paste', 'Paste plain text (F2)', 'data-cxk')}${sk('cond', 'Condense', 'Condense (F3)', 'data-cxk')}${sk('shrink', 'Shrink', 'Shrink what isn’t underlined (' + K('/') + ')', 'data-cxk')}${sk('find', 'Find', 'Find (' + K('F') + ')')}</div>
       <nav class="cxmenus" aria-label="Doc menus">
         ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', (CX_MAC ? '⌥' : 'Alt+') + 'R'), item('docset', 'Doc settings…', ''), item('zout', 'Zoom out', (CX_MAC ? '⌥' : 'Alt+') + '−'), item('zin', 'Zoom in', (CX_MAC ? '⌥' : 'Alt+') + '+'), ...[0.5, 0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
-        ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', '')])}
+        ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', ''), '<hr>', item('rehl', 'Rehighlight: old read turns gray', '')])}
+        ${menu('Check', [item('check', 'Check this doc…', ''), item('compare', 'Compare with another doc…', ''), '<hr>', item('tpl', 'New doc from a template…', '')])}
       </nav>
       <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
     </div>
@@ -341,7 +342,7 @@ function renderCut() {
 }
 function cxStat() {
   const el = $('#cxStat'), ed = cxEd(); if (!el || !ed) return;
-  let cards = 0, hl = 0; for (const b of ed.children) { if (b.tagName === 'H4' && !b.classList.contains('an')) cards++; }
+  let cards = 0, hl = 0; for (const b of ed.children) { if (b.tagName === 'H4' && !b.classList.contains('an') && !/^\s*\[CUT\]/i.test(b.textContent)) cards++; }
   for (const s of ed.querySelectorAll('.hl')) hl += (s.textContent.match(/\S+/g) || []).length;
   const words = (ed.textContent.match(/\S+/g) || []).length, pl = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
   el.textContent = [pl(words, 'word'), pl(cards, 'card'), hl ? `${pl(hl, 'word')} highlighted · about ${Math.max(1, Math.round(hl / 4.5))} s to read` : ''].filter(Boolean).join(' · ');
@@ -434,14 +435,15 @@ function cutCiteOf(src) {
 }
 function cxArticle(src, paras, runs) {
   if (!cxShown()) go('cut');
-  const card = { tag: '', citeRuns: cutCiteOf(src), runs: [] };
+  const slot = cxCaretBlock() || cx.lastBlock, fill = slot && slot.isConnected && slot.tagName === 'H4' && /^\s*\[CUT\]/i.test(slot.textContent) ? slot : null;
+  const card = { tag: fill ? fill.textContent.replace(/^\s*\[CUT\]\s*/i, '') : '', citeRuns: cutCiteOf(src), runs: [] };
   paras.forEach((t, i) => { if (i) card.runs.push([0, '\n']); if (runs && runs[i] && runs[i].length) card.runs.push(...runs[i]); else card.runs.push([0, t]); });
   const html = cxCardHTML(card).replace(/ class="sm"/g, '').replace(/ class="([^"]*?) sm"/g, ' class="$1"');
   $('[data-hint]', cxEd())?.remove();
-  const tag = cxInsertAfterCard(html);
+  let tag; if (fill) { cxSnap(true); fill.insertAdjacentHTML('afterend', html); tag = fill.nextElementSibling; fill.remove(); } else tag = cxInsertAfterCard(html);
   cxStore(); cxOutline();
   if (tag) { tag.scrollIntoView({ block: 'center' }); const r = document.createRange(); r.selectNodeContents(tag); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); cxEd().focus(); }
-  toast(`Got ${paras.length} paragraphs. Type the tag, then cut.${src.authors && src.authors.length ? '' : ' No author found: fix the cite, or Format → Write the cite from its parts.'}`, 5000);
+  toast(`Got ${paras.length} paragraphs. ${fill ? 'It filled the [CUT] slot. Now cut it.' : 'Type the tag, then cut.'}${src.authors && src.authors.length ? '' : ' No author found: fix the cite, or Format → Write the cite from its parts.'}`, 5000);
 }
 async function cxFetch() {
   const url = $('#cxUrl').value.trim(); if (!url) return $('#cxUrl').focus();
@@ -895,6 +897,7 @@ document.addEventListener('click', e => {
   if (a === 'save') return cxSaveFile();
   if (a === 'details') return cxDetails();
   if (a === 'prevcite') return cxPrevCite();
+  if (typeof cutCheckDo === 'function') cutCheckDo(a);
 });
 // keep the toolbar from taking the selection out of the doc
 document.addEventListener('mousedown', e => { if (cxLive() && e.target.closest('.cxribbon button, .cxribbon .cxb, .cxzoom button, .cxmenus summary, .cxmenuin button, #cxBar [data-cx]')) e.preventDefault(); });
@@ -935,6 +938,7 @@ document.addEventListener('change', e => {
 document.addEventListener('selectionchange', () => {
   if (!cutHere()) return;
   const b = cxCaretBlock(); if (!b) return;
+  cx.lastBlock = b;
   const k = cxStyleOf(b); $$('#v-cut .cxgrid.g3 .cxsty').forEach(x => x.classList.toggle('on', x.dataset.cxk === k));
   const sp = cutDocs().find(x => x.id === S.cutSpeech); if (sp && sp.id === cx.docId) sp.caret = [...cxEd().children].indexOf(b);
   const c = cxCardAt(b); if (c && cx.lastCard && c.tag === cx.lastCard.tag) return;
