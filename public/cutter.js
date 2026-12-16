@@ -163,9 +163,18 @@ function cxWordSel(sel) { // nothing selected: the word at the cursor
   while (s > 0 && /\S/.test(t[s - 1])) s--; while (e < t.length && /\S/.test(t[e])) e++;
   return s < e ? { a: [sel.a[0], s], b: [sel.a[0], e] } : null;
 }
+// The highlighter, on or off (like Word's): with nothing selected, the highlight button turns it on, and then every bit of text
+// you select gets highlighted until you click the button again or press Esc.
+function cxPen(on) {
+  cx.pen = !!on; $('#v-cut .cxhlbtn')?.classList.toggle('on', cx.pen); $('#v-cut .cxhlbtn')?.setAttribute('aria-pressed', String(cx.pen));
+  cxEd()?.classList.toggle('pen', cx.pen);
+  toast(cx.pen ? 'Highlighter on: select text to highlight it. Click the highlight button again (or Esc) to stop.' : 'Highlighter off', cx.pen ? 4000 : 1500);
+}
+document.addEventListener('mouseup', () => { if (!cx.pen || ui.view !== 'cut') return; setTimeout(() => { const s = getSelection(); if (s && !s.isCollapsed && cxEd()?.contains(s.anchorNode)) cxMark('h'); }); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && cx.pen && ui.view === 'cut') cxPen(false); });
 function cxMark(op) {
   cxDo(sel => {
-    if (!sel) { toast('Click in the doc first'); return false; }
+    if (!sel) { if (op === 'h') cxPen(!cx.pen); else toast('Click in the doc first'); return false; }
     const collapsed = sel.a[0] === sel.b[0] && sel.a[1] === sel.b[1];
     if (collapsed && op === 'c') { // the guide's cite: author and year, up to the bracket
       const blk = cxEd().children[sel.a[0]], tx = blk ? blk.textContent : '';
@@ -173,7 +182,7 @@ function cxMark(op) {
       if (m && m[1].trim()) { const st = tx.indexOf(m[1]); sel = { a: [sel.a[0], st], b: [sel.a[0], st + m[1].length] }; }
       else { sel = cxWordSel(sel); if (!sel) return false; }
     } else if (collapsed && op === 'uncm') { const blk = cxEd().children[sel.a[0]]; sel = { a: [sel.a[0], 0], b: [sel.a[0], blk ? blk.textContent.length : 0] }; }
-    else if (collapsed) { if (op === 'h') { toast('Select the words to highlight'); return false; } sel = cxWordSel(sel); if (!sel) return false; }
+    else if (collapsed) { if (op === 'h') { cxPen(!cx.pen); return false; } sel = cxWordSel(sel); if (!sel) return false; }
     const blocks = [...cxEd().children], spans = [];
     for (let i = sel.a[0]; i <= sel.b[0]; i++) if (blocks[i] && blocks[i].tagName === 'P') spans.push([i, i === sel.a[0] ? sel.a[1] : 0, i === sel.b[0] ? sel.b[1] : Infinity]);
     if (!spans.length) { toast('That works on card text, not headings'); return false; }
@@ -490,8 +499,9 @@ function renderCut() {
       <div class="cxgrid g2" role="group" aria-label="Text styles">
         <button class="cxsty cxsty-c" data-cxk="c" title="Cite (F1)">Cite</button><button class="cxsty cxsty-e" data-cxk="e" title="Emphasis (F10)">Emphasis</button>
         <button class="cxsty cxsty-u" data-cxk="u" title="Underline (F9)">Underline</button><button class="cxsty cxsty-x" data-cxk="x" title="Clear (F12)">Clear</button></div>
-      <button class="cxhlbtn" data-cxk="h" title="Highlight (F8)"><span class="cxhlA">ab</span><span class="cxhlbar"></span></button>
+      <button class="cxhlbtn ${cx.pen ? 'on' : ''}" data-cxk="h" aria-pressed="${!!cx.pen}" title="Highlight (F8). With nothing selected, turns the highlighter on or off"><span class="cxhlA">ab</span><span class="cxhlbar"></span></button>
       <details class="cxmenu cxhlpick"><summary title="Highlight color" aria-label="Highlight color"></summary><div class="cxmenuin" role="menu">${Object.entries(HL_COLORS).filter(([, v]) => v[0]).map(([k, v]) => `<button class="cxmi" role="menuitem" data-cxhl="${k}"><span><span class="cxhlsw" style="background:${v[0]}"></span>${hlName() === k ? '✓ ' : ''}${v[2]}</span></button>`).join('')}</div></details>
+      <select class="cxfontsel" data-cxfont aria-label="Doc font" title="Doc font">${CX_FONTS.map(([k, n]) => `<option value="${k}" ${k === cxDocSet().font ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <div class="cxstack">${sk('fbig', 'A▲', 'Bigger card text')}${sk('fsmall', 'A▼', 'Smaller card text')}</div>
       <details class="cxmenu cxfcpick"><summary title="Font color" aria-label="Font color"><span class="cxfcA">A</span><span class="cxfcbar"></span></summary><div class="cxmenuin" role="menu">${CX_FC.map((c, k) => `<button role="menuitem" data-cxk="fc${k}"><span><span class="cxhlsw" style="background:${c ? '#' + c[1] : 'transparent'}"></span>${c ? c[0] : 'Automatic (no color)'}</span></button>`).join('')}</div></details>
       <div class="cxgrid g3 cxfmt" role="group" aria-label="More text styles">${sk('st', '<s>S</s>', 'Strikethrough', 'data-cxk')}${sk('sp', 'x²', 'Superscript', 'data-cxk')}${sk('sb', 'x₂', 'Subscript', 'data-cxk')}${sk('lo', '1.', 'Numbered list', 'data-cxl')}${sk('la', 'a)', 'Lettered list', 'data-cxl')}${sk('lu', '•', 'Bulleted list', 'data-cxl')}</div>
@@ -790,8 +800,8 @@ function cxDelDoc(d) {
 }
 function cxNewDoc() { const d = { id: uid(), name: 'New doc', html: '', created: Date.now(), updated: Date.now() }; cutDocs().push(d); S.cutDocId = d.id; save(); renderCut(); setTimeout(() => { $('#cxName')?.select(); }); }
 // Doc settings (Doc → Doc settings…): font, sizes and heading looks, kept in S.settings.cutDoc.
-const CX_FONTS = [['app', 'Podium’s font', 'var(--sans)'], ['times', 'Times New Roman', "'Times New Roman',Times,serif"], ['calibri', 'Calibri', 'Calibri,Carlito,Arial,sans-serif'], ['arial', 'Arial', 'Arial,Helvetica,sans-serif'], ['georgia', 'Georgia', 'Georgia,serif']];
-const CX_DOC0 = { font: 'app', size: 11, line: 1.3, pocketBox: true, pocketW: 3, hatDouble: true, an: '#1f3864', ut: '#385623' };
+const CX_FONTS = [['calibri', 'Calibri', 'Calibri,Carlito,Arial,sans-serif'], ['times', 'Times New Roman', "'Times New Roman',Times,serif"], ['arial', 'Arial', 'Arial,Helvetica,sans-serif'], ['cambria', 'Cambria', 'Cambria,Georgia,serif'], ['georgia', 'Georgia', 'Georgia,serif'], ['garamond', 'Garamond', "Garamond,'EB Garamond',Georgia,serif"], ['verdana', 'Verdana', 'Verdana,Geneva,sans-serif'], ['app', 'Podium’s font', 'var(--sans)']];
+const CX_DOC0 = { font: 'calibri', size: 11, line: 1.3, pocketBox: true, pocketW: 3, hatDouble: true, an: '#1f3864', ut: '#385623' };
 const cxDocSet = () => ({ ...CX_DOC0, ...((S.settings || {}).cutDoc || {}) });
 function cxDocVars() {
   const o = cxDocSet(), f = (CX_FONTS.find(x => x[0] === o.font) || CX_FONTS[0])[2];
@@ -1168,6 +1178,7 @@ document.addEventListener('paste', e => {
   const one = !/\n\s*\n/.test(text.trim()) && !/\n/.test(text.trim()) ? text : null;
   cxInsertHTML(cxPlainHTML(text), one);
 });
+document.addEventListener('change', e => { const f = e.target.closest && e.target.closest('[data-cxfont]'); if (!f) return; S.settings.cutDoc = { ...cxDocSet(), font: f.value }; save(); const ed = cxEd(); if (ed) { ed.style.cssText = cxDocVars(); ed.focus(); } });
 document.addEventListener('change', e => {
   if (e.target.id === 'cxFileIn') { [...e.target.files].slice(0, 40).forEach(cxOpenFile); e.target.value = ''; } // several at once: each Word file becomes a doc
   if (e.target.id === 'cxImgIn') { cxPicture(e.target.files[0]); e.target.value = ''; }
