@@ -1032,7 +1032,7 @@ function newTopicBoard() {
 // by season, and search on this computer with no internet. Live: openCaselist's own search, signed in with Tabroom.
 const CL = { arch: null, live: null, lists: null, poll: null };
 // My folder (the connected folder's cards) is the default once a folder is connected, and the only source in the browser version
-const clSrc = () => window.PODIUM_WEB ? 'folder' : ['live', 'logos', 'folder', 'archive'].includes(ui.cardSrc) ? ui.cardSrc : (S.settings.searchFolders || []).length ? 'folder' : 'archive';
+const clSrc = () => window.PODIUM_WEB ? 'folder' : ['live', 'logos', 'folder', 'archive', 'all'].includes(ui.cardSrc) ? ui.cardSrc : (S.settings.searchFolders || []).length ? 'folder' : 'archive';
 const isLogos = id => !String(id).includes(':');
 const isFolder = id => String(id).startsWith('fo:'); // Logos ids are hex; archive ids are list:piece:row
 const fmtMB = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
@@ -1060,6 +1060,7 @@ function clBar() {
   $$('#cardSrc button').forEach(b => b.classList.toggle('on', b.dataset.v === clSrc()));
   $('#v-cards').dataset.src = clSrc();
   if (clSrc() === 'folder') { el.innerHTML = pwFolderBar(); return; }
+  if (clSrc() === 'all') { el.innerHTML = `Searching every source at once: your folder, your openCaselist archive, Logos${CL.live && CL.live.signedIn ? ' and openCaselist live' : ''}. A source that doesn’t answer is skipped. Haku has no search Podium can use: <a href="${esc('https://haku.cards/search?q=' + encodeURIComponent(ui.cardQ || '').replace(/%20/g, '+'))}" target="_blank" rel="noopener">search Haku ↗</a>`; return; }
   if (clSrc() === 'archive') {
     const a = CL.arch; if (!a) { el.innerHTML = 'Loading your archive…'; return; }
     const have = Object.values(a.have), rows = have.reduce((n, h) => n + h.rows, 0);
@@ -1188,18 +1189,21 @@ function renderCards() {
   if (!CL.arch) clRefresh();
   if (clSrc() === 'live' && !CL.live) clLiveRefresh();
   const r = ui.cardRes, el = $('#cardResults'); el.classList.add('fsres');
+  if ((!r || r.src !== clSrc()) && clSrc() === 'all') { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>Search everywhere</b><span>Your folder, your archive, Logos and openCaselist together. Sources that don’t load are skipped.</span></div>`; return; }
   if ((!r || r.src !== clSrc()) && clSrc() === 'folder') { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>Search your folder</b><span>Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly. Only cards show here.</span></div>`; return; }
   if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>${clSrc() === 'live' ? 'Search openCaselist' : clSrc() === 'logos' ? 'Search Logos + Haku' : 'Search your card archive'}</b><span>${clSrc() === 'live' ? 'Look up a team, a school or words in their disclosed files.' : clSrc() === 'logos' ? 'Search for a claim, an author or a topic word.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</span></div>`; return; }
   if (r.loading && !r.items.length) { el.innerHTML = r.slow ? `<div class="empty" style="text-align:center">Still waiting on Logos. It’s a free volunteer server, so it’s slow right now.<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn" data-insteadarch>Search my archive instead</button><button class="btn" data-insteadlive>Search openCaselist instead</button></div></div>` : '<div class="empty">Searching…</div>'; return; }
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  if (r.src === 'all' && !r.loading && !r.items.length && !(r.live || []).length) { el.innerHTML = `<div class="empty">Nothing found${r.skipped && r.skipped.length ? ` (${esc(r.skipped.join(', '))} didn’t answer)` : ''}.</div>`; return; }
   if (r.src === 'live') {
     el.innerHTML = `<div class="lbl rescount">${r.items.length} result${r.items.length === 1 ? '' : 's'} on openCaselist</div>` + r.items.map(liveRow).join('');
     return;
   }
-  const items = r.src === 'logos' ? r.items.filter(c => !ui.cardSide || c.side === ui.cardSide) : r.items, total = r.src === 'logos' ? items.length : r.total;
+  const items = r.src === 'logos' || r.src === 'all' ? r.items.filter(c => !ui.cardSide || !c.side || c.side === ui.cardSide) : r.items, total = r.src === 'logos' || r.src === 'all' ? items.length : r.total;
   ui.cardOpen = ui.cardOpen || {};
-  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : r.src === 'folder' ? ' in your folder' + (total > items.length ? `, best ${items.length} shown` : '') : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}${clSendPick()}</div>` +
+  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : r.src === 'folder' ? ' in your folder' + (total > items.length ? `, best ${items.length} shown` : '') : r.src === 'all' ? ` from ${esc(r.from.join(', '))}${r.loading ? ' (still searching…)' : ''}${r.skipped.length ? ` · skipped ${esc(r.skipped.join(', '))}` : ''}` : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}${clSendPick()}</div>` +
     items.map(clRow).join('') +
+    (r.src === 'all' && (r.live || []).length ? `<div class="lbl rescount">openCaselist live: teams and files</div>` + r.live.map(liveRow).join('') : '') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
   clFillPreviews();
 }
@@ -1253,7 +1257,7 @@ async function clFetchCard(id) {
 }
 function clRow(c) {
   const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : c.posLabel || '—';
-  const crumbs = [clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
+  const crumbs = [c.srcLabel, clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
   const read = (c.highlighted_text || '').trim();
   let body = '';
   if (o === 1) body = 'Loading…';
@@ -1304,6 +1308,7 @@ async function searchCards(more) {
     } catch (e) { ui.cardRes = { src, items: [], error: 'openCaselist didn’t answer (' + e.message + ').' }; }
     return renderCards();
   }
+  if (src === 'all') return searchAll(q);
   if (src === 'folder') {
     if (!(S.settings.searchFolders || []).length) return renderFolders();
     ui.cardRes = { src, items: [], loading: true }; renderCards();
@@ -1336,6 +1341,27 @@ async function searchCards(more) {
     ui.cardRes = { src, items, cursor: j.cursor, total: j.total, more: items.length < Math.min(j.total, 2000), loading: false };
   } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Card search didn’t work (' + e.message + ').' }; }
   renderCards();
+}
+// All sources at once: each one that answers adds its cards as it comes in; one that fails or takes over 15 s is skipped.
+async function searchAll(q) {
+  const res = ui.cardRes = { src: 'all', q, items: [], live: [], from: [], skipped: [], loading: true }; renderCards();
+  const tag = (label, list) => list.map(c => ({ ...c, srcLabel: label }));
+  const srcs = [];
+  if ((S.settings.searchFolders || []).length) srcs.push(['your folder', async () => tag('Your folder', (await pwFolderSearch(q)).items)]);
+  if (!CL.arch || Object.keys(CL.arch.have || {}).length) srcs.push(['your archive', async () => { const j = await api('GET', `/api/caselist/search?q=${encodeURIComponent(q)}&side=&cursor=0`); if (j.error) throw new Error(j.error); return tag('openCaselist archive', j.results || []); }]);
+  if (!window.PODIUM_WEB) srcs.push(['Logos', async () => { const j = await api('GET', `/api/cards/search?q=${encodeURIComponent(q)}&cursor=0`); if (j.error) throw new Error(j.error); return tag('Logos', j.results || []); }]);
+  if (CL.live && CL.live.signedIn) srcs.push(['openCaselist live', async () => { const j = await api('GET', `/api/caselist/live?q=${encodeURIComponent(q)}&shard=${encodeURIComponent(ui.clShard || '')}`); if (j.error || j.signedOut) throw new Error(j.error || 'signed out'); res.live = j.results || []; return []; }]);
+  const lists = [];
+  await Promise.all(srcs.map(async ([name, run]) => {
+    try {
+      const got = await Promise.race([run(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 15000))]);
+      lists.push(got); res.from.push(name);
+      // mix the sources: first card of each, then the second of each…
+      res.items = []; for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (i < l.length) res.items.push(l[i]);
+    } catch { res.skipped.push(name); }
+    if (ui.cardRes === res) renderCards();
+  }));
+  res.loading = false; if (ui.cardRes === res) renderCards();
 }
 const cardCache = {};
 const urlIn = s => ((s || '').match(/https?:\/\/[^\s\]\)"']+/) || [''])[0];
