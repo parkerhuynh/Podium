@@ -1843,6 +1843,12 @@ function askTerms() {
 const vGt = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const HAD_TERMS = () => !!(S.settings && S.settings.termsAccepted);
 let wasUser = null;
+const WN4 = [
+  ['workspaces', 'Team workspaces', 'Share tournaments, docs and flows with your team, with a squad dashboard for coaches. Switch from the top of the sidebar.'],
+  ['sources', 'All sources', 'Card search looks through your own folder, openCaselist and Logos at once.'],
+  ['docs', 'Docs power pack', 'Find cards from your folder while you write, card stats, Read mode and more keys (hold ⌘ to see them).'],
+  ['phone', 'Phone tournament mode', 'Your rounds, judges and timer on your phone at tournaments.'],
+];
 async function showChangelog(all) {
   const cur = G.update && G.update.current; if (!cur) return;
   const seen = S.settings.seenVersion;
@@ -1855,11 +1861,13 @@ async function showChangelog(all) {
   const list = all ? log : log.filter(e => !vGt(e.v, cur) && (seen ? vGt(e.v, seen) : e.v === log[0].v));
   S.settings.seenVersion = cur; save();
   if (!list.length) return;
+  const big4 = !all && (!seen || !vGt(seen, '3.99.99')) && !vGt('4.0.0', cur); // first launch on 4.x
   const box = document.createElement('div');
-  box.className = 'terms-gate whatsnew'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'wnH');
+  box.className = 'terms-gate whatsnew' + (big4 ? ' big4' : ''); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'wnH');
   box.innerHTML = `<div class="terms-card">
     <div class="lbl">${all ? 'Changelog' : 'Updated to v' + esc(cur)}</div>
-    <h2 id="wnH">What’s new</h2>
+    <h2 id="wnH">${big4 ? 'What’s new in 4.0' : 'What’s new'}</h2>
+    ${big4 ? `<div class="wn4">${WN4.map(t => `<figure><img src="/whatsnew/${t[0]}.webp" alt="" loading="lazy"><figcaption><b>${t[1]}</b>${t[2]}</figcaption></figure>`).join('')}</div>` : ''}
     <div class="wnlist">${list.map(e => `<section><h3>v${esc(e.v)} <span class="note">${esc(new Date(e.date + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}</span></h3><ul>${e.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`).join('')}</div>
     <div class="actions"><button class="btn solid" id="wnGo">Got it</button>${all ? '' : '<button class="link" id="wnAll">All changes</button>'}</div>
   </div>`;
@@ -1869,7 +1877,7 @@ async function showChangelog(all) {
   const allB = $('#wnAll', box); if (allB) allB.onclick = () => { close(); showChangelog(true); };
   box.addEventListener('click', e => { if (e.target === box) close(); });
   box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
-  setTimeout(() => $('#wnGo', box).focus(), 50);
+  setTimeout(() => $('#wnGo', box).focus({ preventScroll: true }), 50);
 }
 
 (async function init() {
