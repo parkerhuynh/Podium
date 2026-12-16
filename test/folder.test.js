@@ -7,7 +7,7 @@ const { startPodium } = require('./helpers');
 
 let P, dir;
 test.before(async () => {
-  P = await startPodium();
+  P = await startPodium({ env: { LOGOS_API: 'http://127.0.0.1:9' } }); // Logos never answers here, so All sources has a source to skip
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'podium-folder-'));
   const st = (await P.req('GET', '/api/state')).json;
   st.settings = { ...(st.settings || {}), searchFolders: [dir] };
