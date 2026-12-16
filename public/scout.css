@@ -48,3 +48,8 @@ html:is([data-ui=modern],[data-ui=soft]) .sctcite{border-radius:8px}
 .sctbar i{display:block;height:8px;border-radius:4px;background:var(--accent,#0a84ff);min-width:3px}
 .sctbar b{text-align:right}
 .scwiki td{vertical-align:top;white-space:pre-wrap;word-break:break-word;max-width:300px}
+/* names and codes never break mid-word ("Bellarmin / e BH") */
+.sctab td:is([data-scf=school],[data-scf=code]){white-space:nowrap;max-width:none}
+.sctab td[data-scf=entry]{word-break:normal;overflow-wrap:normal}
+.sctab td.sccl{font-size:12.5px;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:anywhere;min-width:160px;max-width:260px;background:color-mix(in srgb,var(--fg) 3%,transparent)}
+.sctab td.sccl .lbl{margin-top:2px}
