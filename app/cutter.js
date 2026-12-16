@@ -383,18 +383,20 @@ function cxOutline() {
 function cxBar() {
   const bar = $('#cxBar'); if (!bar) return;
   // Doc → Card bar, or its ×: hidden leaves one small button to bring it back (S.settings.cutBarHide)
-  if (S.settings.cutBarHide) { bar.innerHTML = '<button class="btn cxbarshow" data-cx="cardbar" title="Show the card bar: card stats, Copy card, To speech doc…" aria-label="Show the card bar" aria-expanded="false">▴ Card bar</button>'; return; }
+  // one arrow that always sits at the bar's left edge: ▾ puts the bar down, ▴ brings it back
+  const hide = !!S.settings.cutBarHide;
+  const tog = `<button class="btn cxbartog" data-cx="cardbar" title="${hide ? 'Show the card bar: card stats, Copy card, To speech doc…' : 'Put the card bar down'}" aria-label="${hide ? 'Show' : 'Hide'} the card bar" aria-expanded="${!hide}">${hide ? '▴' : '▾'}</button>`;
+  if (hide) { bar.innerHTML = tog + '<span class="lbl">Card bar</span>'; return; }
   const c = cxCardHere(), name = c ? (c.tag.textContent.trim() || 'Untitled card') : '';
   const lists = (S.fileLists || []).flatMap(l => l.parts.filter(p => !p.done).map(p => [`${l.id}:${p.id}`, `${l.name}: ${p.text}`]));
-  bar.innerHTML = c ? `<span class="lbl cxbarname" title="${esc(name)}">${esc(name.slice(0, 40))}</span><span class="lbl cxcsmini" id="cxCSmini" aria-live="polite"></span>
+  bar.innerHTML = tog + (c ? `<span class="lbl cxbarname" title="${esc(name)}">${esc(name.slice(0, 40))}</span><span class="lbl cxcsmini" id="cxCSmini" aria-live="polite"></span>
       <button class="btn solid" data-cx="copy">Copy card</button>
       <button class="btn" data-cx="tospeech" title="Send to your speech doc at your cursor there (\`), or to its end (${cxKeyLabel('\'')})">To speech doc <kbd>\`</kbd></button>
       <button class="btn" data-cx="cm" title="Send the card to your CardMirror speech doc">Send to CardMirror</button>
       <button class="btn" data-cx="note">Copy to a note</button>
       <button class="btn" data-cx="save">Save to a Word file…</button>
-      <button class="btn cxbarx" data-cx="cardbar" data-bar="1" title="Put the card bar down (▴ brings it back up)" aria-label="Hide the card bar" aria-expanded="true">▾</button>
       ${lists.length ? `<select id="cxPart" aria-label="Check off a part of a file checklist"><option value="">Check off a checklist part (optional)</option>${lists.map(([k, n]) => `<option value="${k}" ${k === cx.part ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}`
-    : `<span class="lbl">Click in a card to copy it or send it somewhere.</span>`;
+    : `<span class="lbl">Click in a card to copy it or send it somewhere.</span>`);
 }
 
 /* --- articles in --- */
