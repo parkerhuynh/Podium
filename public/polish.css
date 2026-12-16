@@ -168,7 +168,7 @@ html[data-ui=classic] .settabs .setfind,html[data-ui=terminal] .settabs .setfind
 /* Card search: highlighted words in each result, plus Copy and Send to doc without opening it */
 #cardResults .fsr.card{position:relative}
 #cardResults .fsr.card:not(.open) .fshead{padding-right:150px}
-#cardResults .fsquick{position:absolute;top:12px;right:0;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+#cardResults .fsquick{position:absolute;top:12px;right:0;display:flex;flex-direction:column;gap:8px;align-items:stretch}
 #cardResults .fsprev{display:block;max-width:none;box-shadow:none;margin-top:8px;padding:6px 10px;max-height:calc(4.5em + 12px);overflow:hidden;font-size:12.5px;line-height:1.5;border:1px solid color-mix(in srgb,var(--fg) 14%,transparent);border-radius:8px}
 #cardResults .fsprev :is(.cm-u,.cm-emph,.cm-b,.cm-sm){font-size:inherit}
 #cardResults .fsprevn{font-size:12px;opacity:.6;margin-top:4px}
@@ -213,3 +213,6 @@ html.pgcolor.pgbtn .view.on .chip.on{border-color:var(--pc);background:color-mix
 .fbbox input:not([type]),.fbbox textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg);color:var(--fg)}
 .fbbox textarea{resize:vertical;min-height:110px}
 .fbbox .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* card result buttons (Send to doc, Copy, → Flow) never touch */
+.fsquick{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.fsquick>.btn{margin:0}

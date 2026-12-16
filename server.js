@@ -1426,6 +1426,33 @@ async function clTeam(list, school, team) {
     cites: (cr.items || []).slice(0, 1000).map(x => ({ id: x.cite_id, round: x.round_id, title: String(x.title || ''), cites: String(x.cites || '').slice(0, 20000) })),
   };
 }
+// Scouting → Teams → Top teams: the season's Elo leaderboard from Extinction.GG, which welcomes reuse with credit and a
+// link (extinction.gg/about). Its page lists the top 60 as plain HTML; read every 6 hours at most.
+const XGG_FMT = { HSPolicy: 'Policy (HS)', HSLD: 'LD (HS)', HSPF: 'PF (HS)', CollegePolicy: 'Policy (college)' };
+const xggCache = new Map();
+const xggSeason = (d = new Date()) => { const y = d.getFullYear() % 100 - (d.getMonth() < 6 ? 1 : 0); return String(y).padStart(2, '0') + String((y + 1) % 100).padStart(2, '0'); };
+function xggParse(html) {
+  const out = [], tx = s => String(s || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+  const re = /<a href="([^"]*\/match_history\/[^"]*)"[^>]*\belo-row\b[^>]*>([\s\S]*?)<\/a>/g;
+  let m; while ((m = re.exec(String(html || ''))) && out.length < 200) {
+    const f = k => tx((m[2].match(new RegExp(`class="${k}[ "][^>]*>([\\s\\S]*?)</(?:span|div)>`)) || [])[1]);
+    const rank = parseInt(f('rank'), 10), code = f('code'); if (!rank || !code) continue;
+    out.push({ rank, code, team: code.split(':')[0].trim(), names: f('names'), state: f('state'), bids: parseInt(f('bids'), 10) || 0, elo: parseInt(f('elo'), 10) || 0, url: /^https:\/\/extinction\.gg\//.test(m[1]) ? m[1] : '' });
+  }
+  return out;
+}
+async function xggTop(fmt) {
+  if (!XGG_FMT[fmt]) return { error: 'Pick a format' };
+  const key = fmt + xggSeason(), hit = xggCache.get(key); if (hit && Date.now() - hit.t < 6 * 3600_000) return hit.v;
+  const url = `${process.env.XGG_BASE || 'https://extinction.gg'}/${key}/leaderboard`;
+  let r; try { r = await fetch(url, { headers: { 'User-Agent': 'Podium (debate app)', Accept: 'text/html' }, signal: AbortSignal.timeout(20000) }); }
+  catch { return { error: 'Couldn’t reach Extinction.GG. Check your internet connection.' }; }
+  if (!r.ok) return { error: `Extinction.GG answered ${r.status}` };
+  const teams = xggParse(await r.text());
+  if (!teams.length) return { error: 'Extinction.GG’s leaderboard looked different than expected, so Podium couldn’t read it.' };
+  const v = { fmt, season: key.slice(-4), teams, source: url.replace(/^https?:\/\/[^/]+/, 'https://extinction.gg'), at: Date.now() };
+  xggCache.set(key, { t: Date.now(), v }); return v;
+}
 // Save an open-source file from a search result in Downloads/Podium caselist and show it.
 async function clDownloadFile(p) {
   p = String(p || '');
@@ -1472,6 +1499,7 @@ async function clRoute(p, m, u, req, res) {
   if (p === '/api/caselist/lists' && m === 'GET') { try { return send(res, 200, await clLiveLists()); } catch { return send(res, 200, { error: 'Couldn’t reach openCaselist.' }); } }
   if (p === '/api/caselist/recent' && m === 'GET') return send(res, 200, await clRecent(u.searchParams.get('list')));
   if (p === '/api/caselist/live' && m === 'GET') return send(res, 200, await clLive(u.searchParams.get('q'), u.searchParams.get('shard')));
+  if (p === '/api/caselist/top' && m === 'GET') return send(res, 200, await xggTop(u.searchParams.get('fmt') || 'HSPolicy'));
   if (p === '/api/caselist/schools' && m === 'GET') return send(res, 200, await clSchools(u.searchParams.get('list')));
   if (p === '/api/caselist/teams' && m === 'GET') return send(res, 200, await clTeams(u.searchParams.get('list'), u.searchParams.get('school')));
   if (p === '/api/caselist/team' && m === 'GET') return send(res, 200, await clTeam(u.searchParams.get('list'), u.searchParams.get('school'), u.searchParams.get('team')));

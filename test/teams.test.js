@@ -22,6 +22,8 @@ const WIKI = {
     { cite_id: 10, round_id: 1, title: 'Medicare Part E', cites: '1AC\nAdv 1: Coverage' },
     { cite_id: 11, round_id: 2, title: 'Degrowth CP', cites: 'CP text: degrow' }],
 };
+const xRow = (n, code, names, st, bids, elo) => `<a href="https://extinction.gg/HSPolicy2627/match_history/${encodeURIComponent(code)}" class="list-group-item list-group-item-action elo-row"><!----><div class="line1 svelte-x"><span class="rank svelte-x">${n}</span> <span class="code svelte-x">${code.replace(/&/g, '&amp;')}</span> <!--[--><span class="state svelte-x" title="x">${st}</span><!--]--> ${bids ? `<span class="bids svelte-x">${bids} bids</span>` : ''} <span class="elo svelte-x">${elo}</span></div> <div class="names svelte-x">${names}</div></a>`;
+const XGG_HTML = '<html><div class="list-group elo-board">' + xRow(1, 'Maple High AB: Ames & Bell', 'Ava Ames and Ben Bell', 'CA', 3, 2090) + xRow(2, 'River Prep EF: Eng & Ford', 'Eli Eng and Fay Ford', 'TX', 0, 2001) + '</div></html>';
 let fake, P, browser, hits = [];
 test.before(async () => {
   const port = await freePort();
@@ -29,13 +31,15 @@ test.before(async () => {
     req.resume(); req.on('end', () => {
       hits.push(req.url);
       const send = (s, j) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
+      // a stand-in for Extinction.GG's leaderboard page, same markup (made-up teams)
+      if (/^\/xgg\/HSPolicy\d{4}\/leaderboard$/.test(req.url)) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(XGG_HTML); }
       if (!(req.headers.cookie || '').includes('caselist_token=' + TOKEN)) return send(401, { message: 'Not logged in' });
       const u = req.url.split('?')[0];
       return WIKI[u] ? send(200, WIKI[u]) : send(404, { message: 'Not found' });
     });
   });
   await new Promise(ok => fake.listen(port, '127.0.0.1', ok));
-  P = await startPodium({ env: { CASELIST_API: `http://127.0.0.1:${port}/v1` } });
+  P = await startPodium({ env: { CASELIST_API: `http://127.0.0.1:${port}/v1`, XGG_BASE: `http://127.0.0.1:${port}/xgg` } });
   if (!skip) browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 });
 test.after(async () => { if (browser) await browser.close(); if (P) await P.stop(); if (fake) fake.close(); });
@@ -54,6 +58,10 @@ test('Teams API: signed out says so, then schools, teams and a team’s rounds a
   const n = hits.length; await P.req('GET', '/api/caselist/team?list=hspolicy25&school=MapleHigh&team=AmBe');
   assert.equal(hits.length, n, 'a second look within 5 minutes comes from the cache');
   assert.match((await P.req('GET', '/api/caselist/teams?list=hspolicy25&school=Nope')).json.error, /no page/);
+  // top teams from the Elo leaderboard (needs no openCaselist sign-in)
+  const top = (await P.req('GET', '/api/caselist/top?fmt=HSPolicy')).json;
+  assert.deepEqual(top.teams.map(t => [t.rank, t.team, t.names, t.state, t.bids, t.elo]), [[1, 'Maple High AB', 'Ava Ames and Ben Bell', 'CA', 3, 2090], [2, 'River Prep EF', 'Eli Eng and Fay Ford', 'TX', 0, 2001]]);
+  assert.match((await P.req('GET', '/api/caselist/top?fmt=nope')).json.error, /format/);
 });
 
 test('Teams tab: search a school, open a team, filter, add it to a scouting sheet', { skip }, async () => {
@@ -68,6 +76,12 @@ test('Teams tab: search a school, open a team, filter, add it to a scouting shee
   await page.keyboard.press('Escape');
   await page.evaluate(() => { ui.scout.tab = 'teams'; go('scout'); });
   await page.waitForSelector('#sctQ', { timeout: 10000 });
+  await page.waitForSelector('.scttop tbody tr');
+  assert.equal(await page.locator('.scttop tbody tr').count(), 2);
+  await page.click('[data-scttop="1"]');
+  await page.waitForSelector('.scttab tbody tr');
+  assert.match(await page.textContent('.scthead h2'), /Maple High AmBe/);
+  await page.click('[data-sct="back"]'); await page.click('[data-sct="back"]');
   await page.fill('#sctQ', 'mapl');
   await page.click('[data-sctschool="MapleHigh"]');
   await page.click('[data-sctteam="AmBe"]');
