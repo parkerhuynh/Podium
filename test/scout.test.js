@@ -13,7 +13,7 @@ const errs = [];
 test.before(async () => {
   if (skip) return;
   P = await startPodium();
-  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', seenVersion: require('../package.json').version } });
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', seenVersion: require('../package.json').version } });
   browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   ctx = await browser.newContext({ viewport: { width: 1360, height: 860 }, acceptDownloads: true });
   await ctx.route(url => !url.href.startsWith(P.base), r => r.abort());

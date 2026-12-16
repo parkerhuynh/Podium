@@ -61,7 +61,7 @@ test('openCaselist sign-in from the browser: the hand-off page signs Podium in',
 });
 
 async function openApp() {
-  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test' } });
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test' } });
   const errs = [];
   const ctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
   await ctx.route(url => !url.href.startsWith(P.base), r => r.abort());

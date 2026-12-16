@@ -1,4 +1,5 @@
-/* Podium Cloud: one small server for every Podium user. No AI, no accounts.
+/* Podium Cloud: one small server for every Podium user. No AI. Accounts (Google or email + password) only hold
+   each person's sync code.
    - A "room" is named by 64 hex characters. Each room keeps a list of key → value pairs, each with a sequence
      number, and passes changes to everyone connected over a WebSocket.
    - Values are encrypted in the app before they leave the computer (AES-GCM, with a key made from the team code or
@@ -44,6 +45,7 @@ const page = (title, body, status = 200) => new Response(`<!DOCTYPE html><meta c
 async function auth(req, env, u) {
   const accounts = () => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
   const cb = u.origin + '/auth/callback', n = u.searchParams.get('n') || u.searchParams.get('state') || '';
+  if (u.pathname === '/auth/password') return password(req, accounts);
   if (u.pathname === '/auth/poll') {
     const r = NONCE.test(n) ? await accounts().take(n) : null;
     return new Response(JSON.stringify(r || { wait: true }), { headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' } });
@@ -67,17 +69,66 @@ async function auth(req, env, u) {
   }
   return page('Not found', '', 404);
 }
+/* ---------- Email + password accounts ----------
+   POST /auth/password {mode: 'signup'|'signin', email, password, name} answers {email, name, code} or {error}.
+   Passwords are kept only as a salted PBKDF2 hash (100,000 rounds, the most Workers allow). Ten wrong passwords
+   lock that email for 15 minutes. A password account is its own account, never joined to a Google one with the same
+   email, because a password sign-up doesn't prove anyone owns the address. */
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS } });
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+async function password(req, accounts) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  let b; try { b = await req.json(); } catch { return json({ error: 'Something went wrong. Try again.' }, 400); }
+  const email = String((b && b.email) || '').trim().toLowerCase(), pw = String((b && b.password) || ''), name = String((b && b.name) || '').trim().slice(0, 80);
+  if (!EMAIL.test(email) || email.length > 254) return json({ error: 'That email address doesn’t look right.' }, 400);
+  if (pw.length < 8 || pw.length > 200) return json({ error: 'Passwords need at least 8 characters.' }, 400);
+  const r = b.mode === 'signup' ? await accounts().pwSignUp(email, pw, name) : await accounts().pwSignIn(email, pw);
+  const { status, ...out } = r;
+  return json(out, r.error ? (status || 400) : 200);
+}
+async function pwHash(pw, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 100000, hash: 'SHA-256' }, k, 256));
+}
 const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(20))].map(x => CODE_CH[x % CODE_CH.length]).join('');
 export class Accounts extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS users (sub TEXT PRIMARY KEY, email TEXT, name TEXT, code TEXT NOT NULL, made INTEGER, seen INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS pending (n TEXT PRIMARY KEY, sub TEXT NOT NULL, at INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pw (email TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, fails INTEGER DEFAULT 0, locked INTEGER DEFAULT 0)');
+  }
+  async pwSignUp(email, pw, name) {
+    if (this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) return { error: 'There’s already an account with this email. Choose Sign in instead.', status: 409 };
+    if (this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length) return { error: 'This email already signs in with Google. Use Continue with Google.', status: 409 };
+    const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await pwHash(pw, salt), now = Date.now(), code = newCode();
+    this.sql.exec('INSERT INTO pw (email, salt, hash) VALUES (?, ?, ?)', email, salt, hash);
+    this.sql.exec('INSERT OR REPLACE INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', 'pw:' + email, email, name, code, now, now);
+    return { email, name, code };
+  }
+  async pwSignIn(email, pw) {
+    const row = this.sql.exec('SELECT salt, hash, fails, locked FROM pw WHERE email = ?', email).toArray()[0];
+    const now = Date.now();
+    if (row && row.locked > now) return { error: 'Too many wrong passwords. Wait 15 minutes and try again.', status: 429 };
+    // hash even when there's no such account, so the answer takes the same time either way
+    const h = await pwHash(pw, row ? row.salt : 'none');
+    const ok = !!row && crypto.subtle.timingSafeEqual(new TextEncoder().encode(h), new TextEncoder().encode(row.hash));
+    if (!ok) {
+      if (row) { const f = (row.fails || 0) + 1; this.sql.exec('UPDATE pw SET fails = ?, locked = ? WHERE email = ?', f >= 10 ? 0 : f, f >= 10 ? now + 15 * 60000 : 0, email); }
+      return { error: 'Wrong email or password.', status: 401 };
+    }
+    this.sql.exec('UPDATE pw SET fails = 0, locked = 0 WHERE email = ?', email);
+    this.sql.exec('UPDATE users SET seen = ? WHERE sub = ?', now, 'pw:' + email);
+    const u = this.sql.exec('SELECT email, name, code FROM users WHERE sub = ?', 'pw:' + email).toArray()[0];
+    return u ? { email: u.email, name: u.name, code: u.code } : { error: 'Something went wrong. Try again.', status: 500 };
   }
   signIn(n, sub, email, name) {
     const now = Date.now();
     let u = this.sql.exec('SELECT code FROM users WHERE sub = ?', sub).toArray()[0];
-    if (!u) { u = { code: [...crypto.getRandomValues(new Uint8Array(20))].map(x => CODE_CH[x % CODE_CH.length]).join('') }; this.sql.exec('INSERT INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', sub, email, name, u.code, now, now); }
+    if (!u) { u = { code: newCode() }; this.sql.exec('INSERT INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', sub, email, name, u.code, now, now); }
     else this.sql.exec('UPDATE users SET email = ?, name = ?, seen = ? WHERE sub = ?', email, name, now, sub);
     this.sql.exec('DELETE FROM pending WHERE at < ?', now - 600000);
     this.sql.exec('INSERT OR REPLACE INTO pending (n, sub, at) VALUES (?, ?, ?)', n, sub, now);

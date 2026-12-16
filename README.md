@@ -50,7 +50,7 @@ Google requires every app to have its own "OAuth client". Make yours:
    Under **Audience**, add your Google account as a **Test user**.
 4. **Clients → Create client** → type **Desktop app** → **Create** → **Download JSON**.
 5. In Podium, open Calendar → Connect Google and choose the downloaded file. Podium keeps a copy in its data folder (`data/google-credentials.json`). If you run Podium from source, a `google-credentials.json` next to `server.js` still works.
-6. Restart Podium and click **Connect** in the bottom left.
+6. Restart Podium and click **Connect** at the top of the Calendar page.
 
 Google will say the app is "unverified". It's your own app, so click **Continue**.
 While the app is in "Testing" mode, Google makes you reconnect every 7 days. To stop that, go to **Audience** and click **Publish app**.
@@ -80,6 +80,8 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
 **Add to Applications** in the sidebar (Mac), or `Debate Desk.vbs` (Windows). Podium keeps running quietly after you close its window; **Settings → Quit Podium** stops it.
 
 ## Using it
+- **Your Podium account:** Podium asks you to make a free account when it starts (email and password, or Continue with Google). Sign in with the same account on your phone or another computer and your Podium is there too. Sign in and out from the workspace menu under the logo, Settings → About, or ⌘K. Team workspaces (the same menu) give your team one shared Podium, encrypted before it leaves your computer.
+- **Scouting (under Plan):** one sheet per tournament with Neg and Aff tabs. Teams come from the tournament's Tabroom entries (or a pasted table), and you fill in positions, affs and advantages, who scouted them and Done. **Stats** counts new positions and affs and groups teams reading the same thing. Import and export Excel, CSV or Google Sheets.
 - **Home (H):** where Podium opens, saying good morning (or afternoon, or evening) with your name: it asks once the first time, and you can change it in Settings → Look. A strip on top shows your debate hours against your weekly goal, tasks done this week, your streak of days and your average speaking speed. Under it: Today's and overdue tasks (add one right there), countdowns to your next tournaments, prep steps coming due, your file checklists, your last flow and quick jumps. On a tournament day, your next round comes first with a button that starts its flow already filled in.
 - **⌘F (Ctrl+F) finds on this page:** marks every match on the page you're on (and an open side panel); Enter and Shift+Enter step through them, Esc closes it.
 - **⌘K (Ctrl+K) finds anything:** pages, actions (new round, cut a card, new task…), tournaments, flows, checklists, boards and open tasks. Type, ↑↓, Enter.
