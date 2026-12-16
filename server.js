@@ -673,6 +673,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/search/status' && m === 'GET') return send(res, 200, searchStats());
   if (p === '/api/search/scan' && m === 'POST') { runSearchScan(); return send(res, 200, { ok: true }); }
   if (p === '/api/search' && m === 'GET') return send(res, 200, runSearch(u.searchParams.get('q'), u.searchParams.get('pos') || '', u.searchParams.get('kind') || 'all', u.searchParams.get('folder') || ''));
+  if (p === '/api/search/library' && m === 'GET') return send(res, 200, cardLibrary(Object.fromEntries(u.searchParams)));
   if (p === '/api/search/card' && m === 'GET') { const c = searchCard(u.searchParams.get('file') || '', +u.searchParams.get('ci')); return c ? send(res, 200, c) : send(res, 404, { error: 'That card isn’t in the index any more. Rescan.' }); }
   if (p === '/api/search/open' && m === 'POST') {
     const { file, reveal } = await readBody(req), f = String(file || '');
@@ -1818,7 +1819,7 @@ function cutSave(b) {
 }
 // The file you just saved a card into shows up in Files search right away.
 function reindexOne(f) {
-  try { const st = fs.statSync(f), idx = loadSearchIdx(), e = indexDocx(f, fs.readFileSync(f), st); if (e) { idx.files[f] = e; fs.writeFileSync(SEARCH_INDEX, JSON.stringify(idx)); } } catch { }
+  try { const st = fs.statSync(f), idx = loadSearchIdx(), e = indexDocx(f, fs.readFileSync(f), st); if (e) { idx.files[f] = e; searchSaveSoon(); } } catch { }
 }
 // Word files you can save cards into: those in the Files index, newest first.
 function cutFiles() {
@@ -2295,6 +2296,13 @@ async function plainText(file, ext) {
   } catch { }
   return '';
 }
+// One file's index entry: a Word file's cards, or any other file's text.
+async function indexFile(f, ext, st) {
+  try {
+    const entry = ext === '.docx' && st.size < 60e6 ? indexDocx(f, await fs.promises.readFile(f), st) : null;
+    return entry || { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? await plainText(f, ext) : '', cards: [] };
+  } catch { return { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [] }; }
+}
 // Walks the folders and reads new or changed files. Files that haven't changed keep their entry.
 let searchAgain = false;
 // The folder walk and file reading, given an index to bring up to date. Returns what changed.
@@ -2322,12 +2330,7 @@ async function scanFolders(idx, roots, progress) {
     progress(0, todo.length);
     let done = 0;
     for (const [f, ext, st] of todo) {
-      let entry = null;
-      try {
-        if (ext === '.docx' && st.size < 60e6) entry = indexDocx(f, await fs.promises.readFile(f), st);
-        if (!entry) entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? await plainText(f, ext) : '', cards: [] };
-      } catch { entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [] }; }
-      idx.files[f] = changed[f] = entry;
+      idx.files[f] = changed[f] = await indexFile(f, ext, st);
       progress(++done, todo.length); await new Promise(r => setImmediate(r));
     }
     idx.at = Date.now();
@@ -2377,24 +2380,55 @@ let pdfT = null; // checked once
 const hasPdftotext = () => pdfT ?? (pdfT = (() => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', ['pdftotext'], { stdio: 'ignore', timeout: 4000 }); return true; } catch { return false; } })());
 // Files keeps its index ready on its own: loaded when Podium starts, checked for new or changed files then and every
 // 10 minutes, and soon after something changes in a folder you added. Opening Files never waits for a scan.
-let searchWatchers = [], searchWatchKey = '', searchKick = 0;
+let searchWatchers = [], searchWatchKey = '', searchKick = 0, searchTouched = new Set(), searchTouchT = 0, searchWriteT = 0;
+// The connected folder stays up to date without walking it again: when a file changes, only that file is read.
+// A folder that moved or lots of changes at once (a Dropbox sync) fall back to one quick check of the whole folder.
+async function searchApplyTouched() {
+  const list = [...searchTouched]; searchTouched.clear();
+  if (!list.length) return;
+  if (searchScan.running || list.length > 150) return searchSoon(1000);
+  const idx = loadSearchIdx(); let n = 0;
+  for (const f of list) {
+    let st = null; try { st = await fs.promises.stat(f); } catch { }
+    if (!st) { // gone: the file, or every file of a folder that was deleted or moved away
+      if (idx.files[f]) { delete idx.files[f]; n++; continue; }
+      const pre = f + path.sep; for (const k of Object.keys(idx.files)) if (k.startsWith(pre)) { delete idx.files[k]; n++; }
+      continue;
+    }
+    if (st.isDirectory()) { searchSoon(1000); continue; } // a folder moved in: check it all once
+    const ext = path.extname(f).toLowerCase(), old = idx.files[f];
+    if (!st.isFile() || !SEARCH_EXT.has(ext) || (old && old.mtime === st.mtimeMs && old.size === st.size)) continue;
+    idx.files[f] = await indexFile(f, ext, st); n++;
+  }
+  if (n) { idx.at = Date.now(); searchSaveSoon(); }
+}
+function searchSaveSoon() {
+  clearTimeout(searchWriteT);
+  searchWriteT = setTimeout(async () => { try { fs.mkdirSync(DATA, { recursive: true }); await fs.promises.writeFile(SEARCH_INDEX + '.tmp', JSON.stringify(loadSearchIdx())); await fs.promises.rename(SEARCH_INDEX + '.tmp', SEARCH_INDEX); } catch { } }, 1500);
+}
 function searchSoon(ms) { clearTimeout(searchKick); searchKick = setTimeout(() => runSearchScan().then(searchWatch), ms); }
 function searchWatch() {
   const roots = searchFolders(), key = roots.join('\n'); if (key === searchWatchKey) return;
   searchWatchers.forEach(w => { try { w.close(); } catch { } }); searchWatchers = []; searchWatchKey = key;
   if (process.platform !== 'darwin' && process.platform !== 'win32') return; // recursive watching: Mac and Windows
   for (const r of roots) try {
-    const w = fs.watch(r, { recursive: true }, (ev, name) => { const nm = String(name || ''); if (SEARCH_EXT.has(path.extname(nm).toLowerCase()) && !path.basename(nm).startsWith('~$')) searchSoon(4000); });
+    const w = fs.watch(r, { recursive: true }, (ev, name) => {
+      const nm = String(name || ''), ext = path.extname(nm).toLowerCase();
+      if (!nm || path.basename(nm).startsWith('~$') || path.basename(nm).startsWith('.')) return;
+      if (ext && !SEARCH_EXT.has(ext)) return; // no extension: maybe a folder that moved
+      searchTouched.add(path.join(r, nm)); clearTimeout(searchTouchT); searchTouchT = setTimeout(searchApplyTouched, 2500);
+    });
     w.on('error', () => { }); searchWatchers.push(w);
   } catch { }
 }
 if (!SEARCH_THREAD) {
   setTimeout(() => { try { loadSearchIdx(); } catch { } if (searchFolders().length) searchSoon(0); }, 3000);
-  setInterval(() => { if (searchFolders().length) searchSoon(0); }, 10 * 60000).unref();
+  // where folders are watched (Mac, Windows) changes come in as they happen, so the whole-folder check is only a safety net
+  setInterval(() => { if (searchFolders().length) searchSoon(0); }, (searchWatchers.length ? 120 : 10) * 60000).unref();
 }
 function searchStats() {
   const idx = loadSearchIdx(), files = Object.values(idx.files);
-  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext() };
+  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext(), watching: searchWatchers.length > 0 };
 }
 // Every word of the search has to appear. Tags count most, then cites and headings, then the text.
 function runSearch(q, pos, kind, folder) {
@@ -2417,10 +2451,10 @@ function runSearch(q, pos, kind, folder) {
           if (!s) { score = -1; break; } score += s;
         }
         if (score < 0 || (!terms.length && !pos)) return;
-        out.push({ type: 'card', score: score + (f.mtime / 1e13), file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, snippet: snippet(c.text.replace(/[\u0001\u0002]/g, ''), terms.find(t => has(c.text, t))) });
+        out.push({ type: 'card', score: score + (f.mtime / 1e13), file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, read: cardRead(c.text).slice(0, 600), snippet: snippet(c.text.replace(/[\u0001\u0002]/g, ''), terms.find(t => has(c.text, t))) });
       });
     }
-    { // whole files: in the results for Files and All, and always in their own list on top
+    if (kind !== 'cards') { // whole files: in the results for Files and All (Cards shows only cards)
       if (pos && f.pos !== pos) continue;
       let score = 0;
       for (const t of terms) { const s = (has(f.name, t) ? 8 : 0) + (has(file, t) ? 2 : 0) + (has(f.text, t) ? 1 : 0); if (!s) { score = -1; break; } score += s; }
@@ -2431,11 +2465,41 @@ function runSearch(q, pos, kind, folder) {
   out.sort((a, b) => b.score - a.score);
   const files = out.filter(x => x.type === 'file'), rest = kind === 'cards' ? out.filter(x => x.type === 'card') : kind === 'files' ? files : out.filter(x => x.type === 'card');
   if (kind === 'files') return { results: files.slice(0, 150), total: files.length };
+  if (kind === 'cards') return { results: rest.slice(0, 150), total: rest.length };
   return { results: rest.slice(0, 150), total: rest.length, files: files.slice(0, 40), fileTotal: files.length };
 }
 function searchCard(file, ci) {
   const f = loadSearchIdx().files[file]; if (!f || !f.cards) return null;
   return f.cards[ci] || null;
+}
+// The words a card's highlighting reads (the index keeps highlighted parts between \u0001 and \u0002).
+function cardRead(t) { return (String(t || '').match(/\u0001[^\u0002]*\u0002/g) || []).map(s => s.slice(1, -1)).join(' ').replace(/\s+/g, ' ').trim(); }
+// Card library (experimental): every card in the connected folder, sorted by side, kind of argument, year, author
+// and argument name, worked out from its headings, file name and cite. Each filter narrows the counts of the others.
+function cardLibrary(o) {
+  const idx = loadSearchIdx(), want = { side: o.side || '', kind: o.kind || '', year: o.year || '', author: o.author || '', arg: o.arg || '' };
+  const q = String(o.q || '').toLowerCase().trim(), page = Math.max(0, +o.page || 0);
+  const NEG = new Set(['da', 'cp', 'k', 't', 'theory', 'case']);
+  const facets = { side: {}, kind: {}, year: {}, author: {}, arg: {} }, out = [];
+  for (const [file, f] of Object.entries(idx.files)) {
+    if (!f.cards || !f.cards.length) continue;
+    f.cards.forEach((c, ci) => {
+      const heads = [c.pocket, c.hat, c.block, f.name].join('  ');
+      const side = /(^|[^a-z])(aff|1ac|2ac|1ar|2ar)([^a-z]|$)/i.test(heads) ? 'aff' : /(^|[^a-z])(neg|1nc|2nc|1nr|2nr)([^a-z]|$)/i.test(heads) ? 'neg' : c.pos === 'aff' ? 'aff' : NEG.has(c.pos) ? 'neg' : 'unsure';
+      const ym = String(c.cite || '').match(/[’'‘](\d{2})(?!\d)/), y4 = String(c.cite || '').match(/\b(19[5-9]\d|20[0-4]\d)\b/);
+      const year = ym ? String(+ym[1] > 50 ? 1900 + +ym[1] : 2000 + +ym[1]) : y4 ? y4[1] : 'no year';
+      const author = String(c.author || '').replace(/\s*[’'‘]?\d{2,4}\b.*$/, '').replace(/[\s,.;:]+$/, '').trim().slice(0, 60) || 'no author';
+      const arg = String(c.block || c.hat || f.name.replace(/\.\w+$/, '')).trim().slice(0, 80);
+      const v = { side, kind: c.pos || 'other', year, author, arg };
+      if (q && ![c.tag, c.cite, arg].some(s => String(s || '').toLowerCase().includes(q))) return;
+      // a card counts toward a facet's numbers if it passes every other facet's filter
+      for (const k of Object.keys(facets)) if (Object.keys(want).every(j => j === k || !want[j] || want[j] === v[j])) facets[k][v[k]] = (facets[k][v[k]] || 0) + 1;
+      if (Object.keys(want).every(j => !want[j] || want[j] === v[j])) out.push({ type: 'card', file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, side, year, read: cardRead(c.text).slice(0, 600), mtime: f.mtime });
+    });
+  }
+  const top = (m, n, byKey) => Object.entries(m).sort((a, b) => byKey ? String(b[0]).localeCompare(String(a[0])) : b[1] - a[1]).slice(0, n);
+  out.sort((a, b) => b.mtime - a.mtime);
+  return { facets: { side: top(facets.side, 3), kind: top(facets.kind, 12), year: top(facets.year, 40, true), author: top(facets.author, 60), arg: top(facets.arg, 80) }, total: out.length, results: out.slice(page * 60, page * 60 + 60), page };
 }
 const inSearchFolders = f => searchFolders().some(r => insideDir(r, f));
 // A folder picker from the system, so you don't have to type a path.

@@ -35,6 +35,21 @@ window.PodiumOffice = {
     }
     try { return drillDoc(name, b64); } finally { PRE = {}; }
   },
+  // the connected folder: read one file into an index entry (Word files into cards), and search the index
+  async indexFile(name, bytes, size, mtime) {
+    const ext = path.extname(name).toLowerCase(), stat = { size, mtimeMs: mtime };
+    if (ext === '.docx' && typeof DecompressionStream !== 'undefined') {
+      PRE = await unzipText(bytes, ['word/document.xml', 'word/styles.xml']);
+      try { const e = indexDocx(name, bytes, stat); if (e) return e; } catch { } finally { PRE = {}; }
+    }
+    let text = '';
+    if (['.txt', '.md', '.csv', '.html', '.htm'].includes(ext)) { text = TD.decode(bytes).slice(0, 200000); if (ext.startsWith('.htm')) text = text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); }
+    return { name: path.basename(name), ext, size, mtime, pos: positionOf(path.basename(name)), text, cards: [] };
+  },
+  setIdx(i) { SIDX = i && i.files ? i : { v: 2, files: {}, at: 0 }; },
+  runSearch: (q, pos, kind, folder) => runSearch(q, pos, kind, folder),
+  searchCard: (file, ci) => searchCard(file, ci),
+  cardLibrary: o => cardLibrary(o),
   fileText: b64 => Buffer.from(b64, 'base64').toString('utf8').replace(/^﻿/, ''),
 };
 })();

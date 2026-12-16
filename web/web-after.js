@@ -3,8 +3,6 @@
 'use strict';
 // Pages that need the desktop app: going to one explains why, and stays where you were.
 const DESK = {
-  cards: ['Card search', 'Card search reads the caselist and Logos for you, which a browser isn’t allowed to do from a website.'],
-  files: ['Files', 'Files searches the Word files on your computer, which a website can’t see.'],
   engine: ['Engine', 'Engine runs Claude Code on your computer with your own Claude account.'],
 };
 const go0 = go;
