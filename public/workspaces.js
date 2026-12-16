@@ -271,9 +271,9 @@ async function wsOpen(rec) {
 function wsPaintBtn() {
   let b = $('#wsBtn');
   if (!b) {
-    const brand = $('.nav .brand'); if (!brand) return;
+    const foot = $('.nav .navfoot'); if (!foot) return;
     b = document.createElement('button'); b.id = 'wsBtn'; b.type = 'button'; b.className = 'wsbtn'; b.setAttribute('aria-haspopup', 'true');
-    brand.after(b); b.addEventListener('click', e => { e.stopPropagation(); wsMenu(); });
+    foot.prepend(b); // bottom of the sidebar, just above the Settings buttons b.addEventListener('click', e => { e.stopPropagation(); wsMenu(); });
   }
   const r = WS.rec && !WS.rec.personal ? WS.rec : null, acct = S.settings && S.settings.account;
   const st = r || acct ? (!cloudUrl() ? 'off' : WS.up ? 'on' : 'wait') : '';

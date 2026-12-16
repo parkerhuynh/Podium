@@ -828,6 +828,8 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 /* Tournaments */
 .tnlist{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 .tnlist .chip .lbl{margin-left:4px;opacity:.6}
+.tnlist .chip.tnarch{opacity:.55;border-style:dashed}
+.tnlist>.link{align-self:center;margin-left:4px;font-size:12.5px}
 .tnhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .tnstat{border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);padding:8px 14px;display:flex;flex-direction:column;min-width:90px}
 .tnstat b{font-size:22px;font-variant-numeric:tabular-nums}
@@ -1810,3 +1812,26 @@ html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin-bottom:-16px
 .acctcard .note{font-size:12.5px}
 .acctcard input{border:1px solid var(--line,color-mix(in srgb,var(--fg) 25%,transparent));border-radius:8px;padding:9px 11px;background:var(--bg);color:var(--fg)}
 .acctcard input:focus{outline:2px solid var(--acc,#0a84ff);outline-offset:0;border-color:transparent}
+/* Tracker focus mode (tkFocus in app.js) */
+.tkfocus{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#0b0d14;color:#fff;overflow:hidden;animation:tkfin .5s ease}
+@keyframes tkfin{from{opacity:0}}
+.tkfbg i{position:absolute;width:60vmax;height:60vmax;border-radius:50%;filter:blur(80px);opacity:.55;mix-blend-mode:screen}
+.tkfbg i:nth-child(1){background:var(--accent,#3b6fe0);left:-20vmax;top:-20vmax;animation:tkfa 18s ease-in-out infinite alternate}
+.tkfbg i:nth-child(2){background:#8b5cf6;right:-25vmax;top:10vmax;animation:tkfb 22s ease-in-out infinite alternate}
+.tkfbg i:nth-child(3){background:#14b8a6;left:10vmax;bottom:-30vmax;animation:tkfc 26s ease-in-out infinite alternate}
+@keyframes tkfa{to{transform:translate(30vmax,25vmax) scale(1.2)}}
+@keyframes tkfb{to{transform:translate(-30vmax,15vmax) scale(.8)}}
+@keyframes tkfc{to{transform:translate(20vmax,-30vmax) scale(1.15)}}
+.tkfring{position:relative;width:min(70vmin,520px);aspect-ratio:1;display:grid;place-items:center;animation:tkfbreathe 6s ease-in-out infinite}
+@keyframes tkfbreathe{50%{transform:scale(1.03)}}
+.tkfring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.tkfring circle{fill:none;stroke-width:2.5}
+.tkftrack{stroke:rgba(255,255,255,.12)}
+.tkfarc{stroke:#fff;stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset 1s linear}
+.tkforbit{position:absolute;inset:5%;animation:tkfspin 12s linear infinite}
+.tkforbit i{position:absolute;left:50%;top:-5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#fff;box-shadow:0 0 18px 4px rgba(255,255,255,.6)}
+@keyframes tkfspin{to{transform:rotate(360deg)}}
+.tkfclock{font-variant-numeric:tabular-nums;font-size:min(10vmin,76px);font-weight:300;letter-spacing:.04em;text-shadow:0 0 30px rgba(255,255,255,.35)}
+.tkfx{position:absolute;top:18px;right:22px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:22px;cursor:pointer;opacity:0;transition:opacity .3s}
+.tkfocus.moved .tkfx,.tkfx:focus-visible{opacity:1}
+@media (prefers-reduced-motion:reduce){.tkfbg i,.tkfring,.tkforbit{animation:none}.tkfarc{transition:none}}
