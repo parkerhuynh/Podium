@@ -134,7 +134,7 @@ test('tournament mode on a phone: timer on top, tabs, the paradigm as text, Toda
 });
 
 test('a paradigm page from Tabroom becomes plain text', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8').replace(/\r\n/g, '\n'); // Windows checks files out with CRLF
   const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' }; // eslint-disable-line no-unused-vars
   const decodeEnt = eval('(' + src.match(/const decodeEnt = ([^\n]*);/)[1] + ')'); // eslint-disable-line no-unused-vars
   const paradigmText = eval('(' + src.match(/function paradigmText[\s\S]*?\n}\n/)[0] + ')');
