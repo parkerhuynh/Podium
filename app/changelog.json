@@ -1,4 +1,5 @@
 [
+  { "v": "3.1.13", "date": "2026-12-16", "items":["New: Settings → Look → Page wash turns the color fade at the top of each page on or off. It's off by default; the colored page icons stay either way."]},
   { "v": "3.1.12", "date": "2026-12-16", "items": [
     "Page colors: Plan is green and Round is blue, in the sidebar and on the pages, and every page (Flow and Docs too) has a stronger color gradient at the top.",
     "Buttons stay the default blue. To color them with each page's color, choose Settings → Look → Page buttons → Page color.",

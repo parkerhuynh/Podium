@@ -195,7 +195,7 @@ html:is([data-ui=modern],[data-ui=soft],[data-ui=paper]) .htoday{border-width:1p
 html.pgcolor{--pc:var(--accent)}
 html.pgcolor[data-pg="0"]{--pc:var(--c1)}html.pgcolor[data-pg="1"]{--pc:var(--c2)}html.pgcolor[data-pg="2"]{--pc:var(--c3)}
 html.pgcolor[data-pg="3"]{--pc:var(--c0)}html.pgcolor[data-pg="4"]{--pc:var(--c4)}
-html.pgcolor .view.on{background-image:linear-gradient(color-mix(in srgb,var(--pc) 16%,var(--bg)),var(--bg) 340px)}
+html.pgcolor.pgwash .view.on{background-image:linear-gradient(color-mix(in srgb,var(--pc) 16%,var(--bg)),var(--bg) 340px)}
 html.pgcolor .view.on > .vh h1{display:flex;align-items:center;gap:12px}
 html.pgcolor .view.on > .vh h1::before{content:"";flex:none;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--pc) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--pc) 35%,transparent)}
 html.pgcolor .view.on > .vh h1::after{content:"";position:absolute;width:18px;height:18px;margin-left:8px;background:var(--pc);-webkit-mask:var(--pgicon) center/contain no-repeat;mask:var(--pgicon) center/contain no-repeat}
