@@ -53,3 +53,6 @@ html:is([data-ui=modern],[data-ui=soft]) .sctcite{border-radius:8px}
 .sctab td[data-scf=entry]{word-break:normal;overflow-wrap:normal}
 .sctab td.sccl{font-size:12.5px;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:anywhere;min-width:160px;max-width:260px;background:color-mix(in srgb,var(--fg) 3%,transparent)}
 .sctab td.sccl .lbl{margin-top:2px}
+.scttoph{margin:18px 0 4px}
+.scttop td{vertical-align:top}
+.scttop td:first-child{font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--fg) 60%,transparent)}
