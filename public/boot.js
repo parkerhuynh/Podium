@@ -54,10 +54,10 @@
 #boot .bt-stage::after{bottom:0;right:0;border-left:0;border-top:0}
 #boot .bt-logo{position:relative;width:132px;height:132px;margin:-26px 0;transform:scale(.6);transition:transform .8s cubic-bezier(.7,0,.2,1)}
 #boot .bt-logo>svg:first-child{width:100%;height:100%;display:block;overflow:visible;animation:btLogo 1.1s cubic-bezier(.2,.8,.2,1) both}
-#boot .bt-lb{fill:#000;stroke:rgba(255,255,255,.22);stroke-width:6}
-#boot .bt-lf{fill:#fff}
-html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac{fill:#000}
-#boot .bt-ac{fill:#0a84ff;animation:btAc .7s .55s cubic-bezier(.2,1.4,.4,1) both}
+#boot .bt-lb{fill:#dedcd6;stroke:rgba(255,255,255,.22);stroke-width:6}
+#boot .bt-lf{fill:#18191c}
+html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-lf{fill:#fff}html[data-logo=blue] #boot .bt-ac{fill:#000}
+#boot .bt-ac{fill:#7fa6e0;animation:btAc .7s .55s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes btLogo{from{opacity:0;transform:scale(.6);filter:blur(14px)}to{opacity:1;transform:none;filter:none}}
 @keyframes btAc{from{transform:translateY(-120px);opacity:0}to{transform:none;opacity:1}}
 #boot .bt-ring{position:absolute;left:-26px;top:-26px;width:calc(100% + 52px);height:calc(100% + 52px);opacity:0;transition:opacity .4s}
@@ -347,7 +347,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
   };
 
   // Settings > About > Replay first-launch intro. Plays it again, then the opening animation; no beta notice or terms.
-  const INTRO = `<div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg></div>`;
+  const INTRO = `<div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" class="la"/></svg></div>`;
   window.pdBootReplay = function () {
     if (document.getElementById('boot')) return;
     let version = '';
