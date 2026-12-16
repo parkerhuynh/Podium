@@ -394,7 +394,7 @@ function cxHeading(level, analytic) {
     const blocks = [...cxEd().children].slice(sel.a[0], sel.b[0] + 1);
     const tag = 'H' + level, back = blocks.every(b => b.tagName === tag && b.classList.contains('an') === !!analytic);
     for (const b of blocks) {
-      const n = document.createElement(back ? 'p' : tag); if (!back && analytic) n.className = 'an';
+      const n = document.createElement(back ? 'p' : tag); if (!back && analytic) n.className = 'an'; if (b.dataset.p) n.dataset.p = b.dataset.p;
       n.textContent = b.textContent.replace(/\s+/g, ' ').trim(); if (!n.textContent) n.innerHTML = '<br>';
       b.replaceWith(n);
     }
