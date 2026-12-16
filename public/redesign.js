@@ -119,4 +119,12 @@
     const oc0 = openCmdk;
     window.openCmdk = openCmdk = function () { const r = oc0.apply(this, arguments); const q = $('#cmdkQ'); if (q) q.placeholder = 'Do something on this page, go to a page, or find anything'; return r; };
   }
+
+  /* ---------- the tour covers what's new here ---------- */
+  if (typeof TOUR !== 'undefined') {
+    const at = t => TOUR.findIndex(x => x.title === t), put = (after, step) => { const i = at(after); TOUR.splice(i < 0 ? TOUR.length - 1 : i + 1, 0, step); };
+    put('Home', { view: 'home', el: '#v-home .homequick', title: 'Quick actions', body: 'The things you do most, one click from Home: start a round, cut a card, search cards, log an RFD, scout a team, drill or track time. Below, “Pick up where you left off” has your latest flows, docs and notes.' });
+    const fa = TOUR.find(x => x.title === 'Find anything'); if (fa) fa.body += ' With nothing typed, it starts with what you can do on the page you’re on: on Flow, start the speech timer or any Flow key; in Docs, every menu item, like sending the card to Flow.';
+    put('Cards go everywhere', { view: 'cut', el: '.cxstatus', title: 'Edit docs together', body: 'In a team workspace, teammates who open the same doc edit it with you live: you see their cursors with their names, and their typing shows up as they type. Comment on a card (the card bar’s Comment button) to leave notes for your team; a bubble beside the tag shows how many.' });
+  }
 })();
