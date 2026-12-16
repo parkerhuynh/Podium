@@ -8,7 +8,7 @@ ICONS.cmd = '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>';
 function renderHome() {
   const v = $('#v-home'), td = today(), wk = ymd(new Date(Date.now() + 7 * 86400000));
   const hr = new Date().getHours(), nm = ((S.settings || {}).userName || '').trim();
-  const hi = (hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (nm ? ', ' + nm : '');
+  const hi = esc(hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (nm ? ', <span class="hiname">' + esc(nm) + '</span>' : '');
   const ts = typeof tourns === 'function' ? tourns() : [];
   const live = ts.filter(tLive), ahead = upAhead().filter(t => !tLive(t)).slice(0, 3);
   const open = S.tasks.filter(t => !t.done && t.date && t.date <= wk).sort(taskSort);
@@ -17,7 +17,7 @@ function renderHome() {
   const lists = (S.fileLists || []).filter(l => l.parts.length && l.parts.some(p => !p.done));
   const fl = (S.flows || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0))[0];
   const grp = (name, l) => l.length ? `<div class="lbl h">${name} · ${l.length}</div><div class="list">${l.map(taskRow).join('')}</div>` : '';
-  v.innerHTML = `<header class="vh homehero"><div><div class="lbl">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1>${esc(hi)}</h1>
+  v.innerHTML = `<header class="vh homehero"><div><div class="lbl">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1>${hi}</h1>
       <p class="hometip"><span class="lbl">Tip</span> ${esc(HOME_TIPS[Math.floor(Date.now() / 86400000) % HOME_TIPS.length])}</p></div>
       <div class="tools"><button class="btn" data-h="cmdk" title="Find anything (${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K)">${ic('cmd')} Find anything <kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K</kbd></button>${!(S.flows || []).length ? '<button class="btn" data-h="sample" title="Open a filled-in practice round to see how flowing works">Try a sample round</button>' : ''}</div></header>
     ${homeStats()}
