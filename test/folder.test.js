@@ -70,6 +70,14 @@ test('the folder in Card search, Docs, Flow and the Card library', { skip: !chro
     await page.waitForSelector('#cardResults .fsr.card');
     assert.equal(await page.$$eval('#cardResults .fsr', x => x.length), 1);
     assert.match(await page.textContent('#cardResults'), /Aquifers are running dry/);
+    // All sources: the folder answers, sources that can't load (Logos is offline here) are skipped, not shown as errors
+    await page.click('#cardSrc [data-v="all"]');
+    await page.fill('#cardQ', 'aquifers'); await page.press('#cardQ', 'Enter');
+    await page.waitForFunction(() => ui.cardRes && ui.cardRes.src === 'all' && !ui.cardRes.loading, null, { timeout: 25000 });
+    assert.equal(await page.$$eval('#cardResults .fsr.card', x => x.length), 1);
+    assert.match(await page.textContent('#cardResults'), /Your folder/);
+    assert.ok(await page.evaluate(() => ui.cardRes.skipped.includes('Logos')));
+    await page.click('#cardSrc [data-v="folder"]');
 
     // a card as a tag on Flow
     await page.evaluate(() => { sampleRound(); });
