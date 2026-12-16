@@ -273,7 +273,7 @@ function wsPaintBtn() {
   if (!b) {
     const foot = $('.nav .navfoot'); if (!foot) return;
     b = document.createElement('button'); b.id = 'wsBtn'; b.type = 'button'; b.className = 'wsbtn'; b.setAttribute('aria-haspopup', 'true');
-    foot.prepend(b); // bottom of the sidebar, just above the Settings buttons b.addEventListener('click', e => { e.stopPropagation(); wsMenu(); });
+    foot.prepend(b); b.addEventListener('click', e => { e.stopPropagation(); wsMenu(); }); // bottom of the sidebar, just above Settings
   }
   const r = WS.rec && !WS.rec.personal ? WS.rec : null, acct = S.settings && S.settings.account;
   const st = r || acct ? (!cloudUrl() ? 'off' : WS.up ? 'on' : 'wait') : '';

@@ -112,6 +112,10 @@ test('tournaments archive, workspace switcher at the bottom, tracker focus mode'
   assert.equal(await page.evaluate(() => S.tourns.find(x => x.id === 'old1').archived), false, 'unarchive');
 
   assert.equal(await page.evaluate(() => !!document.querySelector('.nav .navfoot #wsBtn')), true, 'switcher sits in the sidebar footer');
+  await page.click('#wsBtn');
+  const menu = await page.evaluate(() => { const m = document.querySelector('#wsMenu'), b = document.querySelector('#wsBtn'); return m && m.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1 && m.getBoundingClientRect().top >= 0; });
+  assert.equal(menu, true, 'clicking it opens the menu above it, on screen');
+  await page.keyboard.press('Escape');
 
   await page.evaluate(() => { go('tracker'); startTimer('Cut cards', cats()[0].id); });
   await page.click('#tFocus');
@@ -146,4 +150,38 @@ test('tournament Stats: break odds, teams out, Elo match, combined tabs', { skip
   assert.deepEqual(r.outs, ['Aspen AB', 'Birch CD', 'Cedar CD', 'Elm AB']);
   assert.ok(r.me && r.team, 'break odds table and team view on the Stats tab');
   assert.deepEqual(errs, []);
+});
+
+test('templates read back in; RFD opponent opens the team profile', { skip }, async () => {
+  const r = await page.evaluate(async () => {
+    const judges = pfParse(PF_TPL.map(x => x.join(', ')).join('\n'));
+    const body = { name: 'x', sheets: [['Neg', ...scTable({ teams: [scRow({ school: 'Example High', code: 'Example AB', npos: 'Degrowth CP' })] }, 'neg')]].map(([n, h, ...rows]) => ({ name: n, cols: h, rows: rows.map(x => x.map(t => ({ t }))) })) };
+    const buf = await (await fetch('/api/flows/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).arrayBuffer();
+    const tabs = await scReadXlsx(buf), got = scFromRows(tabs[0].rows);
+    S.rfds = [{ id: 'rf1', tourn: 'Fall Classic', round: 'R1', side: 'aff', opp: 'Example AB', judge: '', result: 'W', rfd: 'Clear', date: '2026-12-01' }, { id: 'rf2', tourn: 'Fall Classic', round: 'R2', side: 'neg', opp: 'Somebody', judge: '', result: 'L', rfd: 'x', date: '2026-12-01' }];
+    go('rfds'); await new Promise(ok => setTimeout(ok, 200));
+    return { judges: judges.map(j => [j.first, j.last, j.school, j.rounds, j.tier]), team: got && got.rows[0], links: [...document.querySelectorAll('#v-rfds [data-teamprof]')].map(b => b.dataset.teamprof) };
+  });
+  assert.deepEqual(r.judges, [['Jane', 'Doe', 'Example High', 4, 1], ['Sam', 'Lee', 'Sample Prep', 6, 3]]);
+  assert.equal(r.team && r.team.code, 'Example AB'); assert.equal(r.team.npos, 'Degrowth CP');
+  assert.deepEqual(r.links, ['Example AB'], 'only a name that looks like a team code is a link');
+  await page.click('#v-rfds [data-teamprof="Example AB"]');
+  await page.waitForFunction(() => ui.view === 'scout' && ui.scout.tab === 'teams');
+  assert.equal(await page.locator('#drawer.on, #drawer[open]').count(), 0, 'the RFD editor did not open');
+  assert.deepEqual(errs, []);
+});
+
+test('speaking streak bar fills left to right from the streak’s first day', { skip }, async () => {
+  const r = await page.evaluate(() => {
+    const d = pkS(); d.goal = 15; d.days = {}; const td = today();
+    for (const k of [-2, -1, 0]) d.days[addDays(td, k)] = 20 * 60;
+    d.days[addDays(td, -5)] = 20 * 60; // an older streak that broke
+    const box = document.createElement('div'); box.innerHTML = pkCard();
+    const cls = [...box.querySelectorAll('.pkdays i')].map(i => i.classList.contains('on') ? 'on' : i.classList.contains('fut') ? 'fut' : '-');
+    d.days = {}; const box2 = document.createElement('div'); box2.innerHTML = pkCard();
+    const empty = [...box2.querySelectorAll('.pkdays i')].map(i => i.classList.contains('td') ? 'td' : i.classList.contains('fut') ? 'fut' : '-');
+    return { cls, empty };
+  });
+  assert.deepEqual(r.cls, ['on', 'on', 'on', ...Array(11).fill('fut')]);
+  assert.deepEqual(r.empty, ['td', ...Array(13).fill('fut')], 'no streak: today is the first square');
 });
