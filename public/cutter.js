@@ -54,7 +54,7 @@ const cxEd = () => $('#cxEd');
 const cxCite = () => (S.settings || {}).cutInitials || '';
 function cxStore() {
   const ed = cxEd(), d = cutCur(); if (!ed || cx.docId !== d.id) return;
-  d.html = ed.innerHTML; d.updated = Date.now(); save();
+  d.html = ed.innerHTML.replace(/<span class="rdmark"[^>]*><\/span>/g, ''); d.updated = Date.now(); save();
   const sv = $('#cxSaved'); if (sv) { sv.textContent = 'Saving…'; clearTimeout(cx.savedT); cx.savedT = setTimeout(() => { if ($('#cxSaved')) $('#cxSaved').textContent = 'Saved on this computer'; }, 700); }
   clearTimeout(cx.outlineT); cx.outlineT = setTimeout(cxOutline, 300);
 }
@@ -277,12 +277,6 @@ function cxComment() {
   };
   if (old) $('#cxCmDel').onclick = () => { closeDrawer(); cxSetSel({ a: [sel.a[0], 0], b: [sel.a[0], 0] }); cxDo(() => { delete b.dataset.cm; return sel; }); if (b.tagName === 'P') { cxSetSel({ a: [sel.a[0], 0], b: [sel.a[0], 0] }); cxMark('uncm'); } };
 }
-// Mark the card you're in (Card → Mark, ⌥M): its tag gets a check, and Doc → Save just the marked cards keeps only those
-function cxMarkCard() {
-  const c = cxCardAt(cxCaretBlock()); if (!c) return toast('Click in a card first');
-  cxDo(sel => { c.tag.classList.toggle('mk'); return sel; });
-  toast(c.tag.classList.contains('mk') ? 'Marked. Doc → Save just the marked cards' : 'Unmarked'); cxBar();
-}
 // The blocks a heading heads: itself and everything after it up to the next heading at its level or above
 function cxSection(i) {
   const kids = [...cxEd().children], h = kids[i], lv = h && CX_BLOCK[h.tagName]; if (!lv) return [];
@@ -306,6 +300,38 @@ document.addEventListener('drop', e => {
   cxDo(() => { if (to) for (const b of sec) to.before(b); else for (const b of sec) cxEd().appendChild(b); return false; });
   toast('Moved “' + sec[0].textContent.trim().slice(0, 40) + '”');
 });
+// Headings: copy, cut, paste or delete a whole section (right-click a row, or ⌘C / ⌘X / ⌘V on a picked row).
+// The copy also goes on the clipboard as formatted text, so it pastes into Word or another doc too.
+function cxSecOp(op, i) {
+  const ed = cxEd(); if (!ed) return; const sec = cxSection(i), name = sec[0] ? sec[0].textContent.trim().slice(0, 40) : '';
+  if (op === 'copy' || op === 'cut') {
+    if (!sec.length) return; const html = sec.map(b => b.outerHTML).join(''), text = sec.map(b => b.textContent).join('\n');
+    cx.secClip = html;
+    try { navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]).catch(() => { }); } catch { }
+    if (op === 'copy') return toast('Copied “' + name + '”');
+  }
+  if (op === 'cut' || op === 'del') { if (!sec.length) return; cxDo(() => { sec.forEach(b => b.remove()); return false; }); cx.olSel = null; ed.focus({ preventScroll: true }); return toast((op === 'cut' ? 'Cut “' : 'Deleted “') + name + '”'); }
+  if (op === 'paste') {
+    if (!cx.secClip) return toast('Copy or cut a heading or tag first');
+    const box = document.createElement('div'); box.innerHTML = cx.secClip; const last = sec[sec.length - 1];
+    cxDo(() => { const add = [...box.children]; if (last) last.after(...add); else ed.append(...add); return false; });
+    ed.focus({ preventScroll: true }); return toast('Pasted');
+  }
+}
+document.addEventListener('contextmenu', e => {
+  const r = e.target.closest && e.target.closest('.cxolrow[data-cxsec]'); if (!r || !cxEd()) return;
+  e.preventDefault(); $('#cxOlMenu')?.remove(); const i = r.dataset.cxsec, m = document.createElement('div');
+  m.id = 'cxOlMenu'; m.className = 'cxmenuin cxolmenu'; m.style.left = e.clientX + 'px'; m.style.top = e.clientY + 'px';
+  m.innerHTML = [['copy', 'Copy', 'C'], ['cut', 'Cut', 'X'], ['paste', 'Paste below', 'V'], ['del', 'Delete', '⌫']].map(([k, n, key]) => `<button data-cxsecop="${k}:${i}"${k === 'paste' && !cx.secClip ? ' disabled' : ''}><span>${n}</span><kbd>${k === 'del' ? key : cxKeyLabel(key)}</kbd></button>`).join('');
+  document.body.appendChild(m); const b = m.getBoundingClientRect(); if (b.bottom > innerHeight) m.style.top = (innerHeight - b.height - 6) + 'px';
+});
+document.addEventListener('mousedown', e => { const m = $('#cxOlMenu'); if (m && !m.contains(e.target)) m.remove(); }, true);
+document.addEventListener('keydown', e => {
+  const o = document.activeElement; if (!o || !o.matches || !o.matches('.cxoli[data-cxgo]') || cx.olSel == null) return;
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), op = mod && !e.altKey && !e.shiftKey ? { c: 'copy', x: 'cut', v: 'paste' }[k] : (e.key === 'Delete' || e.key === 'Backspace') && !mod ? 'del' : null;
+  if (e.key === 'Enter') { const b = cxEd()?.children[cx.olSel]; if (!b) return; e.preventDefault(); const r = document.createRange(); r.selectNodeContents(b); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return cxEd().focus({ preventScroll: true }); }
+  if (op) { e.preventDefault(); e.stopImmediatePropagation(); cxSecOp(op, cx.olSel); }
+}, true);
 // Read time for what you've selected: the highlighted words in it (or every word, if none are), at your speaking speed
 document.addEventListener('selectionchange', () => {
   const el = $('#cxStat'), ed = cxEd(); if (!el || !ed) return;
@@ -330,7 +356,18 @@ function cxReadMark(step, at) {
 document.addEventListener('click', e => {
   if (!cx.view || !cx.view.read) return; const ed = cxEd(); if (!ed || !ed.contains(e.target)) return;
   let b = e.target; while (b && b.parentElement !== ed) b = b.parentElement; if (b) cxReadMark(0, b);
+  const r = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY); if (r && ed.contains(r.startContainer)) cx.readPt = r;
 });
+// Read mode: Tab drops a "Marked" sign where you stopped reading (the spot you last clicked, moved to the end of that word).
+// Only while reading: it's never saved, so leaving Read mode clears every one.
+function cxDropMark() {
+  const r = cx.readPt, ed = cxEd(); if (!r || !ed || !ed.contains(r.startContainer)) return toast('Click where you stopped reading, then press Tab');
+  let n = r.startContainer, o = r.startOffset;
+  if (n.nodeType === 3) { const t = n.data; while (o < t.length && /\S/.test(t[o])) o++; n.splitText(o); }
+  const m = document.createElement('span'); m.className = 'rdmark'; m.contentEditable = 'false';
+  if (n.nodeType === 3) n.after(m); else n.insertBefore(m, n.childNodes[o] || null);
+  cx.readPt = null; toast('Marked. They go away when you leave Read mode');
+}
 // The card the cursor is in: its tag and every paragraph under it, up to the next heading.
 function cxCardAt(block, root) {
   const ed = root || cxEd(); if (!ed || !block) return null;
@@ -458,13 +495,13 @@ function renderCut() {
       <div class="cxstack">${sk('fbig', 'A▲', 'Bigger card text')}${sk('fsmall', 'A▼', 'Smaller card text')}</div>
       <details class="cxmenu cxfcpick"><summary title="Font color" aria-label="Font color"><span class="cxfcA">A</span><span class="cxfcbar"></span></summary><div class="cxmenuin" role="menu">${CX_FC.map((c, k) => `<button role="menuitem" data-cxk="fc${k}"><span><span class="cxhlsw" style="background:${c ? '#' + c[1] : 'transparent'}"></span>${c ? c[0] : 'Automatic (no color)'}</span></button>`).join('')}</div></details>
       <div class="cxgrid g3 cxfmt" role="group" aria-label="More text styles">${sk('st', '<s>S</s>', 'Strikethrough', 'data-cxk')}${sk('sp', 'x²', 'Superscript', 'data-cxk')}${sk('sb', 'x₂', 'Subscript', 'data-cxk')}${sk('lo', '1.', 'Numbered list', 'data-cxl')}${sk('la', 'a)', 'Lettered list', 'data-cxl')}${sk('lu', '•', 'Bulleted list', 'data-cxl')}</div>
-      <div class="cxstack">${menu('Table', [item('tbl2x2', 'Insert a 2 × 2 table', ''), item('tbl3x3', 'Insert a 3 × 3 table', ''), item('tbl4x4', 'Insert a 4 × 4 table', ''), item('tbl2x5', 'Insert a 2 × 5 table', ''), '<hr>', item('tblrow', 'Add a row (table at the cursor)', ''), item('tblcol', 'Add a column', ''), item('tbldelrow', 'Delete this row', ''), item('tbldelcol', 'Delete this column', ''), item('tbldel', 'Delete the table', '')])}<div class="cxrow2">${sk('img', '🖼', 'Insert a picture')}${sk('comment', '💬', 'Comment on the selection (' + K('⇧M') + ')')}<button class="cxsk cxmarks ${S.settings.cutMarks ? 'on' : ''}" data-cx="marks" title="Show paragraph marks (¶)" aria-pressed="${!!S.settings.cutMarks}">¶</button></div></div>
+      <div class="cxstack">${menu('Table', [item('tbl2x2', 'Insert a 2 × 2 table', ''), item('tbl3x3', 'Insert a 3 × 3 table', ''), item('tbl4x4', 'Insert a 4 × 4 table', ''), item('tbl2x5', 'Insert a 2 × 5 table', ''), '<hr>', item('tblrow', 'Add a row (table at the cursor)', ''), item('tblcol', 'Add a column', ''), item('tbldelrow', 'Delete this row', ''), item('tbldelcol', 'Delete this column', ''), item('tbldel', 'Delete the table', '')])}<div class="cxrow2">${sk('img', '<svg class="cxic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/></svg>', 'Insert a picture')}${sk('comment', '<svg class="cxic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg>', 'Comment on the selection (' + K('⇧M') + ')')}<button class="cxsk cxmarks ${S.settings.cutMarks ? 'on' : ''}" data-cx="marks" title="Show paragraph marks (¶)" aria-pressed="${!!S.settings.cutMarks}">¶</button></div></div>
       <input id="cxImgIn" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
       <button class="cxreadbtn ${view.read ? 'on' : ''}" data-cx="read" title="Read mode: only tags, cites and highlighted words (${CX_MAC ? '⌥' : 'Alt+'}R; Esc to edit again)" aria-pressed="${!!view.read}"><span class="cxreadic">◉</span>${view.read ? 'Exit' : 'Read'}</button>
       <div class="cxstack c2">${sk('plain', 'Paste', 'Paste plain text (F2)', 'data-cxk')}${sk('cond', 'Condense', 'Condense (F3)', 'data-cxk')}${sk('shrink', 'Shrink', 'Shrink what isn’t underlined (' + K('/') + ')', 'data-cxk')}${sk('find', 'Find', 'Find (' + K('F') + ')')}</div>
       <nav class="cxmenus" aria-label="Doc menus">
-        ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), item('savesend', 'Save a send doc: no analytics, undertags or comments', ''), item('savemarked', 'Save just the marked cards', ''), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('popout', 'Pop out into its own window', ''), item('fullscreen', 'Full screen', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('cardbar', (S.settings.cutBarHide ? '' : '✓ ') + 'Card bar under the doc', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', (CX_MAC ? '⌥' : 'Alt+') + 'R'), item('comments', (cx.hideCm ? '' : '✓ ') + 'Show comments', ''), item('docset', 'Doc settings…', ''), item('zout', 'Zoom out', (CX_MAC ? '⌥' : 'Alt+') + '−'), item('zin', 'Zoom in', (CX_MAC ? '⌥' : 'Alt+') + '+'), ...[0.5, 0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
-        ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', ''), '<hr>', item('mark', 'Mark this card as read (or unmark it)', K('⌥M')), item('unmarkall', 'Unmark every card', ''), '<hr>', item('rehl', 'Rehighlight: old read turns gray', '')])}
+        ${menu('Doc', [item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), item('savesend', 'Save a send doc: no analytics, undertags or comments', ''), '<hr>', item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('copyall', 'Copy the whole doc', ''), item('popout', 'Pop out into its own window', ''), item('fullscreen', 'Full screen', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), '<hr>', item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('cardbar', (S.settings.cutBarHide ? '' : '✓ ') + 'Card bar under the doc', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode: only what you’ll read', (CX_MAC ? '⌥' : 'Alt+') + 'R'), item('comments', (cx.hideCm ? '' : '✓ ') + 'Show comments', ''), item('docset', 'Doc settings…', ''), item('zout', 'Zoom out', (CX_MAC ? '⌥' : 'Alt+') + '−'), item('zin', 'Zoom in', (CX_MAC ? '⌥' : 'Alt+') + '+'), ...[0.5, 0.75, 1, 1.25, 1.5].map(z => item('zoom' + z, (view.zoom === z ? '✓ ' : '') + 'Zoom ' + Math.round(z * 100) + '%', '')), '<hr>', item('del', 'Delete this doc', '')])}
+        ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', ''), '<hr>', item('rehl', 'Rehighlight: old read turns gray', '')])}
         ${menu('Check', [item('check', 'Check this doc…', ''), item('compare', 'Compare with another doc…', '')])}
       </nav>
       <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
@@ -481,7 +518,7 @@ function renderCut() {
       </aside><div class="cxgrip" role="separator" aria-orientation="vertical" aria-label="Resize the side pane" title="Drag to resize. Double-click to reset."></div>
       <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''} ${S.settings.cutMarks ? 'marks' : ''} ${cx.hideCm ? 'nocm' : ''}" style="${cxDocVars()}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
     </div>
-    <footer class="cxstatus"><div class="cxzoom" role="group" aria-label="Zoom"><button data-cx="zout" title="Zoom out (${CX_MAC ? '⌥' : 'Alt+'}−)" aria-label="Zoom out">−</button><button data-cx="zreset" id="cxZoomV" title="Back to 100% (${CX_MAC ? '⌥' : 'Alt+'}0)">${Math.round(view.zoom * 100)}%</button><button data-cx="zin" title="Zoom in (${CX_MAC ? '⌥' : 'Alt+'}+)" aria-label="Zoom in">+</button></div><span id="cxStat" class="lbl"></span><span class="cxsaved lbl" id="cxSaved">Saved</span><span class="grow"></span><div class="cxcardbar" id="cxBar"></div></footer>
+    <footer class="cxstatus"><span id="cxBarTog"></span><div class="cxzoom" role="group" aria-label="Zoom"><button data-cx="zout" title="Zoom out (${CX_MAC ? '⌥' : 'Alt+'}−)" aria-label="Zoom out">−</button><button data-cx="zreset" id="cxZoomV" title="Back to 100% (${CX_MAC ? '⌥' : 'Alt+'}0)">${Math.round(view.zoom * 100)}%</button><button data-cx="zin" title="Zoom in (${CX_MAC ? '⌥' : 'Alt+'}+)" aria-label="Zoom in">+</button></div><span id="cxStat" class="lbl"></span><span class="cxsaved lbl" id="cxSaved">Saved</span><span class="grow"></span><div class="cxcardbar" id="cxBar"></div></footer>
   </div>`;
   cx.docId = d.id; cx.undo = []; cx.redo = [];
   const ed = cxEd(); ed.innerHTML = d.html || '';
@@ -548,12 +585,12 @@ function cxBar() {
   // one arrow that always sits at the bar's left edge: ▾ puts the bar down, ▴ brings it back
   const hide = !!S.settings.cutBarHide;
   const tog = `<button class="btn cxbartog" data-cx="cardbar" title="${hide ? 'Show the card bar: card stats, Copy card, To speech doc…' : 'Put the card bar down'}" aria-label="${hide ? 'Show' : 'Hide'} the card bar" aria-expanded="${!hide}">${hide ? '▴' : '▾'}</button>`;
-  if (hide) { bar.innerHTML = tog + '<span class="lbl">Card bar</span>'; return; }
-  const c = cxCardHere(), name = c ? (c.tag.textContent.trim() || 'Untitled card') : '';
+  const tg = $('#cxBarTog'); if (tg) tg.innerHTML = tog; // its own spot at the footer's left, so it never moves
+  if (hide) { bar.innerHTML = ''; return; }
+  const c = cxCardHere();
   const lists = (S.fileLists || []).flatMap(l => l.parts.filter(p => !p.done).map(p => [`${l.id}:${p.id}`, `${l.name}: ${p.text}`]));
-  bar.innerHTML = tog + (c ? `<span class="lbl cxbarname" title="${esc(name)}">${esc(name.slice(0, 40))}</span><span class="lbl cxcsmini" id="cxCSmini" aria-live="polite"></span>
+  bar.innerHTML = (c ? `<span class="lbl cxcsmini" id="cxCSmini" aria-live="polite"></span>
       <button class="btn solid" data-cx="copy">Copy card</button>
-      <button class="btn ${c.tag.classList.contains('mk') ? 'on' : ''}" data-cx="mark" title="Mark the card as read, then Doc → Save just the marked cards (${cxKeyLabel('⌥M')})">${c.tag.classList.contains('mk') ? '✓ Marked' : 'Mark'}</button>
       <button class="btn" data-cx="tospeech" title="Send to your speech doc at your cursor there (\`), or to its end (${cxKeyLabel('\'')})">To speech doc <kbd>\`</kbd></button>
       <button class="btn" data-cx="cm" title="Send the card to your CardMirror speech doc">Send to CardMirror</button>
       <button class="btn" data-cx="note">Copy to a note</button>
@@ -960,7 +997,6 @@ function cxParas(root) {
     for (const k of ['lo', 'la']) if (ls !== k) n[k] = 0;
     if (ls) { p.list = ls; p.prefix = ls === 'lu' ? '•\t' : ls === 'lo' ? ++n.lo + '.\t' : String.fromCharCode(96 + ((n.la++ % 26) + 1)) + ')\t'; }
     if (b.dataset.cm) p.cm = b.dataset.cm;
-    if (b.classList.contains('mk')) p.mk = true;
     if (p.runs.some(r => r[1].trim())) out.push(p);
   }
   return out;
@@ -975,11 +1011,6 @@ async function cxDocx(docId, mode) {
   if (mode === 'send') { // what the judge and the other team get: no analytics, undertags or comments
     paras = paras.filter(p => !p.an && p.level !== 5).map(p => p.runs ? { ...p, cm: undefined, runs: p.runs.map(([f, t]) => [f & ~4096, t]) } : p);
     name = 'SEND ' + name;
-  } else if (mode === 'marked') { // just the cards you marked: each tag and what's under it, no headings
-    const out = []; let on = false;
-    for (const p of paras) { if (p.level >= 1 && p.level <= 4) on = p.level === 4 && !p.an && p.mk; if (on) out.push(p); }
-    if (!out.length) return toast('No cards are marked. Card → Mark this card, or ⌥M in a card');
-    paras = out; name = 'MARKED ' + name;
   }
   const r = await fetch('/api/cut/docx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: name, paras, hl: (HL_COLORS[hlName()] || [])[1] || 'cyan' }) }).catch(() => null);
   if (!r || !r.ok) return toast('Couldn’t make the Word file');
@@ -1027,7 +1058,9 @@ document.addEventListener('click', e => {
   const dp = e.target.closest('[data-cxdepth]');
   if (dp) { cx.olDepth = +dp.dataset.cxdepth; $$('[data-cxdepth]').forEach(x => x.classList.toggle('on', x === dp)); return cxOutline(); }
   const og = e.target.closest('[data-cxgo]');
-  if (og) { const b = cxEd().children[+og.dataset.cxgo]; if (b) { b.scrollIntoView({ block: 'start', behavior: 'smooth' }); const r = document.createRange(); r.selectNodeContents(b); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); cxEd().focus({ preventScroll: true }); } return; }
+  if (og) { // jump there; the row stays picked so ⌘C / ⌘X / ⌘V work on its section (Enter puts the cursor in the doc)
+    const b = cxEd().children[+og.dataset.cxgo]; if (b) { b.scrollIntoView({ block: 'start', behavior: 'smooth' }); cx.olSel = +og.dataset.cxgo; $$('.cxoli.sel').forEach(x => x.classList.remove('sel')); og.classList.add('sel'); og.focus(); } return; }
+  const om = e.target.closest('[data-cxsecop]'); if (om) { const [op, i] = om.dataset.cxsecop.split(':'); $('#cxOlMenu')?.remove(); return cxSecOp(op, +i); }
   const k = e.target.closest('[data-cxk]');
   if (k) {
     const a = k.dataset.cxk;
@@ -1055,16 +1088,13 @@ document.addEventListener('click', e => {
   if (a === 'undo' || a === 'redo') return cxUndo(a === 'redo');
   if (a === 'find') return typeof openFind === 'function' && openFind();
   if (a === 'outline' || a === 'read' || a === 'page') return cxView(a);
-  if (a === 'cardbar') { S.settings.cutBarHide = !S.settings.cutBarHide; save(); if (!e || !e.target || !e.target.closest('#cxBar')) { cx.docId = ''; return renderCut(); } cxBar(); return typeof cxCardStats === 'function' && cxCardStats(); }
+  if (a === 'cardbar') { S.settings.cutBarHide = !S.settings.cutBarHide; save(); if (!e || !e.target || !e.target.closest('#cxBar, #cxBarTog')) { cx.docId = ''; return renderCut(); } cxBar(); return typeof cxCardStats === 'function' && cxCardStats(); }
   if (a === 'fbig' || a === 'fsmall') { // card text size, the same setting as Doc settings → Card text size
     const sizes = [9, 10, 10.5, 11, 12, 13, 14, 16, 18], cur = +cxDocSet().size || 11, i = sizes.findIndex(n => n >= cur);
     const nx = sizes[Math.max(0, Math.min(sizes.length - 1, (i < 0 ? sizes.length - 1 : i) + (a === 'fbig' ? (sizes[i] === cur ? 1 : 0) : -1)))];
     S.settings.cutDoc = { ...cxDocSet(), size: nx }; save(); const ed = cxEd(); if (ed) ed.style.cssText = cxDocVars(); return toast('Card text ' + nx + ' pt');
   }
   if (a === 'savesend') return cxDocx(cx.docId, 'send');
-  if (a === 'savemarked') return cxDocx(cx.docId, 'marked');
-  if (a === 'mark') return cxMarkCard();
-  if (a === 'unmarkall') { cxDo(sel => { cxEd().querySelectorAll('h4.mk').forEach(h => h.classList.remove('mk')); return sel; }); return cxBar(); }
   if (/^tbl\d+x\d+$/.test(a)) { const [r, c] = a.slice(3).split('x').map(Number); return cxTable(r, c); }
   if (/^tbl/.test(a)) return cxTableEdit(a.slice(3));
   if (a === 'img') return $('#cxImgIn').click();
@@ -1108,7 +1138,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('dblclick', e => { const g = e.target.closest && e.target.closest('.cxgrip'); if (!g) return; g.previousElementSibling.style.width = '240px'; S.settings.cutSideW = 240; save(); });
 // keep the toolbar from taking the selection out of the doc
-document.addEventListener('mousedown', e => { if (cxLive() && e.target.closest('.cxribbon button, .cxribbon .cxb, .cxzoom button, .cxmenus summary, .cxmenuin button, #cxBar [data-cx]')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (cxLive() && e.target.closest('.cxribbon button, .cxribbon .cxb, .cxzoom button, .cxmenus summary, .cxmenuin button, #cxBar [data-cx], .cxbartog')) e.preventDefault(); });
 // one menu open at a time, and a click elsewhere closes it
 document.addEventListener('click', e => { if (!cxLive()) return; const m = e.target.closest('.cxmenu'); $$('.cxmenu[open]').forEach(x => { if (x !== m) x.removeAttribute('open'); }); });
 document.addEventListener('mouseover', e => { const m = e.target.closest && e.target.closest('.cxmenu'); if (m && !m.open && $('.cxmenu[open]')) { $$('.cxmenu[open]').forEach(x => x.removeAttribute('open')); m.open = true; } });
@@ -1167,7 +1197,6 @@ document.addEventListener('keydown', e => {
   if (mod && !e.altKey && !e.shiftKey && k === 'n' && (!CX_MAC || e.metaKey)) { stop(); return typeof ckTemplates === 'function' ? ckTemplates() : cxNewDoc(); }
   if (mod && !e.altKey && !e.shiftKey && k === 'o' && (!CX_MAC || e.metaKey)) { stop(); return $('#cxFileIn').click(); }
   if (mod && !e.altKey && e.shiftKey && k === 'm') { stop(); return cxComment(); }
-  if (mod && e.altKey && !e.shiftKey && e.code === 'KeyM') { stop(); return cxMarkCard(); }
   if (mod && (e.code === 'KeyS')) { stop(); return e.altKey ? cxDocx(S.cutSpeech) : e.shiftKey ? cxSaveAs() : cxDocx(); }
   // zoom (⌥/Alt with - = 0; ⌘- is the whole window's zoom) and read mode (⌥/Alt+R), anywhere on the page
   if (e.altKey && !mod && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { stop(); return cxZoomBy(-0.1); }
@@ -1178,6 +1207,7 @@ document.addEventListener('keydown', e => {
     if (e.target.closest('input,select,textarea,button,summary')) return;
     if (K === 'Escape') { stop(); cxView('read'); }
     else if (K === ' ' || K === 'Enter') { stop(); cxReadMark(e.shiftKey ? -1 : 1); }
+    else if (K === 'Tab' && !mod) { stop(); cxDropMark(); }
     return;
   }
   if (e.target.id !== 'cxEd') return;
