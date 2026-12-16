@@ -16,7 +16,8 @@ const WIKI = {
   '/v1/caselists/hspolicy25/schools/MapleHigh/teams': [{ name: 'AmBe', display_name: 'Maple High AmBe', debater1_first: 'Ava', debater1_last: 'Ames', debater2_first: 'Ben', debater2_last: 'Bell' }],
   '/v1/caselists/hspolicy25/schools/MapleHigh/teams/AmBe/rounds': [
     { round_id: 1, side: 'A', tournament: 'Fall Classic', round: '1', opponent: 'River Prep EF', judge: 'Pat Doe', report: '1AC Medicare Part E', opensource: 'hspolicy25/MapleHigh/AmBe/aff.docx' },
-    { round_id: 2, side: 'N', tournament: 'Fall Classic', round: '2', opponent: 'Oak GH', judge: 'Lee Roe', report: '1NC Degrowth CP, HHS DA', opensource: '' }],
+    { round_id: 2, side: 'N', tournament: 'Fall Classic', round: '2', opponent: 'Oak GH', judge: 'Lee Roe', report: '1NC: Degrowth CP, HHS DA 2NR: Degrowth CP', opensource: '' },
+    { round_id: 3, side: 'N', tournament: 'Winter Open', round: '4', opponent: 'Pine IJ', judge: 'Pat Doe', report: '1NC - Degrowth Counterplan, Cap K\n2NR - Degrowth CP', opensource: '' }],
   '/v1/caselists/hspolicy25/schools/MapleHigh/teams/AmBe/cites': [
     { cite_id: 10, round_id: 1, title: 'Medicare Part E', cites: '1AC\nAdv 1: Coverage' },
     { cite_id: 11, round_id: 2, title: 'Degrowth CP', cites: 'CP text: degrow' }],
@@ -48,7 +49,7 @@ test('Teams API: signed out says so, then schools, teams and a team’s rounds a
   const tm = (await P.req('GET', '/api/caselist/teams?list=hspolicy25&school=MapleHigh')).json;
   assert.deepEqual(tm.teams[0].debaters, ['Ava Ames', 'Ben Bell']);
   const t = (await P.req('GET', '/api/caselist/team?list=hspolicy25&school=MapleHigh&team=AmBe')).json;
-  assert.equal(t.rounds.length, 2); assert.equal(t.rounds[0].file, 'hspolicy25/MapleHigh/AmBe/aff.docx');
+  assert.equal(t.rounds.length, 3); assert.equal(t.rounds[0].file, 'hspolicy25/MapleHigh/AmBe/aff.docx');
   assert.equal(t.cites[1].title, 'Degrowth CP');
   const n = hits.length; await P.req('GET', '/api/caselist/team?list=hspolicy25&school=MapleHigh&team=AmBe');
   assert.equal(hits.length, n, 'a second look within 5 minutes comes from the cache');
@@ -71,17 +72,30 @@ test('Teams tab: search a school, open a team, filter, add it to a scouting shee
   await page.click('[data-sctschool="MapleHigh"]');
   await page.click('[data-sctteam="AmBe"]');
   await page.waitForSelector('.scttab tbody tr');
-  assert.equal(await page.locator('.scttab tbody tr').count(), 2);
+  assert.equal(await page.locator('.scttab tbody tr').count(), 3);
   assert.match(await page.textContent('.scthead'), /Ava Ames & Ben Bell/);
   await page.click('[data-seg="sctside"] button[data-v="Neg"]');
-  assert.equal(await page.locator('.scttab tbody tr').count(), 1);
+  assert.equal(await page.locator('.scttab tbody tr').count(), 2);
   assert.equal(await page.locator('.sctcite').count(), 1);
   await page.fill('#sctFind', 'nothing like this');
   assert.equal(await page.locator('.scttab tbody tr').count(), 0);
+  // Stats: affs, common 2NRs, neg positions, counted from cites and round reports
+  await page.click('[data-seg="sctview"] button[data-v="stats"]');
+  const st = await page.textContent('.sctstats');
+  assert.match(st, /Medicare Part E/); assert.match(st, /Common 2NRs[\s\S]*Degrowth CP\s*CP\s*2/); assert.match(st, /Cap K/);
   await page.click('[data-sct="addsheet"]');
-  assert.equal(await page.evaluate(() => S.scouts[0].teams[0].code), 'Maple High AmBe');
+  const row = await page.evaluate(() => S.scouts[0].teams[0]);
+  assert.equal(row.code, 'Maple High AmBe');
+  assert.deepEqual(row.cl.twoNR, [['Degrowth CP', 2]]); assert.equal(row.cl.affs[0][0], 'Medicare Part E');
   await page.click('[data-seg="sctab"] button[data-v="sheets"]');
   await page.waitForSelector('.sctab');
+  // the sheet's own From openCaselist part, and filling a team typed in from Tabroom
+  await page.evaluate(() => { S.scouts[0].teams.push(scRow({ school: 'Maple High', code: 'Maple High AB', entry: 'Ava Ames & Ben Bell' })); S.scouts[0].teams.splice(0, 1); save(); });
+  await page.click('[data-seg="scside"] button[data-v="wiki"]');
+  await page.click('[data-scw="all"]');
+  await page.waitForFunction(() => S.scouts[0].teams[0].cl, null, { timeout: 10000 });
+  await page.waitForFunction(() => /Degrowth CP \(2\)/.test(document.querySelector('.scwiki').textContent), null, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => S.scouts[0].teams[0].cl.team), 'AmBe');
   assert.deepEqual(errs, []);
   await ctx.close();
 });

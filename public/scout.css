@@ -39,3 +39,12 @@ html:is([data-ui=modern],[data-ui=soft]) .sctschool{border-radius:10px}
 html:is([data-ui=modern],[data-ui=soft]) .sctcite{border-radius:8px}
 .sctcite summary{cursor:pointer}
 .sctctext{white-space:pre-wrap;word-break:break-word;font-size:12.5px;margin-top:6px;max-height:480px;overflow:auto}
+.sctstats{margin-top:8px}
+.sctlist{margin:4px 0 0;padding-left:20px}
+.sctlist li{display:flex;gap:6px;align-items:baseline;padding:2px 0}
+.sctlist li span:first-child{flex:1}
+.sctlist .chip{font-size:10px;padding:0 5px}
+.sctbar{display:grid;grid-template-columns:110px 1fr 28px;gap:6px;align-items:center;font-size:12.5px;margin:3px 0}
+.sctbar i{display:block;height:8px;border-radius:4px;background:var(--accent,#0a84ff);min-width:3px}
+.sctbar b{text-align:right}
+.scwiki td{vertical-align:top;white-space:pre-wrap;word-break:break-word;max-width:300px}
