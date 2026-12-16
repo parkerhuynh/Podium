@@ -1777,3 +1777,6 @@ html.navtop .nav .v::before{display:none}
 html.navtop .navgrp{font-size:0!important;padding:0!important;letter-spacing:0!important}
 html.navtop .nav .v.on{padding-left:11px!important;padding-right:11px!important}
 .srvdown{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9999;max-width:min(640px,calc(100vw - 32px));background:#b3261e;color:#fff;padding:12px 16px;border-radius:10px;font-size:14px;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+/* ⌘H: replace, in the Docs editor only */
+.findbar{flex-wrap:wrap}.findbar .fdrep{display:none;flex-basis:100%;align-items:center;gap:6px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--fg) 15%,transparent)}
+.findbar.canrep .fdrep{display:flex}.findbar .fdrb{width:auto;padding:0 8px}
