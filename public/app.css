@@ -457,7 +457,7 @@ body.full #v-flow{padding:8px 12px 6px}
 /* opening animation, the same as the website's */
 #intro{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;pointer-events:none;background:#000;animation:introOut 2s cubic-bezier(.7,0,.2,1) forwards}
 #intro svg{width:132px;height:132px;animation:logoIn 2s cubic-bezier(.7,0,.2,1) forwards}
-#intro .lb{fill:#e8e8e6}#intro .lf{fill:#18191c}#intro .la{fill:#1a73e8}
+#intro .lb{fill:#000}#intro .lf{fill:#fff}#intro .la{fill:#0a84ff}
 #intro::after{content:"aff · neg";position:absolute;top:calc(50% + 86px);font:11px var(--mono);letter-spacing:.3em;text-transform:uppercase;color:#fff;animation:capt 2s ease forwards}
 @keyframes logoIn{0%{transform:scale(.3);opacity:0}25%{transform:scale(1);opacity:1}52%{transform:scale(1)}100%{transform:scale(32);opacity:0}}
 @keyframes introOut{0%,52%{background:#000}78%{background:transparent}100%{background:transparent;visibility:hidden}}
@@ -469,8 +469,7 @@ body.intro .nav,body.intro main{animation:rvl 1.5s .95s cubic-bezier(.7,0,.2,1) 
 .blogo{display:inline-flex;width:22px;height:22px;margin:-4px 0}
 .blogo svg{width:100%;height:100%;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
 .brand:hover .blogo svg{transform:rotate(-8deg) scale(1.12)}
-.blogo .lb{fill:#e8e8e6}.blogo .lf{fill:#18191c}.blogo .la{fill:#1a73e8}
-html[data-theme=dark] :is(.blogo,#intro) .lb{fill:#dedcd6}html[data-theme=dark] :is(.blogo,#intro) .la{fill:#7fa6e0}
+.blogo .lb{fill:var(--fg)}.blogo .lf{fill:var(--bg)}.blogo .la{fill:#0a84ff}
 /* Blue logo (Settings > Look > Logo): white P on a blue tile with a black bar, in light and dark. */
 html[data-logo=blue] :is(.blogo,#intro) .lb{fill:#0a84ff}html[data-logo=blue] :is(.blogo,#intro) .lf{fill:#fff}html[data-logo=blue] :is(.blogo,#intro) .la{fill:#000}
 .ver{margin:10px 20px 0;font:11px var(--mono);letter-spacing:.12em;text-transform:uppercase;opacity:.45}
