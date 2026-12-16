@@ -1842,7 +1842,21 @@ html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin-bottom:-16px
 .tnoutl{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px}
 .tnoddst td{vertical-align:middle}
 .tnh3{margin:26px 0 6px;font-size:15px}
-.tntop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px}
-.tntop .tnteam b{font-weight:700;opacity:.7;margin-right:2px}
+.tntop{margin:0 0 14px}.tntop .tntab td,.tntop .tntab th{padding:6px 10px}.tntop .tntab td:first-child{width:56px}
 .tnents{display:flex;flex-wrap:wrap;gap:6px}
 .tnents .chip .tnx{margin-left:4px;padding:0 2px}
+.tkfname{display:block;margin:10px auto 0;width:min(70vw,520px);text-align:center;font-size:18px;color:inherit;opacity:.85;border-bottom:1px solid transparent!important;padding:4px 0}
+.tkfname:hover,.tkfname:focus{border-bottom-color:rgba(255,255,255,.5)!important;opacity:1}
+#log .lb[contenteditable]{cursor:text;border-radius:4px;padding:0 3px;margin:0 -3px}
+#log .lb[contenteditable]:hover,#log .lb[contenteditable]:focus{background:color-mix(in srgb,var(--fg) 7%,transparent);outline:none}
+.tkfring{align-content:center}
+.tnevpick{display:inline-flex;align-items:center;gap:6px}.tnevpick select{max-width:180px}
+.chpop{position:fixed;top:16px;right:16px;z-index:1400;width:min(340px,calc(100vw - 32px));padding:12px 34px 14px 14px;background:var(--bg);color:var(--fg);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);overflow:hidden;animation:chpopin .25s ease}
+.chpop.out{opacity:0;transform:translateY(-8px);transition:.25s}
+.chpopt{margin:4px 0 6px;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.chpopx{position:absolute;top:6px;right:8px;font-size:18px;opacity:.55}.chpopx:hover{opacity:1}
+.chpopbar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--accent,#0a84ff);transform-origin:left;animation:chpopbar 7s linear forwards}
+.chpop.hold .chpopbar{animation-play-state:paused}
+@keyframes chpopbar{to{transform:scaleX(0)}}
+@keyframes chpopin{from{opacity:0;transform:translateY(-8px)}}
+#chNav{position:relative}.chnavn{position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#e5484d;color:#fff;font:700 10px/16px var(--sans,system-ui);text-align:center}

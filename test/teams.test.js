@@ -24,6 +24,9 @@ const WIKI = {
 };
 const xRow = (n, code, names, st, bids, elo) => `<a href="https://extinction.gg/HSPolicy2627/match_history/${encodeURIComponent(code)}" class="list-group-item list-group-item-action elo-row"><!----><div class="line1 svelte-x"><span class="rank svelte-x">${n}</span> <span class="code svelte-x">${code.replace(/&/g, '&amp;')}</span> <!--[--><span class="state svelte-x" title="x">${st}</span><!--]--> ${bids ? `<span class="bids svelte-x">${bids} bids</span>` : ''} <span class="elo svelte-x">${elo}</span></div> <div class="names svelte-x">${names}</div></a>`;
 const XGG_HTML = '<html><div class="list-group elo-board">' + xRow(1, 'Maple High AB: Ames & Bell', 'Ava Ames and Ben Bell', 'CA', 3, 2090) + xRow(2, 'River Prep EF: Eng & Ford', 'Eli Eng and Fay Ford', 'TX', 0, 2001) + '</div></html>';
+// one team's match history, same markup as Extinction.GG's (made-up rounds)
+const mhCard = (title, aff, neg, winner) => `<div class="round-anchor svelte-x" id="x"><div class="card"><div class="card-header"><h5 class="mb-0 card-title">${title}<!----></h5></div><div class="card-body"><h6 class="card-subtitle"><a href="#">${aff.replace(/&/g, '&amp;')}</a> (aff) vs <a href="#">${neg.replace(/&/g, '&amp;')}</a> (neg)</h6><p class="card-text">Winner: ${winner} (2-1)</p></div></div></div>`;
+const ME = 'Maple High AB: Ames & Bell', XGG_MH = '<html>' + mhCard('Fall Open Round 1', ME, 'Pine IJ: Ivy & Jay', 'Aff') + mhCard('Fall Open Round 2', 'Oak KL: Kim & Lu', ME, 'Aff') + mhCard('Fall Open Round 3', 'Elm MN: Mo & Ng', ME, 'Neg') + mhCard('Fall Open Octofinals (Top 16)', ME, 'Oak KL: Kim & Lu', 'Neg') + '</html>';
 let fake, P, browser, hits = [];
 test.before(async () => {
   const port = await freePort();
@@ -33,6 +36,7 @@ test.before(async () => {
       const send = (s, j) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
       // a stand-in for Extinction.GG's leaderboard page, same markup (made-up teams)
       if (/^\/xgg\/HSPolicy\d{4}\/leaderboard$/.test(req.url)) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(XGG_HTML); }
+      if (/^\/xgg\/HSPolicy\d{4}\/match_history\//.test(req.url)) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(XGG_MH); }
       if (!(req.headers.cookie || '').includes('caselist_token=' + TOKEN)) return send(401, { message: 'Not logged in' });
       const u = req.url.split('?')[0];
       return WIKI[u] ? send(200, WIKI[u]) : send(404, { message: 'Not found' });
@@ -62,6 +66,9 @@ test('Teams API: signed out says so, then schools, teams and a team’s rounds a
   const top = (await P.req('GET', '/api/caselist/top?fmt=HSPolicy')).json;
   assert.deepEqual(top.teams.map(t => [t.rank, t.team, t.names, t.state, t.bids, t.elo]), [[1, 'Maple High AB', 'Ava Ames and Ben Bell', 'CA', 3, 2090], [2, 'River Prep EF', 'Eli Eng and Fay Ford', 'TX', 0, 2001]]);
   assert.match((await P.req('GET', '/api/caselist/top?fmt=nope')).json.error, /format/);
+  const rec = (await P.req('GET', '/api/caselist/record?url=' + encodeURIComponent(top.teams[0].url))).json;
+  assert.deepEqual([rec.all, rec.aff, rec.neg, rec.elims], [[2, 2], [1, 1], [1, 1], [0, 1]], 'win rates from the match history');
+  assert.match((await P.req('GET', '/api/caselist/record?url=' + encodeURIComponent('https://evil.example/x'))).json.error, /Extinction/);
 });
 
 test('Teams tab: search a school, open a team, filter, add it to a scouting sheet', { skip }, async () => {

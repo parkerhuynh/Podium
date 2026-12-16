@@ -121,7 +121,8 @@ async function paintFinder() {
   const el = $('#pwRes'); if (!el) return; const q = PW.q, n = PW.n = (PW.n || 0) + 1;
   const list = await findCards(q, 12); if (n !== PW.n) return; PW.res = list;
   el.innerHTML = list.length ? list.map((x, i) => rowHTML(x, i, x => `<button class="btn" data-pwins="${i}" title="Insert below the card you’re in">Insert</button><button class="btn" data-pwtag="${i}" title="Put its tag on Flow">→ Flow</button>${x.quick ? `<button class="iconbtn" data-pwqdel="${esc(x.quick)}" title="Delete this Quick Card" aria-label="Delete Quick Card">×</button>` : ''}`)).join('')
-    : `<p class="note">${q ? 'No cards match.' : quick().length ? '' : 'Type to find a card in your folder. Save cards you use a lot with Card → Save as a Quick Card.'}</p>`;
+    : `<p class="note">${q ? 'No cards match.' : quick().length || S.settings.pwHintSeen ? '' : 'Type to find a card in your folder. Save cards you use a lot with Card → Save as a Quick Card.'}</p>`;
+  if (!q && !list.length && !S.settings.pwHintSeen) { S.settings.pwHintSeen = true; save(); } // the how-to shows once
 }
 function saveQuick() {
   const c = cxNeedCard(); if (!c) return;

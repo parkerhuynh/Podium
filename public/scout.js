@@ -113,21 +113,22 @@ function scBodyHTML(s) {
       <span class="grow"></span>
       ${s.tabroom ? `<span class="lbl">${s.syncing ? 'Getting entries from Tabroom…' : s.tabroom.at ? 'Tabroom ' + tAgo(s.tabroom.at) : ''}</span><button class="btn" data-sc="sync" ${s.syncing ? 'disabled' : ''}>Sync entries</button>
         <button class="link" data-sc="tablogin">${signed ? 'Tabroom: signed in' : 'Sign in to Tabroom'}</button>` : ''}
-      <button class="link" data-sc="paste">Paste entries</button><button class="link" data-sc="edit">Details</button>
     </div>
     <div class="scbar">${seg('scside', [['aff', 'Aff'], ['neg', 'Neg'], ...(stats ? [['all', 'Overall']] : [])], all ? 'all' : scu.side)}
       <input id="scQ" class="fsq" type="search" placeholder="Find a team, position or aff" value="${esc(scu.q)}" aria-label="Find in this sheet" autocomplete="off">
       ${seg('scshow', [['all', 'All'], ['todo', 'To do'], ['done', 'Done'], ['stats', 'Stats']], scu.show)}
       ${whos.length && !all ? `<select id="scWho" aria-label="Who scouted"><option value="">Everyone</option>${whos.map(w => `<option ${w === scu.who ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>` : ''}
-      <span class="grow"></span><button class="btn" data-scw="all" ${scClBusy ? 'disabled' : ''} title="Find each team on openCaselist by school and code, put what they read in empty cells, and show their ${scu.side === 'aff' ? 'affs' : 'common 2NRs'}">${scClBusy ? esc(scClBusy) : 'Fill from openCaselist'}</button><button class="btn" data-sc="add">+ Team</button></div>
+      <span class="grow"></span><button class="btn" data-sc="paste">Paste entries</button><button class="btn" data-sc="edit">Details</button><button class="btn" data-scw="all" ${scClBusy ? 'disabled' : ''} title="Find each team on openCaselist by school and code, put what they read in empty cells, and show their ${scu.side === 'aff' ? 'affs' : 'common 2NRs'}">${scClBusy ? esc(scClBusy) : 'Fill from openCaselist'}</button><button class="btn" data-sc="add">+ Team</button></div>
     ${!stats ? scTableHTML(s) : all ? scAllStatsHTML(s) : scu.side === 'aff' ? scAffStatsHTML(s) : scNegStatsHTML(s)}`;
 }
+// How many aff columns a sheet shows: 1 to start, more once you add them or a team has a 2nd/3rd aff typed in.
+const scAffN = s => Math.max(s.affN || 1, ...s.teams.map(r => [3, 2].find(i => ['', 'adv', 'at'].some(k => String(r['a' + i + k] || '').trim())) || 1));
 function scTableHTML(s) {
-  const cols = scCols(scu.side), dk = scDoneKey(scu.side), rows = scShown(s);
+  const n = scAffN(s), cols = scCols(scu.side).filter(([k]) => !(/^a[23]/.test(k) && +k[1] > n)), dk = scDoneKey(scu.side), rows = scShown(s);
   if (!s.teams.length) return `<div class="emptyx"><b>No teams yet.</b><span>${s.tabroom ? 'Press Sync entries to get them from Tabroom, or paste them.' : 'Paste the entries from Tabroom, link the tournament in Details, or add teams one at a time.'}</span>
     <div class="actions"><button class="btn solid" data-sc="paste">Paste entries</button><button class="btn" data-sc="add">+ Team</button></div></div>`;
   return `<p class="note">Click a cell to type in it, or a team code for its profile (double-click to edit it). Separate positions, affs and advantages with commas so the stats can count them. Enter goes down a row.</p>
-    <div class="scwrap"><table class="tntab sctab ${scu.side}"><thead><tr>${cols.map(([k, l, w]) => `<th class="${w || ''}">${l}</th>`).join('')}<th class="mid sccl" title="What the team disclosed on openCaselist (rounds)">${scu.side === 'aff' ? 'Affs on openCaselist' : 'Common 2NRs'}</th><th>Done?</th><th></th></tr></thead><tbody>
+    <div class="scwrap"><table class="tntab sctab ${scu.side}"><thead><tr>${cols.map(([k, l, w]) => `<th class="${w || ''}">${l}${k === 'a' + n + 'at' && scu.side === 'aff' ? `${n > 1 ? ` <button class="link tnx" data-sc="affrm" title="Remove Aff #${n} (and what’s typed in it)" aria-label="Remove Aff #${n}">×</button>` : ''}${n < 3 ? ` <button class="link scaffadd" data-sc="affadd" title="Add Aff #${n + 1} columns">+ Aff</button>` : ''}` : ''}</th>`).join('')}<th class="mid sccl" title="What the team disclosed on openCaselist (rounds)">${scu.side === 'aff' ? 'Affs on openCaselist' : 'Common 2NRs'}</th><th>Done?</th><th></th></tr></thead><tbody>
     ${rows.map(r => `<tr data-scr="${r.id}" class="${r[dk] ? 'done' : ''} ${r.gone ? 'gone' : ''}">${cols.map(([k, l, w]) => k === 'code' && r.code ? `<td class="sccode" data-scf="code" aria-label="${esc(l)}" title="Team profile · double-click to edit"><button class="link sctprof" data-sc="prof">${esc(r.code)}</button></td>`
         : `<td class="${w || ''} ${k === 'school' ? 'sch' : ''}" contenteditable="plaintext-only" spellcheck="false" data-scf="${k}" aria-label="${esc(l)}">${k === 'school' && r.school ? `<span class="chip scsch">${esc(r.school)}</span>` : esc(r[k] || '')}</td>`).join('')}
       ${scClTd(r)}
@@ -135,8 +136,8 @@ function scTableHTML(s) {
       <td><button class="link tnx" data-sc="rm" aria-label="Remove ${esc(r.code || 'team')}">×</button></td></tr>`).join('')}
     </tbody></table></div>${rows.length ? '' : '<div class="empty">Nothing matches.</div>'}`;
 }
-const scShort = r => { const c = String(r.code || '').trim(), sc = String(r.school || '').trim(); return (sc && c.toLowerCase().startsWith(sc.toLowerCase()) ? c.slice(sc.length).trim() : c) || c || '?'; };
-const scTeams = g => g.rows.map(r => `<span class="tnteam">${r.code ? `<button class="link sctprof" data-sc="prof" data-scr="${r.id}" title="Team profile">${esc(scShort(r))}</button>` : '?'}${r.school ? ` <span class="chip scsch">${esc(r.school)}</span>` : ''}</span>`).join(' ');
+const scTeams = g => g.rows.map(r => `<span class="tnteam" data-scr="${r.id}">${r.code ? `<button class="link sctprof" data-sc="prof" title="Team profile">${esc(r.code)}</button>` : esc(r.school || '?')}</span>`).join(' ');
+const scHov = g => `<span class="schov" tabindex="0">${g.rows.length} teams<span class="schovl" role="tooltip">${scTeams(g)}</span></span>`;
 const scNames = g => [...g.names].filter(n => n !== g.name).slice(0, 4).map(esc).join(' · ');
 function scNegStatsHTML(s) {
   const st = scNegStats(scShown(s)), tmax = Math.max(1, ...Object.values(st.types));
@@ -147,7 +148,7 @@ function scNegStatsHTML(s) {
       <div class="tnstat"><b>${st.teamsWith}</b><span>teams with new positions</span></div></div>
     <div class="tngrid">
       <div class="tncardx"><div class="lbl">What type of position</div>${st.total ? SC_TYPES.filter(([k]) => st.types[k]).map(([k, l]) => tBar(l, st.types[k], tmax)).join('') : '<p class="note">Nothing typed yet.</p>'}</div>
-      <div class="tncardx"><div class="lbl">Teams reading the same new position</div>${st.shared.length ? st.shared.slice(0, 40).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> <span class="chip">${g.type}</span> <span class="lbl">${g.rows.length} teams</span>${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}<div>${scTeams(g)}</div></div>`).join('') : '<p class="note">No two teams have the same new position yet.</p>'}</div>
+      <div class="tncardx"><div class="lbl">Teams reading the same new position</div>${st.shared.length ? st.shared.slice(0, 40).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> <span class="chip">${g.type}</span> ${scHov(g)}${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}</div>`).join('') : '<p class="note">No two teams have the same new position yet.</p>'}</div>
       <div class="tncardx wide"><div class="lbl">Every new position (${st.unique})</div>${st.groups.length ? `<table class="tntab"><thead><tr><th>Position</th><th>Type</th><th>Teams</th><th>Who</th></tr></thead><tbody>
         ${st.groups.map(g => `<tr><td>${esc(g.name)}</td><td>${g.type}</td><td>${g.rows.length}</td><td>${scTeams(g)}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Nothing typed yet.</p>'}</div>
     </div>${scu.q || scu.who ? '<p class="note">These count only the teams your search and filters show.</p>' : ''}`;
@@ -162,8 +163,8 @@ function scAffStatsHTML(s) {
       <div class="tnstat"><b>${st.teamsWith}</b><span>teams with a new aff</span></div></div>
     <div class="tngrid">
       <div class="tncardx"><div class="lbl">How many advantages each aff has</div>${st.total ? ['0', '1', '2', '3', '4+'].filter(k => st.counts[k]).map(k => tBar(k === '0' ? 'none listed' : k === '1' ? '1 advantage' : k + ' advantages', st.counts[k], cmax)).join('') : '<p class="note">Nothing typed yet.</p>'}</div>
-      <div class="tncardx"><div class="lbl">Similar affs (2+ teams)</div>${st.shared.length ? st.shared.slice(0, 30).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> <span class="lbl">${g.rows.length} teams</span>${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}<div>${scTeams(g)}</div></div>`).join('') : '<p class="note">No two teams have the same aff yet.</p>'}</div>
-      <div class="tncardx"><div class="lbl">Similar advantages (2+ teams)</div>${st.advShared.length ? st.advShared.slice(0, 30).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> <span class="lbl">${g.rows.length} teams</span>${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}<div>${scTeams(g)}</div></div>`).join('') : '<p class="note">No two teams share an advantage yet.</p>'}</div>
+      <div class="tncardx"><div class="lbl">Similar affs (2+ teams)</div>${st.shared.length ? st.shared.slice(0, 30).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> ${scHov(g)}${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}</div>`).join('') : '<p class="note">No two teams have the same aff yet.</p>'}</div>
+      <div class="tncardx"><div class="lbl">Similar advantages (2+ teams)</div>${st.advShared.length ? st.advShared.slice(0, 30).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> ${scHov(g)}${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}</div>`).join('') : '<p class="note">No two teams share an advantage yet.</p>'}</div>
       <div class="tncardx wide"><div class="lbl">Every aff (${st.unique})</div>${st.groups.length ? `<table class="tntab"><thead><tr><th>Aff</th><th>Teams</th><th>Advantages</th><th>Who</th></tr></thead><tbody>
         ${st.groups.map(g => { const adv = [...new Set(st.affs.filter(a => g.rows.includes(a.row) && g.names.has(a.name)).flatMap(a => a.adv))]; return `<tr><td>${esc(g.name)}</td><td>${g.rows.length}</td><td>${esc(adv.join(', ')) || '<span class="lbl">–</span>'}</td><td>${scTeams(g)}</td></tr>`; }).join('')}</tbody></table>` : '<p class="note">Nothing typed yet.</p>'}</div>
     </div>${scu.q || scu.who ? '<p class="note">These count only the teams your search and filters show.</p>' : ''}`;
@@ -183,6 +184,7 @@ function scAllStatsHTML(s) {
       <div class="tncardx"><div class="lbl">Most-read affs</div>${top(aff.groups, 8)}</div>
       <div class="tncardx"><div class="lbl">What type of neg position</div>${neg.total ? SC_TYPES.filter(([k]) => neg.types[k]).map(([k, l]) => tBar(l, neg.types[k], tmax)).join('') : '<p class="note">Nothing typed yet.</p>'}</div>
       <div class="tncardx"><div class="lbl">Schools</div><div class="scschs">${Object.entries(sch).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => `<span class="chip scsch">${esc(k)}${v > 1 ? ` <span class="lbl">${v} teams</span>` : ''}</span>`).join(' ') || '<p class="note">No schools yet.</p>'}</div></div>
+      <div class="tncardx wide"><div class="lbl">Most-read new positions, both sides</div>${top([...neg.groups.map(g => ({ ...g, name: g.name + ' · neg' })), ...aff.groups.map(g => ({ ...g, name: g.name + ' · aff' }))].sort((a, b) => b.rows.length - a.rows.length), 12)}</div>
     </div>${scu.q ? '<p class="note">These count only the teams your search shows.</p>' : ''}`;
 }
 function scRepaint(focusSel) { const y = $('#v-scout').scrollTop; renderScout(); $('#v-scout').scrollTop = y; if (focusSel) $(focusSel)?.focus(); }
@@ -357,6 +359,41 @@ async function tplXlsx(name, sheets) {
   try { const r = await fetch('/api/flows/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, sheets: sheets.map(([n, head, ...rows]) => ({ name: n, cols: head, rows: rows.map(x => x.map(t => ({ t }))) })) }) });
     if (!r.ok) throw 0; tplSave(await r.blob(), name + '.xlsx'); } catch { toast('Couldn’t make the template'); }
 }
+// A small spreadsheet to fill in right in Podium: the template's headers and blank rows. Tab and Enter move between cells,
+// and pasting cells copied from Excel or Google Sheets spreads them out.
+function miniSheetHTML(head, n = 8) {
+  const row = () => `<tr>${head.map(() => '<td contenteditable="plaintext-only" spellcheck="false"></td>').join('')}</tr>`;
+  return `<div class="minish"><table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${Array.from({ length: n }, row).join('')}</tbody></table></div>
+    <button type="button" class="link" data-minish="more">+ 5 rows</button>`;
+}
+function miniSheetRows(box) {
+  const head = $$('thead th', box).map(th => th.textContent), rows = $$('tbody tr', box).map(tr => $$('td', tr).map(td => td.innerText.trim()));
+  return [head, ...rows.filter(r => r.some(Boolean))];
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-minish="more"]'); if (!b) return;
+  const tb = $('tbody', b.previousElementSibling), tr = tb.lastElementChild;
+  for (let i = 0; i < 5; i++) { const c = tr.cloneNode(true); $$('td', c).forEach(td => { td.textContent = ''; }); tb.append(c); }
+});
+document.addEventListener('keydown', e => {
+  const td = e.target.closest && e.target.closest('.minish td'); if (!td || e.isComposing) return;
+  if (e.key !== 'Enter' && e.key !== 'Tab') return;
+  e.preventDefault();
+  const tr = td.parentElement, i = [...tr.children].indexOf(td);
+  const to = e.key === 'Tab' ? (e.shiftKey ? td.previousElementSibling : td.nextElementSibling || tr.nextElementSibling?.firstElementChild) : (e.shiftKey ? tr.previousElementSibling : tr.nextElementSibling)?.children[i];
+  if (to) { to.focus(); getSelection().selectAllChildren(to); getSelection().collapseToEnd(); }
+});
+document.addEventListener('paste', e => {
+  const td = e.target.closest && e.target.closest('.minish td'); if (!td) return;
+  const t = e.clipboardData.getData('text/plain'); if (!/[\t\n]/.test(t.trim())) return;
+  e.preventDefault();
+  let tr = td.parentElement; const i0 = [...tr.children].indexOf(td);
+  for (const line of t.replace(/\r/g, '').replace(/\n+$/, '').split('\n')) {
+    if (!tr) { const last = td.closest('tbody').lastElementChild; tr = last.cloneNode(true); $$('td', tr).forEach(c => { c.textContent = ''; }); last.after(tr); }
+    line.split('\t').forEach((v, j) => { const c = tr.children[i0 + j]; if (c) c.textContent = v; });
+    tr = tr.nextElementSibling;
+  }
+});
 function scTemplate() {
   const ex = { teams: [scRow({ school: 'Example High', entry: 'Ames & Bell', code: 'Example AB', npos: 'Degrowth CP, Cap K, HHS DA', nat: 'Fall Classic', a1: 'Medicare Part E', a1adv: 'Coverage, Rural Hospitals', a1at: 'Fall Classic' }), scRow({ school: 'Sample Prep', entry: 'Cho & Diaz', code: 'Sample CD' })] };
   tplXlsx('Scouting template', [['Aff', ...scTable(ex, 'aff')], ['Neg', ...scTable(ex, 'neg')]]);
@@ -369,7 +406,11 @@ function scImport() {
     <div class="pfimp"><div class="pfimprow"><input class="pfimplink" type="url" placeholder="Google Sheets link (shared as “Anyone with the link”)" aria-label="Google Sheets link"><button type="button" class="btn" data-sci="link">Load</button></div>
       <div class="pfimprow"><button type="button" class="btn" data-sci="file">Choose an Excel or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv" hidden></div>
       <p class="note pfimpmsg" role="status" hidden></p></div>
-    <p class="note">Starting fresh? <button class="link" data-sc="template">Download a template</button> with a Neg and an Aff tab laid out the way Podium reads them. Open it in Excel, or in Google Sheets with File → Import.</p>
+    <section class="scfill"><div class="lbl">Or fill it in here</div>
+      ${seg('scfillside', [['aff', 'Aff'], ['neg', 'Neg']], 'aff')}
+      ${['aff', 'neg'].map(sd => `<div class="scfillbox" data-scfill="${sd}" ${sd === 'aff' ? '' : 'hidden'}>${miniSheetHTML(scTable({ teams: [] }, sd)[0].filter((h, i) => !/^a[23]/.test((scCols(sd)[i] || [''])[0])))}</div>`).join('')}
+      <div class="actions"><button class="btn solid" data-sci="fill">Add these teams</button></div>
+      <p class="note">Separate positions, affs and advantages with commas. Prefer Excel or Google Sheets? <button class="link" data-sc="template">Download the template</button> (an Aff and a Neg tab).</p></section>
     <p class="note">A Google Sheet with a Neg tab and an Aff tab comes in whole in the desktop app. In a browser, load each tab’s link (open the tab, copy the address).</p>`, 'scout');
   const box = $('.pfimp', drawer), msg = $('.pfimpmsg', box), link = $('.pfimplink', box), file = $('.pfimpfile', box);
   const say = t => { msg.hidden = !t; msg.textContent = t || ''; };
@@ -407,6 +448,15 @@ function scImport() {
     use([{ name: base, rows: pfTable(await f.text()) }], base);
   };
   box.addEventListener('click', e => { const a = e.target.closest('[data-sci]')?.dataset.sci; if (a === 'link') loadLink(); if (a === 'file') file.click(); });
+  $('.scfill', drawer).addEventListener('click', e => {
+    const sd = e.target.closest('[data-seg="scfillside"] button');
+    if (sd) { $$('[data-seg="scfillside"] button', drawer).forEach(b => b.classList.toggle('on', b === sd)); $$('[data-scfill]', drawer).forEach(x => { x.hidden = x.dataset.scfill !== sd.dataset.v; }); return; }
+    if (e.target.closest('[data-sci="fill"]')) {
+      const tabs = $$('[data-scfill]', drawer).map(x => ({ name: x.dataset.scfill === 'aff' ? 'Aff' : 'Neg', rows: miniSheetRows(x) })).filter(t => t.rows.length > 1);
+      if (!tabs.length) return say('Type at least one team first.');
+      use(tabs, 'Scouting');
+    }
+  });
   link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loadLink(); } });
   file.addEventListener('change', () => read(file.files[0]));
   box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('over'); });
@@ -466,6 +516,8 @@ document.addEventListener('click', e => {
   if (act === 'sync') return scSync(s);
   if (act === 'tablogin') return openTabLogin();
   if (act === 'del') return undoable(`Deleted ${s.name}`, ['scouts'], () => { S.scouts = scouts().filter(x => x !== s); scu.id = ''; closeDrawer(); renderScout(); });
+  if (act === 'affadd') { s.affN = Math.min(3, scAffN(s) + 1); save(); return scRepaint(); }
+  if (act === 'affrm') { const i = scAffN(s); return undoable(`Removed Aff #${i}`, ['scouts'], () => { for (const r of s.teams) for (const k of ['', 'adv', 'at']) delete r['a' + i + k]; s.affN = i - 1; scRepaint(); }); }
   if (act === 'add') { scu.show = 'all'; scu.q = ''; const r = scRow(); s.teams.push(r); save(); return scRepaint(`[data-scr="${r.id}"] [data-scf="school"]`); }
   const row = s.teams.find(r => r.id === a.closest('[data-scr]')?.dataset.scr); if (!row) return;
   if (act === 'prof') { clearTimeout(scProfT); if (e.detail > 1) return; scProfT = setTimeout(() => sctOpenRanked({ team: row.code, school: row.school, names: row.entry || '' }, 'stats'), 250); return; } // wait: a double-click edits instead
@@ -585,7 +637,7 @@ function sctTeamHTML() {
       <button class="btn" data-sct="refresh">Refresh</button><a class="btn" href="${esc(sctUrl(sct.list, sc.name, t.name))}" target="_blank" rel="noopener">Open on openCaselist ↗</a></div>`;
   if (sct.busy === 'team' || !d) return head + '<p class="note"><span class="egspin"></span> Getting their wiki…</p>';
   const view = `<div class="scbar">${seg('sctview', [['wiki', 'Wiki'], ['stats', 'Stats']], sct.view || 'wiki')}</div>`;
-  if (sct.view === 'stats') return head + view + sctStatsHTML(sctStats(d));
+  if (sct.view === 'stats') return head + view + sctRecHTML(name) + sctStatsHTML(sctStats(d));
   const f = sct.find.trim().toLowerCase(), has = x => !f || Object.values(x).some(v => String(v).toLowerCase().includes(f));
   const bySide = r => !sct.side || sctSide(r.side) === sct.side;
   const rounds = d.rounds.filter(r => bySide(r) && (has(r) || d.cites.some(c => c.round === r.id && has(c))));
@@ -647,6 +699,36 @@ function sctStats(d) {
     tourns: tourns.size, affs: top(scGroup(affI, false)), neg, twoNR: top(scGroup(nrI, true), true), types, withReports: d.rounds.filter(r => r.report).length };
 }
 const sctList = (xs, n, empty) => xs.length ? `<ol class="sctlist">${xs.slice(0, n).map(x => `<li><span>${esc(x.name)}</span>${x.type ? ` <span class="chip">${esc(x.type)}</span>` : ''}<b>${x.n}</b></li>`).join('')}</ol>${xs.length > n ? `<p class="note">and ${xs.length - n} more</p>` : ''}` : `<p class="note">${empty}</p>`;
+// Win rates: the season on Extinction.GG (its match history), and rounds against them in your own Tournaments.
+const sctFmt = () => /ld/i.test(sct.list) ? 'HSLD' : /pf/i.test(sct.list) ? 'HSPF' : /ndt|ceda|college/i.test(sct.list) ? 'CollegePolicy' : 'HSPolicy';
+const sctRecs = {};
+function sctXggRow(name) {
+  const lb = typeof tXgg === 'function' && tXgg(sctFmt()); if (!lb || !lb.teams) return lb === null ? 'busy' : null;
+  const n = typeof tNorm === 'function' ? tNorm : x => String(x).toLowerCase(), want = n(name), letters = want.split(' ').pop(), sch = n(sct.school.display);
+  return lb.teams.find(x => n(x.team) === want) || lb.teams.find(x => { const k = n(x.team); return k.startsWith(sch) && k.split(' ').pop() === letters; }) || null;
+}
+const sctPct = ([w, l]) => w + l ? `${Math.round(100 * w / (w + l))}%` : '–';
+function sctRecHTML(name) {
+  const row = sctXggRow(name), card = (lbl, wl) => `<div class="tnstat"><b>${sctPct(wl)}</b><span>${lbl} · ${wl[0]}–${wl[1]}</span></div>`;
+  let xg = '';
+  if (row === 'busy') xg = '<p class="note">Getting Extinction.GG’s rankings…</p>';
+  else if (!row) xg = '<p class="note">Not in Extinction.GG’s rankings this season, so no season record.</p>';
+  else {
+    const r = sctRecs[row.url];
+    if (!r) { sctRecs[row.url] = 'busy'; api('GET', '/api/caselist/record?url=' + encodeURIComponent(row.url)).then(x => { sctRecs[row.url] = x; }).catch(e => { sctRecs[row.url] = { error: e.message }; }).finally(() => { if (ui.view === 'scout') scRepaint(); }); }
+    xg = !r || r === 'busy' ? '<p class="note">Getting their season from Extinction.GG…</p>' : r.error ? `<p class="note">${esc(r.error)}</p>`
+      : `<div class="tnhead">${card('win rate', r.all)}${card('on aff', r.aff)}${card('on neg', r.neg)}${r.elims[0] + r.elims[1] ? card('in elims', r.elims) : ''}<div class="tnstat"><b>#${row.rank}</b><span>Elo ${row.elo}</span></div></div>
+        <p class="note">Season record from <a href="${esc(row.url)}" target="_blank" rel="noopener">Extinction.GG</a> (bid tournaments).</p>`;
+  }
+  // rounds you've synced from Tabroom in Tournaments
+  const code = String(name).toLowerCase(), mine = { aff: [0, 0], neg: [0, 0] };
+  for (const t of S.tourns || []) for (const rd of t.rounds || []) for (const p of rd.pairs || []) {
+    if (!p.win) continue;
+    for (const [side, c] of [['aff', p.aff], ['neg', p.neg]]) if (String(c || '').toLowerCase() === code) mine[side][(p.win === 'A') === (side === 'aff') ? 0 : 1]++;
+  }
+  const tab = [mine.aff[0] + mine.neg[0], mine.aff[1] + mine.neg[1]];
+  return `<div class="sctrec"><div class="lbl">Record</div>${xg}${tab[0] + tab[1] ? `<div class="tnhead">${card('in your Tournaments', tab)}${card('on aff', mine.aff)}${card('on neg', mine.neg)}</div><p class="note">From rounds in Tournaments (Tabroom).</p>` : ''}</div>`;
+}
 function sctStatsHTML(st) {
   const tot = Object.values(st.types).reduce((a, b) => a + b, 0);
   return `<div class="tnhead"><div class="tnstat"><b>${st.rounds}</b><span>rounds</span></div><div class="tnstat"><b>${st.nAff}</b><span>aff</span></div><div class="tnstat"><b>${st.nNeg}</b><span>neg</span></div>
