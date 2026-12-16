@@ -470,7 +470,7 @@ if (typeof TEAM_COLS !== 'undefined') {
 // and cites, with the open-source files a click away. It uses Card search's openCaselist sign-in (one sign-in for both)
 // and talks to openCaselist through the desktop app's server (./api/caselist/schools, /teams, /team). No AI.
 const scTabSeg = () => seg('sctab', [['sheets', 'Sheets'], ['teams', 'Teams']], scu.tab || 'sheets');
-const sct = scu.tm = scu.tm || { list: '', q: '', school: null, team: null, schools: null, teams: null, data: null, busy: '', err: '', side: '', find: '', open: {} };
+const sct = scu.tm = scu.tm || { list: '', q: '', school: null, team: null, schools: null, teams: null, data: null, busy: '', err: '', side: '', find: '', open: {}, topQ: '' };
 const sctRecent = () => { try { return JSON.parse(localStorage.getItem('podium-scout-teams') || '[]'); } catch { return []; } };
 function sctRemember(t) {
   const k = [t.list, t.school, t.team].join('/'), list = [t, ...sctRecent().filter(x => [x.list, x.school, x.team].join('/') !== k)].slice(0, 12);
@@ -511,7 +511,7 @@ function renderScoutTeams(v) {
   else if (live.signedIn && !live.web && (!sct.schools || !lists.length) && !sct.busy && !sct.err) setTimeout(sctStart);
   else if (live.web) body = `<div class="emptyx"><b>Teams needs the desktop app.</b><span>openCaselist only answers apps on your computer, not web pages. Open Podium on your Mac or PC to look teams up.</span></div>`;
   else if (!live.signedIn) body = `<div class="emptyx"><b>Sign in to openCaselist to look teams up.</b><span>Teams uses the same openCaselist sign-in as Card search (your Tabroom account). Sign in once there and both work.</span>
-      <div class="actions"><button class="btn solid" data-sct="signin">Sign in in Card search</button><button class="btn" data-sct="recheck">I’ve signed in</button></div></div>`;
+      <div class="actions"><button class="btn solid" data-sct="signin">Sign in in Card search</button><button class="btn" data-sct="recheck">I’ve signed in</button></div></div>${sctTopHTML()}`;
   else body = `<div class="scbar">
       <select id="sctList" aria-label="Caselist">${lists.map(c => `<option value="${esc(c.name)}" ${c.name === sct.list ? 'selected' : ''}>${esc(c.display)}</option>`).join('')}</select>
       <input id="sctQ" class="fsq" type="search" placeholder="Find a school or team" value="${esc(sct.q)}" aria-label="Find a school or team" autocomplete="off">
@@ -529,7 +529,7 @@ function sctPickHTML() {
   return `${rec.length && !q ? `<div class="lbl">Recent</div><div class="tnlist">${rec.map(x => `<button class="chip" data-sctrec="${esc(x.school)}/${esc(x.team)}">${esc(x.schoolD || x.school)} ${esc(x.teamD || x.team)}</button>`).join('')}</div>` : ''}
     ${q ? (hits.length ? `<div class="sctgrid">${hits.slice(0, 80).map(x => `<button class="sctschool" data-sctschool="${esc(x.name)}"><b>${esc(x.display)}</b>${x.state ? `<span class="lbl">${esc(x.state)}</span>` : ''}</button>`).join('')}</div>${hits.length > 80 ? `<p class="note">${hits.length - 80} more: type more of the name.</p>` : ''}`
       : `<p class="note">No school on this caselist matches “${esc(sct.q)}”. Try another caselist, or fewer letters.</p>`)
-      : `<p class="note">${sct.schools.length.toLocaleString()} schools on this caselist. Type a school’s name to find its teams.</p>`}`;
+      : `<p class="note">${sct.schools.length.toLocaleString()} schools on this caselist. Type a school’s name to find its teams.</p>${sctTopHTML()}`}`;
 }
 function sctSchoolHTML() {
   const sc = sct.school;
@@ -734,3 +734,47 @@ document.addEventListener('change', e => {
 });
 // Signed in on openCaselist's website in another window: check again when Podium gets focus back.
 window.addEventListener('focus', () => { if (ui.view === 'scout' && scu.tab === 'teams' && typeof CL !== 'undefined' && CL.live && !CL.live.signedIn && !CL.live.web) { CL.live = null; sctStart(); } });
+
+/* --- Top teams: the season's Elo leaderboard from Extinction.GG (they welcome reuse with credit and a link) --- */
+const SCT_FMT = [['HSPolicy', 'Policy'], ['HSLD', 'LD'], ['HSPF', 'PF'], ['CollegePolicy', 'College policy']];
+function sctTopHTML() {
+  const fmt = sct.topFmt = sct.topFmt || 'HSPolicy', t = sct.top && sct.top.fmt === fmt ? sct.top : null;
+  if (!t && !sct.topBusy) setTimeout(sctTopLoad);
+  const q = sct.topQ.trim().toLowerCase(), rows = t && t.teams ? t.teams.filter(x => !q || (x.code + ' ' + x.names + ' ' + x.state).toLowerCase().includes(q)) : [];
+  return `<h3 class="scttoph">Top teams</h3>
+    <div class="scbar">${seg('sctfmt', SCT_FMT, fmt)}<input id="sctTopQ" class="fsq" type="search" placeholder="Find a ranked team or state" value="${esc(sct.topQ)}" aria-label="Find a ranked team" autocomplete="off">
+      <span class="grow"></span><span class="lbl">Elo ranking by <a href="${esc(t && t.source || 'https://extinction.gg')}" target="_blank" rel="noopener">Extinction.GG</a>${t && t.season ? `, ${esc('20' + t.season.slice(0, 2) + '–' + t.season.slice(2))}` : ''}</span></div>
+    ${!t ? (sct.topErr ? `<p class="note" role="alert">${esc(sct.topErr)} <button class="link" data-sct="topretry">Try again</button></p>` : '<p class="note"><span class="egspin"></span> Getting the rankings…</p>')
+      : `<div class="scwrap"><table class="tntab scttop"><thead><tr><th>#</th><th>Team</th><th>Debaters</th><th>State</th><th>TOC bids</th><th>Elo</th><th></th></tr></thead><tbody>
+      ${rows.map(x => `<tr><td>${x.rank}</td><td><b>${esc(x.team)}</b></td><td>${esc(x.names)}</td><td>${esc(x.state)}</td><td>${x.bids || ''}</td><td>${x.elo || ''}</td>
+        <td class="sctact"><button class="link" data-scttop="${x.rank}" title="Find this team’s openCaselist wiki">Wiki</button>${x.url ? ` · <a class="link" href="${esc(x.url)}" target="_blank" rel="noopener">Record ↗</a>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>${rows.length ? '' : '<p class="note">No ranked team matches.</p>'}<p class="note">The top ${t.teams.length} by Extinction.GG’s Elo over this season’s TOC bid tournaments. Updated every few hours.</p>`}`;
+}
+async function sctTopLoad() {
+  const fmt = sct.topFmt || 'HSPolicy'; sct.topBusy = true; sct.topErr = '';
+  try { const r = await api('GET', './api/caselist/top?fmt=' + fmt); if (r.error) sct.topErr = r.error; else if (fmt === sct.topFmt) sct.top = r; }
+  catch (e) { sct.topErr = e.message; }
+  sct.topBusy = false;
+  if (ui.view === 'scout' && scu.tab === 'teams') scRepaint();
+}
+// A ranked team → its openCaselist wiki: "Whitney Young BM" = school + the debaters' initials, matched like a sheet row.
+async function sctOpenRanked(x) {
+  if (typeof CL === 'undefined' || !CL.live || !CL.live.signedIn) return toast('Sign in to openCaselist in Card search to see their wiki');
+  if (!sct.schools) { await sctStart(); if (!sct.schools) return toast(sct.err || 'Couldn’t get the schools from openCaselist'); }
+  const school = x.team.replace(/\s+\S+$/, ''), row = { school, code: x.team, entry: x.names.replace(/\s+and\s+/, ' & ') };
+  const sc = sctFindSchool(school); if (!sc) return toast(`No school called “${school}” on this caselist`);
+  const tr = await api('GET', `./api/caselist/teams?list=${encodeURIComponent(sct.list)}&school=${encodeURIComponent(sc.name)}`).catch(e => ({ error: e.message }));
+  const t = tr.teams && sctFindTeam(row, sc, tr.teams); if (!t) return toast(tr.error || `Couldn’t find ${x.team} among ${sc.display}’s teams`);
+  Object.assign(sct, { school: sc, teams: tr.teams, team: t, data: null, side: '', find: '', open: {}, view: 'wiki' });
+  scRepaint(); sctLoad('team');
+}
+document.addEventListener('click', e => {
+  if (ui.view !== 'scout' || scu.tab !== 'teams') return;
+  const f = e.target.closest('[data-seg="sctfmt"] button'); if (f) { sct.topFmt = f.dataset.v; sct.topErr = ''; return scRepaint(); }
+  if (e.target.closest('[data-sct="topretry"]')) { sct.topErr = ''; sct.top = null; return scRepaint(); }
+  const o = e.target.closest('[data-scttop]'); if (o) { const x = sct.top && sct.top.teams.find(t => String(t.rank) === o.dataset.scttop); if (x) sctOpenRanked(x); }
+});
+document.addEventListener('input', e => {
+  if (ui.view !== 'scout' || e.target.id !== 'sctTopQ') return;
+  sct.topQ = e.target.value; const at = e.target.selectionStart; scRepaint(); const q = $('#sctTopQ'); if (q) { q.focus(); q.setSelectionRange(at, at); }
+});
