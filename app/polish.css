@@ -201,8 +201,15 @@ html.pgcolor .view.on > .vh h1::after{content:"";position:absolute;width:18px;he
 html.pgcolor .view.on > .vh h1{position:relative}
 /* a line in the page's color just under the title's words (not under the icon) */
 html.pgcolor .view.on > .vh h1{text-decoration:underline 3px var(--pc);text-underline-offset:10px;text-decoration-skip-ink:none}
+html.pgcolor .view.on > .vh h1:has(.hiname){text-decoration:none}html.pgcolor .view.on > .vh h1 .hiname{text-decoration:underline 3px var(--pc);text-underline-offset:10px;text-decoration-skip-ink:none} /* Home: only the name */
 /* buttons stay the default blue unless Settings → Look → Page buttons is set to the page color (html.pgbtn) */
 html.pgcolor.pgbtn .view.on .btn.solid{background:var(--pc);border-color:var(--pc);color:#fff}
 html.pgcolor.pgbtn .view.on button.link{color:var(--pc)}
 html.pgcolor[data-ui=classic] .view.on > .vh h1::before,html.pgcolor[data-ui=terminal] .view.on > .vh h1::before{border-radius:0}
 html.pgcolor.pgbtn .view.on .chip.on{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 14%,var(--bg))}
+
+/* Send feedback box (feedback.js) */
+.fbbox .terms-card{max-width:520px}
+.fbbox input:not([type]),.fbbox textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg);color:var(--fg)}
+.fbbox textarea{resize:vertical;min-height:110px}
+.fbbox .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

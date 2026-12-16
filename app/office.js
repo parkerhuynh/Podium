@@ -53,6 +53,9 @@ const path = {
 // A Word file's parts, already unzipped in the browser (async), for docxParas to read (it asks synchronously).
 let PRE = {};
 function readZipEntries(buf, want) { const o = {}; for (const w of want) if (PRE[w] != null) o[w] = PRE[w]; return o; }
+// The connected folder's index, kept by web.js in this browser's storage, for the copied runSearch and cardLibrary.
+let SIDX = { v: 2, files: {}, at: 0 };
+function loadSearchIdx() { return SIDX; }
 // drillDoc reads files that aren't Word files with cutFile: text and Markdown only in the browser.
 function cutFile(name, b64) {
   const ext = path.extname(name).toLowerCase(), title = path.basename(name, ext);
@@ -211,7 +214,8 @@ function docxParas(buf) {
   for (const pm of xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
     const px = pm[1], ps = px.match(/<w:pStyle w:val="([^"]+)"/), sn = ps ? (names[ps[1]] || ps[1]).toLowerCase() : '';
     const hm = sn.match(/heading\s*(\d)/);
-    const level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
+    // Verbatim's and CardMirror's styles: Pocket, Hat, Block, Tag (Analytic is a tag that isn't a card), Undertag under a tag
+    const level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /undertag/.test(sn) ? 5 : /\btag\b|analytic/.test(sn) ? 4 : hm ? (+hm[1] <= 5 ? +hm[1] : 0) : 0;
     let text = '', marked = '', lead = '', leading = true; const runs = [];
     for (const rm of px.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)) {
       const rx = rm[1];
@@ -231,7 +235,7 @@ function docxParas(buf) {
       const last = runs[runs.length - 1]; if (last && last[0] === fl) last[1] += t; else runs.push([fl, t]);
     }
     const num = px.match(/<w:numPr>[\s\S]*?<w:numId w:val="(\d+)"/);
-    out.push({ list: num && num[1] !== '0' ? num[1] : '', level, text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim(), runs });
+    out.push({ list: num && num[1] !== '0' ? num[1] : '', level, an: level === 4 && /analytic/.test(sn), text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim(), runs });
   }
   return out;
 }
@@ -282,7 +286,7 @@ async function notesImport(b) {
   for (const m of nx.matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) absFmt[m[1]] = (m[2].match(/<w:numFmt w:val="([^"]+)"/) || [])[1] || 'bullet';
   for (const m of nx.matchAll(/<w:num\b[^>]*w:numId="(\d+)"[^>]*>([\s\S]*?)<\/w:num>/g)) numAbs[m[1]] = (m[2].match(/<w:abstractNumId w:val="(\d+)"/) || [])[1];
   const kind = n => !n ? '' : /decimal|roman|letter/i.test(absFmt[numAbs[n]] || '') ? 'ol' : 'ul';
-  return { title, paras: ps.slice(0, 20000).map(p => ({ level: p.level, list: kind(p.list), runs: p.runs })) };
+  return { title, paras: ps.slice(0, 20000).map(p => ({ level: p.level, an: p.an || undefined, list: kind(p.list), runs: p.runs })) };
 }
 const NOTE_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>` +
   [['Title', 'Title', 52, 0], ['Heading1', 'heading 1', 40, 0], ['Heading2', 'heading 2', 32, 1], ['Heading3', 'heading 3', 26, 2]].map(([id, nm, sz, lvl]) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${nm}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="${sz * 6}" w:after="120"/>${id === 'Title' ? '' : `<w:outlineLvl w:val="${lvl}"/>`}</w:pPr><w:rPr><w:b/><w:sz w:val="${sz}"/></w:rPr></w:style>`).join('') +
@@ -356,6 +360,108 @@ function cutDocx(b) {
   }
   return zipWrite(entries);
 }
+const POSITIONS = [
+  ['theory', /\btheory\b|\bcondo\b|conditionality|\bpics? (good|bad)\b|\bspec\b|\bvagueness\b|disclosure|\bfiat\b/i],
+  ['t', /(^|[\s_\-—–(])T(?=$|[\s_\-—–:)])|topicality|\bt[- ]?(subsets|substantial|its|should|resolved)\b|\bvoters?\b.*\bt\b/i],
+  ['k', /(^|[\s_\-—–(])K(?=$|[\s_\-—–:)])|kritik|\bcap(italism)?\b|\bsecur(ity|itization)\b|\bbiopower\b|\bneolib|\bafropess|\bsettler|\bfem(inism)?\b|\bqueer|\bpsycho|\bbaudrillard|\bheidegger|\bfoucault|\bthe alt(ernative)?\b|\bframework\b/i],
+  ['cp', /(^|[\s_\-—–(])CP(?=$|[\s_\-—–:)s])|counter-?plans?\b|\bpic\b|\bconsult\b|\badvantage cp\b|\bstates cp\b/i],
+  ['da', /(^|[\s_\-—–(])DA(?=$|[\s_\-—–:)s])|disad(vantage)?s?\b|\bpolitics\b|\belections?\b|\bmidterms?\b|\bptx\b|\bspending\b|\btradeoff\b|\bfed da\b/i],
+  ['impact', /impact turns?|\bde-?dev\b|\bspark\b|\bwarming good\b|\bheg(emony)? bad\b|\bgrowth bad\b/i],
+  ['case', /case negs?\b|\bcase (turns|defense|answers)\b|\bsolvency (takeouts|deficits)\b|\b(at|a2)[: ]+(the )?aff\b/i],
+  ['aff', /(^|[\s_\-—–(])(aff|1ac|2ac|1ar|2ar)(?=$|[\s_\-—–:)s])|\badvantage\b|\bplan text\b|\binherency\b|\bsolvency\b/i],
+];
+function positionOf(...texts) {
+  const t = texts.filter(Boolean).join('  ');
+  for (const [k, re] of POSITIONS) if (re.test(t)) return k;
+  return 'other';
+}
+function indexDocx(file, buf, stat) {
+  const paras = docxParas(buf); if (!paras) return null;
+  const name = path.basename(file), cards = [], heads = { 1: '', 2: '', 3: '' };
+  let card = null, text = '';
+  const push = () => { if (card) { card.text = card.text.slice(0, 6000); delete card.rlen; cards.push(card); } card = null; };
+  paras.forEach((p, i) => {
+    if (!p.text) return;
+    text += p.text + '\n';
+    if (p.level >= 1 && p.level <= 3) { push(); heads[p.level] = p.text; for (let l = p.level + 1; l <= 3; l++) heads[l] = ''; return; }
+    if (p.level === 5) return; // an undertag: not the card's cite
+    if (p.level === 4) { push(); card = { tag: p.text.slice(0, 600), cite: '', author: '', text: '', pocket: heads[1], hat: heads[2], block: heads[3], i, citeRuns: [], runs: [], rlen: 0 }; return; }
+    if (!card) return;
+    if (!card.cite && !card.text) { card.cite = p.text.slice(0, 600); card.author = p.lead.slice(0, 120).replace(/[\s,.;:–—-]+$/, ''); card.citeRuns = p.runs; return; }
+    card.text += (card.text ? '\n' : '') + p.marked;
+    if (card.rlen < 12000) { if (card.runs.length) card.runs.push([0, '\n']); for (const r of p.runs) { card.runs.push(r); card.rlen += r[1].length; } }
+  });
+  push();
+  for (const c of cards) c.pos = positionOf(c.block, c.hat, c.pocket, name);
+  return { name, ext: '.docx', size: stat.size, mtime: stat.mtimeMs, pos: positionOf(name, ...paras.filter(p => p.level && p.level < 4).slice(0, 6).map(p => p.text)), text: text.slice(0, 200000), cards };
+}
+function cardRead(t) { return (String(t || '').match(/\u0001[^\u0002]*\u0002/g) || []).map(s => s.slice(1, -1)).join(' ').replace(/\s+/g, ' ').trim(); }
+function runSearch(q, pos, kind, folder) {
+  const idx = loadSearchIdx(), words = String(q || '').toLowerCase().match(/"[^"]+"|\S+/g) || [];
+  const terms = words.map(w => w.replace(/^"|"$/g, '')).filter(Boolean).slice(0, 12);
+  const has = (s, t) => s && s.toLowerCase().includes(t);
+  const out = [];
+  const snippet = (text, t0) => {
+    const plain = String(text || ''), at = t0 ? plain.toLowerCase().indexOf(t0) : -1;
+    const s = Math.max(0, at - 90); return (s ? '…' : '') + plain.slice(s, s + 260).replace(/\n/g, ' ') + (plain.length > s + 260 ? '…' : '');
+  };
+  for (const [file, f] of Object.entries(idx.files)) {
+    if (folder && !file.startsWith(folder)) continue;
+    if (kind !== 'files' && f.cards && f.cards.length) {
+      f.cards.forEach((c, ci) => {
+        if (pos && c.pos !== pos) return;
+        let score = 0;
+        for (const t of terms) {
+          const s = (has(c.tag, t) ? 10 : 0) + (has(c.author, t) || has(c.cite, t) ? 6 : 0) + (has(c.block, t) || has(c.hat, t) ? 3 : 0) + (has(f.name, t) ? 2 : 0) + (has(c.text, t) ? 1 : 0);
+          if (!s) { score = -1; break; } score += s;
+        }
+        if (score < 0 || (!terms.length && !pos)) return;
+        out.push({ type: 'card', score: score + (f.mtime / 1e13), file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, read: cardRead(c.text).slice(0, 600), snippet: snippet(c.text.replace(/[\u0001\u0002]/g, ''), terms.find(t => has(c.text, t))) });
+      });
+    }
+    if (kind !== 'cards') { // whole files: in the results for Files and All (Cards shows only cards)
+      if (pos && f.pos !== pos) continue;
+      let score = 0;
+      for (const t of terms) { const s = (has(f.name, t) ? 8 : 0) + (has(file, t) ? 2 : 0) + (has(f.text, t) ? 1 : 0); if (!s) { score = -1; break; } score += s; }
+      if (score < 0 || (!terms.length && !pos)) continue;
+      out.push({ type: 'file', score: score + 0.5 + (f.mtime / 1e13), file, name: f.name, ext: f.ext, size: f.size, mtime: f.mtime, pos: f.pos, cards: f.cards ? f.cards.length : 0, snippet: terms.length ? snippet(f.text, terms.find(t => has(f.text, t))) : '' });
+    }
+  }
+  out.sort((a, b) => b.score - a.score);
+  const files = out.filter(x => x.type === 'file'), rest = kind === 'cards' ? out.filter(x => x.type === 'card') : kind === 'files' ? files : out.filter(x => x.type === 'card');
+  if (kind === 'files') return { results: files.slice(0, 150), total: files.length };
+  if (kind === 'cards') return { results: rest.slice(0, 150), total: rest.length };
+  return { results: rest.slice(0, 150), total: rest.length, files: files.slice(0, 40), fileTotal: files.length };
+}
+function searchCard(file, ci) {
+  const f = loadSearchIdx().files[file]; if (!f || !f.cards) return null;
+  return f.cards[ci] || null;
+}
+function cardLibrary(o) {
+  const idx = loadSearchIdx(), want = { side: o.side || '', kind: o.kind || '', year: o.year || '', author: o.author || '', arg: o.arg || '' };
+  const q = String(o.q || '').toLowerCase().trim(), page = Math.max(0, +o.page || 0);
+  const NEG = new Set(['da', 'cp', 'k', 't', 'theory', 'case']);
+  const facets = { side: {}, kind: {}, year: {}, author: {}, arg: {} }, out = [];
+  for (const [file, f] of Object.entries(idx.files)) {
+    if (!f.cards || !f.cards.length) continue;
+    f.cards.forEach((c, ci) => {
+      const heads = [c.pocket, c.hat, c.block, f.name].join('  ');
+      const side = /(^|[^a-z])(aff|1ac|2ac|1ar|2ar)([^a-z]|$)/i.test(heads) ? 'aff' : /(^|[^a-z])(neg|1nc|2nc|1nr|2nr)([^a-z]|$)/i.test(heads) ? 'neg' : c.pos === 'aff' ? 'aff' : NEG.has(c.pos) ? 'neg' : 'unsure';
+      const ym = String(c.cite || '').match(/[’'‘](\d{2})(?!\d)/), y4 = String(c.cite || '').match(/\b(19[5-9]\d|20[0-4]\d)\b/);
+      const year = ym ? String(+ym[1] > 50 ? 1900 + +ym[1] : 2000 + +ym[1]) : y4 ? y4[1] : 'no year';
+      const author = String(c.author || '').replace(/\s*[’'‘]?\d{2,4}\b.*$/, '').replace(/[\s,.;:]+$/, '').trim().slice(0, 60) || 'no author';
+      const arg = String(c.block || c.hat || f.name.replace(/\.\w+$/, '')).trim().slice(0, 80);
+      const v = { side, kind: c.pos || 'other', year, author, arg };
+      if (q && ![c.tag, c.cite, arg].some(s => String(s || '').toLowerCase().includes(q))) return;
+      // a card counts toward a facet's numbers if it passes every other facet's filter
+      for (const k of Object.keys(facets)) if (Object.keys(want).every(j => j === k || !want[j] || want[j] === v[j])) facets[k][v[k]] = (facets[k][v[k]] || 0) + 1;
+      if (Object.keys(want).every(j => !want[j] || want[j] === v[j])) out.push({ type: 'card', file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, side, year, read: cardRead(c.text).slice(0, 600), mtime: f.mtime });
+    });
+  }
+  const top = (m, n, byKey) => Object.entries(m).sort((a, b) => byKey ? String(b[0]).localeCompare(String(a[0])) : b[1] - a[1]).slice(0, n);
+  out.sort((a, b) => b.mtime - a.mtime);
+  return { facets: { side: top(facets.side, 3), kind: top(facets.kind, 12), year: top(facets.year, 40, true), author: top(facets.author, 60), arg: top(facets.arg, 80) }, total: out.length, results: out.slice(page * 60, page * 60 + 60), page };
+}
 /* ---- end of the server.js copies ---- */
 async function unzipText(bytes, want) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = {};
@@ -393,6 +499,21 @@ window.PodiumOffice = {
     }
     try { return drillDoc(name, b64); } finally { PRE = {}; }
   },
+  // the connected folder: read one file into an index entry (Word files into cards), and search the index
+  async indexFile(name, bytes, size, mtime) {
+    const ext = path.extname(name).toLowerCase(), stat = { size, mtimeMs: mtime };
+    if (ext === '.docx' && typeof DecompressionStream !== 'undefined') {
+      PRE = await unzipText(bytes, ['word/document.xml', 'word/styles.xml']);
+      try { const e = indexDocx(name, bytes, stat); if (e) return e; } catch { } finally { PRE = {}; }
+    }
+    let text = '';
+    if (['.txt', '.md', '.csv', '.html', '.htm'].includes(ext)) { text = TD.decode(bytes).slice(0, 200000); if (ext.startsWith('.htm')) text = text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); }
+    return { name: path.basename(name), ext, size, mtime, pos: positionOf(path.basename(name)), text, cards: [] };
+  },
+  setIdx(i) { SIDX = i && i.files ? i : { v: 2, files: {}, at: 0 }; },
+  runSearch: (q, pos, kind, folder) => runSearch(q, pos, kind, folder),
+  searchCard: (file, ci) => searchCard(file, ci),
+  cardLibrary: o => cardLibrary(o),
   fileText: b64 => Buffer.from(b64, 'base64').toString('utf8').replace(/^﻿/, ''),
 };
 })();

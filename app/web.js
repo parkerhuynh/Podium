@@ -5,12 +5,14 @@
      device only. Team sync still works, through the same encrypted relay, so it also moves your data between devices;
    - speech recordings are kept in the same storage;
    - Excel flows, RFD Word files and Word files for Drills are made or read here (office.js, copied from server.js);
-   - everything that needs to reach other websites for you (Card search, Tabroom, openCaselist, Google Calendar) or your
-     files (Files, the card cutter's saving, Engine) answers "needs the desktop app".
+   - your connected folder's cards are indexed here too (see "the connected folder" below), so Files, Card search's
+     My folder, Docs and Flow can search them offline;
+   - everything that needs to reach other websites for you (openCaselist, Logos, Tabroom, Google Calendar), opening files
+     on your computer, and Engine answer "needs the desktop app".
    Nothing here uses Claude. */
 (function () {
 'use strict';
-const VERSION = '3.1.17';
+const VERSION = '4.0.0';
 window.PODIUM_WEB = { version: VERSION };
 document.documentElement.classList.add('web');
 const BASE = new URL('./', document.currentScript ? document.currentScript.src : location.href);
@@ -107,14 +109,100 @@ async function sheetsImport(link, gid) {
   } catch { return { error: 'Couldn’t reach Google Sheets. Download the tab as CSV (File → Download → CSV) and add the file instead.', tabs: [] }; }
 }
 
+/* ---------- the connected folder, in the browser ----------
+   Chrome and Edge on a computer can connect a real folder (showDirectoryPicker): Podium keeps a link to it here and
+   reads only new or changed files when you open Files or press Rescan. Safari, Firefox and phones can't link a folder,
+   so you pick the folder (or its files, on a phone) and Podium reads that copy; pick again to bring it up to date.
+   The index (every card's tag, cite and text) is kept in this browser's storage, so searching works offline. */
+const SEXT = ['.docx', '.txt', '.md', '.csv', '.html', '.htm'];
+let sIdx = null, sScan = { running: false, done: 0, total: 0, error: null };
+async function sLoad() { if (!sIdx) { sIdx = (await kvGet('searchIdx')) || { v: 2, files: {}, at: 0 }; PodiumOffice.setIdx(sIdx); } return sIdx; }
+const sSave = () => kvSet('searchIdx', sIdx);
+const sFolders = async () => { const st = (await kvGet('state')) || {}; return ((st.settings || {}).searchFolders || []).filter(Boolean); };
+// entries: [path inside the folder, File]. Unchanged files keep their entry; with whole-folder paths, files that are gone leave.
+async function sIndex(root, entries, whole) {
+  const idx = await sLoad(), seen = new Set();
+  const todo = entries.filter(([rel]) => SEXT.includes((rel.match(/\.[^./]+$/) || [''])[0].toLowerCase()) && !/(^|\/)(~\$|\.)/.test(rel));
+  sScan = { running: true, done: 0, total: todo.length, error: null };
+  for (const [rel, f] of todo) {
+    const key = rel.startsWith(root + '/') ? rel : root + '/' + rel; seen.add(key);
+    const old = idx.files[key];
+    if (!old || old.mtime !== f.lastModified || old.size !== f.size) {
+      try { idx.files[key] = await PodiumOffice.indexFile(f.name, new Uint8Array(await f.arrayBuffer()), f.size, f.lastModified); } catch { }
+    }
+    sScan.done++;
+  }
+  if (whole) for (const k of Object.keys(idx.files)) if (k.startsWith(root + '/') && !seen.has(k)) delete idx.files[k];
+  idx.at = Date.now(); await sSave(); sScan.running = false;
+}
+async function sWalk(h, pre, out) {
+  for await (const [name, e] of h.entries()) {
+    if (name.startsWith('.') || out.length > 20000) continue;
+    if (e.kind === 'directory') await sWalk(e, pre + name + '/', out);
+    else out.push([pre + name, e]);
+  }
+  return out;
+}
+async function sScanAll() {
+  if (sScan.running) return;
+  const folders = await sFolders(), idx = await sLoad(), dirs = (await kvGet('dirs')) || {};
+  for (const k of Object.keys(idx.files)) if (!folders.some(r => k.startsWith(r + '/'))) delete idx.files[k];
+  try {
+    for (const r of folders) {
+      const h = dirs[r]; if (!h) continue; // a picked copy: it updates when you pick it again
+      let ok = (await h.queryPermission({ mode: 'read' })) === 'granted';
+      if (!ok) try { ok = (await h.requestPermission({ mode: 'read' })) === 'granted'; } catch { }
+      if (!ok) { sScan.error = 'Press Rescan and allow Podium to read “' + r + '” again.'; continue; }
+      const list = await sWalk(h, r + '/', []), files = [];
+      for (const [rel, fh] of list) if (SEXT.includes((rel.match(/\.[^./]+$/) || [''])[0].toLowerCase())) files.push([rel, await fh.getFile()]);
+      await sIndex(r, files, true);
+    }
+  } catch (e) { sScan.error = (e && e.message) || 'Couldn’t read the folder'; }
+  sScan.running = false; idx.at = Date.now(); await sSave();
+}
+// Called straight from the click (browsers only open a picker during one). Returns the folder's name, or null.
+window.PODIUM_WEB.pickFolder = async function () {
+  if (window.showDirectoryPicker) {
+    let h; try { h = await window.showDirectoryPicker({ id: 'podium-folder', mode: 'read' }); } catch { return null; }
+    const dirs = (await kvGet('dirs')) || {}; dirs[h.name] = h; await kvSet('dirs', dirs);
+    const list = await sWalk(h, h.name + '/', []), files = [];
+    for (const [rel, fh] of list) if (SEXT.includes((rel.match(/\.[^./]+$/) || [''])[0].toLowerCase())) files.push([rel, await fh.getFile()]);
+    await sIndex(h.name, files, true); return h.name;
+  }
+  const files = await new Promise(ok => {
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = SEXT.join(',');
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+    if (!ios && 'webkitdirectory' in i) i.webkitdirectory = true;
+    i.onchange = () => ok([...(i.files || [])]); i.oncancel = () => ok([]); i.click();
+  });
+  if (!files.length) return null;
+  const root = (files[0].webkitRelativePath || '').split('/')[0] || 'Files on this device';
+  await sIndex(root, files.map(f => [f.webkitRelativePath || f.name, f]), !!files[0].webkitRelativePath);
+  return root;
+};
+async function sStatus() {
+  const idx = await sLoad(), files = Object.values(idx.files);
+  return { folders: await sFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: sScan, web: true, linked: window.showDirectoryPicker ? true : false };
+}
+
 async function route(url, init) {
   const m = String((init && init.method) || 'GET').toUpperCase();
   const p = '/' + url.pathname.slice(url.pathname.indexOf('api/'));
   const q = k => url.searchParams.get(k);
   switch (p) {
-    case '/api/state':
+    case '/api/state': {
+      const ws = q('ws') || ''; // a team workspace (workspaces.js): its own data, your settings
+      if (ws) {
+        if (!/^[a-z0-9]{6,40}$/.test(ws)) return fail('Bad workspace', 400);
+        if (m === 'GET') { const st = (await kvGet('ws:' + ws)) || {}; st.settings = ((await kvGet('state')) || {}).settings || {}; return json(st); }
+        if (m === 'DELETE') { await idb('kv', 'readwrite', s => s.delete('ws:' + ws)); return json({ ok: true }); }
+        const b = await bodyJSON(init);
+        if (b.settings) { const st = (await kvGet('state')) || {}; st.settings = b.settings; await kvSet('state', st); }
+        delete b.settings; await kvSet('ws:' + ws, b); return json({ ok: true });
+      }
       if (m === 'GET') return json((await kvGet('state')) || {});
       await bkTake('daily'); await kvSet('state', await bodyJSON(init)); return json({ ok: true });
+    }
     // daily backups, in this browser too (see server.js backupState)
     case '/api/backups': return json({ dir: 'this browser', web: true, items: await bkList() });
     case '/api/backups/now': { const n = await bkTake('manual'); return json(n ? { ok: true, name: n } : { error: 'Nothing to back up yet' }); }
@@ -132,7 +220,14 @@ async function route(url, init) {
     case '/api/google/status': return json({ configured: false, connected: false, web: true });
     case '/api/caselist/status': case '/api/tabroom/status': return json({ signedIn: false, web: true });
     case '/api/caselist/archive': if (m === 'GET') return json({ seasons: [], web: true }); break;
-    case '/api/search/status': return json({ files: 0, cards: 0, folders: [], web: true });
+    case '/api/search/status': return json(await sStatus());
+    case '/api/search/scan': sScanAll(); return json({ ok: true });
+    case '/api/search': await sLoad(); return json(PodiumOffice.runSearch(q('q'), q('pos') || '', q('kind') || 'all', q('folder') || ''));
+    case '/api/search/library': await sLoad(); return json(PodiumOffice.cardLibrary(Object.fromEntries(url.searchParams)));
+    case '/api/search/card': { await sLoad(); const c = PodiumOffice.searchCard(q('file') || '', +q('ci')); return c ? json(c) : fail('That card isn’t in the index any more. Rescan.', 404); }
+    case '/api/search/suggest': return json({ folders: [] });
+    case '/api/search/pick': return json({ path: null });
+    case '/api/search/open': return json({ error: 'In the browser, open the file from your Files app, Dropbox or Drive.' });
     case '/api/engine/status': return json({ ready: false, web: true, error: DESKTOP });
     case '/api/engine/usage': return json({});
     case '/api/flows/folder': return json({ ok: false, dir: '', web: true, detected: [] });

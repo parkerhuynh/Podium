@@ -126,7 +126,7 @@ function renderNotes() {
   v.classList.toggle('ntopen', !!(nu.open && n));
   v.innerHTML = `<div class="ntwrap">
     <aside class="ntside">
-      <header class="nthead"><div><div class="lbl">Plan</div><h1>Notes</h1></div><button class="btn solid" data-nt="new" title="New note">New</button></header>
+      <header class="nthead"><div><div class="lbl">Notes you can search, with Word and Google Docs import</div><h1>Notes</h1></div><button class="btn solid" data-nt="new" title="New note">New</button></header>
       <div class="ntfind"><input id="ntQ" type="search" placeholder="Search your notes" value="${esc(nu.q)}" autocomplete="off" spellcheck="false" aria-label="Search your notes" role="combobox" aria-expanded="false" aria-controls="ntSug"><div id="ntSug" class="ntsug" role="listbox" hidden></div></div>
       <div id="ntList" class="ntlist"></div>
       <div class="ntfoot"><button class="link" data-nt="import">Import a Google Doc or Word file</button></div>

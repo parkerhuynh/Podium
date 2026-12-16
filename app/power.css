@@ -1,0 +1,57 @@
+/* The connected folder everywhere, the Docs power pack and the Card library (power.js) */
+.pwfind{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.pwres{display:flex;flex-direction:column;gap:2px;max-height:38vh;overflow:auto}
+#pwFRes.pwres{max-height:none}
+.pwrow{display:flex;gap:6px;align-items:flex-start;padding:6px 6px;border-radius:8px}
+.pwrow:hover{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.pwrt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pwrt b{font-size:12.5px;line-height:1.3;font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.pwrt .lbl{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pwact{display:flex;gap:4px;flex:none;align-items:center}
+.pwact .btn{padding:3px 8px;font-size:12px}
+.cxside .pwrow{flex-direction:column}
+.cxside .pwact{align-self:flex-end}
+.pwq{margin-right:3px}
+.pwconn{align-self:flex-start;font-size:12px}
+/* breadcrumb bar: sits at the top of the doc while it scrolls */
+.pwcrumb{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:5px 12px;font-size:12px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid color-mix(in srgb,var(--fg) 10%,transparent);color:var(--fg)}
+.pwcb{background:none;border:0;padding:2px 6px;border-radius:6px;color:inherit;font:inherit;cursor:pointer;max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pwcb:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.pwcb.l1{font-weight:700}.pwcb.l2{font-weight:600}.pwcb.l4{font-weight:600;color:var(--accent,#2563eb)}
+.pwcsep{opacity:.45}
+/* highlight map: a strip at the doc's right edge */
+.pwmap{position:relative;width:12px;flex:none;cursor:pointer;background:color-mix(in srgb,var(--fg) 4%,var(--bg));border-left:1px solid color-mix(in srgb,var(--fg) 10%,transparent)}
+.pwmap i{position:absolute;left:1px;right:1px;display:block;pointer-events:none}
+.pwmap .pwmhl{background:var(--hl,#00ffff);opacity:.85;min-height:2px}
+.pwmap .pwmt{height:1px;background:color-mix(in srgb,var(--fg) 45%,transparent)}
+.pwmap .pwmh{height:2px;background:var(--accent,#2563eb)}
+.pwmap .pwmv{position:absolute;left:0;right:0;border:1px solid color-mix(in srgb,var(--fg) 40%,transparent);border-radius:2px;pointer-events:none}
+@media (max-width:900px){.pwmap{display:none}}
+/* Card library */
+.pwlibnote{margin:0 0 10px;max-width:760px}
+.pwlib{display:flex;gap:18px;align-items:flex-start}
+.pwfacets{width:250px;flex:none;display:flex;flex-direction:column;gap:14px;position:sticky;top:0;max-height:calc(100vh - 160px);overflow:auto}
+.pwfacets .lbl.h{display:flex;justify-content:space-between;margin-bottom:6px}
+.pwchips{display:flex;flex-wrap:wrap;gap:4px;max-height:220px;overflow:auto}
+.pwchips .chip .lbl{font-size:10.5px;margin-left:2px}
+.pwlist{flex:1;min-width:0}
+@media (max-width:760px){.pwlib{flex-direction:column}.pwfacets{width:100%;position:static;max-height:none}.pwchips{flex-wrap:nowrap;overflow-x:auto;max-height:none}}
+#v-cards[data-src=folder] #cardSide{display:none}
+/* Tournament mode on a phone (phoneday.js) */
+.pdwrap{margin-top:8px}
+.pdpar summary{cursor:pointer;font-weight:600;padding:4px 0}
+.pdtext{white-space:pre-wrap;font-size:13.5px;line-height:1.5;max-height:50vh;overflow:auto;padding:8px 10px;border:1px solid color-mix(in srgb,var(--fg) 15%,transparent);border-radius:8px;margin-top:4px}
+.pdtabs{display:flex;width:100%;margin:10px 0}
+.pdtabs button{flex:1;padding:8px 2px}
+#v-day.dyphone .dygrid{display:block}
+#v-day.dyphone .dycol{display:contents}
+#v-day.dyphone .dygrid .dyp{display:none}
+#v-day.dyphone .dygrid .dyp.pdon{display:block}
+#v-day.dyphone .dytimer{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 12px}
+#v-day.dyphone .dytimer .note{display:none}
+#v-day.dyphone .dyclock{font-size:56px;cursor:pointer;text-align:center;margin:0 0 6px;user-select:none}
+#v-day.dyphone .dytimer .actions{justify-content:center}
+#v-day.dyphone .dyhead .tools{flex-wrap:wrap;gap:6px}
+#v-day.dyphone .dyhead h1{font-size:22px}
+#v-day.dyphone .dyvs{font-size:18px}#v-day.dyphone .dyvs b{font-size:22px}
+#v-cut.pwdrop .cxcanvas{outline:3px dashed var(--accent,#2563eb);outline-offset:-6px}

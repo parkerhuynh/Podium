@@ -24,7 +24,7 @@ function fmark(html) {
 function renderFiles() {
   const v = $('#v-files'), st = fs_.stat;
   const folders = st ? st.folders : [];
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Search your folders</div><h1>Files</h1></div></header>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Every file and card in your connected folder</div><h1>Files</h1></div></header>
     <div class="fsbar">
       <input id="fsQ" class="fsq" type="search" placeholder="Search file names, tags, cites and card text" value="${esc(fs_.q)}" autocomplete="off" spellcheck="false" aria-label="Search files and cards">
       ${seg('fskind', [['all', 'All'], ['cards', 'Cards'], ['files', 'Files']], fs_.kind)}
@@ -141,6 +141,11 @@ function faddFolder(p) {
   fsetFolders([...list, p]);
 }
 async function fpick() {
+  if (window.PODIUM_WEB && PODIUM_WEB.pickFolder) { // the browser version reads the folder right here, during the click
+    const name = await PODIUM_WEB.pickFolder(); if (!name) return;
+    if ((S.settings.searchFolders || []).includes(name)) { toast('Updated “' + name + '”'); return fstat(); }
+    return faddFolder(name);
+  }
   toast('Choose a folder in the window that opened', 6000);
   try { const r = await api('POST', './api/search/pick'); if (r.path) faddFolder(r.path); } catch (e) { toast(e.message); }
 }

@@ -8,7 +8,7 @@ const SHARE_ME = uid() + uid();                       // this window
 const SH_CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const shareNorm = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
 const shareFmt = c => c.slice(0, 5) + '-' + c.slice(5);
-const shareRelay = () => (S.settings.shareRelay || '').trim() || SHARE_RELAY;
+const shareRelay = () => (S.settings.shareRelay || '').trim() || (typeof cloudUrl === 'function' && cloudUrl()) || SHARE_RELAY;
 function newShareCode() { const a = crypto.getRandomValues(new Uint8Array(10)); return [...a].map(x => SH_CODE_CH[x % SH_CODE_CH.length]).join(''); }
 const shareName = () => (S.settings.shareName || '').trim() || 'Partner';
 
@@ -55,6 +55,24 @@ class Mqtt {
   close() { this.closed = true; clearTimeout(this.rt); clearInterval(this.ping); try { this.ws.close(); } catch { } }
 }
 
+// Podium Cloud as the relay (cloud/worker.js, client in workspaces.js): the same messages, one room per topic, passed on
+// and never stored. Used whenever Podium Cloud is set up and you haven't entered your own MQTT server.
+class CloudRelay {
+  constructor(url, onMsg, onState) { this.url = url; this.onMsg = onMsg; this.onState = onState; this.rooms = {}; this.up = false; }
+  async subscribe(t) {
+    if (this.rooms[t] || this.closed) return;
+    this.rooms[t] = 'opening';
+    const auth = await cSha('podium-relay:' + t);
+    this.rooms[t] = new CloudRoom(await cRoomOf(auth), auth, {
+      say: v => this.onMsg(t, cU8(v)),
+      up: on => { const was = this.up; this.up = Object.values(this.rooms).some(r => r.ready); if (on || was !== this.up) this.onState(this.up); },
+    }, 1e15); // never anything stored to catch up on
+  }
+  publish(t, payload) { const r = this.rooms[t]; return !!(r && r.send && r.send({ t: 'say', v: cB64(payload) })); }
+  close() { this.closed = true; for (const r of Object.values(this.rooms)) r.close && r.close(); }
+}
+const shareUseCloud = () => !(S.settings.shareRelay || '').trim() && typeof cloudUrl === 'function' && !!cloudUrl();
+
 /* ---------- keys: topic and AES key both come from the code ---------- */
 const shareKeys = {};
 async function keyFor(code) {
@@ -72,7 +90,7 @@ function shareCodes() { return new Set(flows().filter(f => f.share).map(f => f.s
 function shareConnect() {
   if (!SH.mq || SH.mq.url !== shareRelay()) {
     if (SH.mq) SH.mq.close();
-    SH.mq = new Mqtt(shareRelay(), onShareMsg, up => { SH.up = up; if (up) for (const c of SH.codes) shareSend(c, { t: 'hello' }); paintShare(); });
+    SH.mq = new (shareUseCloud() ? CloudRelay : Mqtt)(shareRelay(), onShareMsg, up => { SH.up = up; if (up) for (const c of SH.codes) shareSend(c, { t: 'hello' }); paintShare(); });
   }
 }
 async function shareWatch(code) {
@@ -331,7 +349,7 @@ function openShare() {
       <label><span class="lbl">Their code</span><input id="shCode" placeholder="ABCDE-12345" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></label>
       <label><span class="lbl">How</span>${seg('shmode', [['same', 'Same flow: we both edit one round'], ['own', 'My own round, shared with them']], st.shareMode === 'own' ? 'own' : 'same')}</label>
       <div class="actions"><button class="btn solid" id="shJoin" data-sh="join">Join</button></div></div>
-    <details><summary class="lbl">Relay</summary><p class="note">Changes go through a public relay, encrypted with the code before they leave this computer. To use your own MQTT server, enter its secure WebSocket address.</p>
+    <details><summary class="lbl">Relay</summary><p class="note">Changes go through Podium Cloud (or a public relay when it isn’t set up), encrypted with the code before they leave this computer. To use your own MQTT server instead, enter its secure WebSocket address.</p>
       <label><span class="lbl">Relay address</span><input id="shRelay" value="${esc(st.shareRelay || '')}" placeholder="${SHARE_RELAY}"></label></details>`, 'share');
   $('#shName').addEventListener('change', e => { st.shareName = e.target.value.trim(); if (f && f.share && !f.owner) f.owner = shareName(); save(); });
   $('#shRelay').addEventListener('change', e => { st.shareRelay = e.target.value.trim(); save(); if (SH.codes.size) { shareConnect(); for (const c of [...SH.codes]) { SH.codes.delete(c); shareWatch(c); } } });

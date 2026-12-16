@@ -12,7 +12,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmtDate = s => parseYmd(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}${m ? ':' + pad(m) : ''}${h < 12 ? 'a' : 'p'}`; };
+const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}${m ? ':' + pad(m) : ''}${h < 12 ? ' a.m.' : ' p.m.'}`; };
 const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
 const fmtHM = ms => { const m = Math.round(ms / 60000); const h = Math.floor(m / 60); return h ? `${h}h ${pad(m % 60)}m` : `${m}m`; };
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -60,6 +60,10 @@ const G = { configured: false, connected: false, events: [], calendars: [], last
 const ui = { cardQ: '', cardSide: '', cardRes: null, view: 'tasks', taskFilter: 'all', showDone: false, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), boardId: null, sel: null, mapQuery: '', drawer: null };
 
 let saveT, pending = false, saving = false;
+// Which workspace is open: '' = your own; a team workspace's id otherwise (workspaces.js). Each window keeps its own.
+const WS_KEY = 'podium-ws';
+const wsCur = () => { try { return sessionStorage.getItem(WS_KEY) ?? localStorage.getItem(WS_KEY) ?? ''; } catch { return ''; } };
+const wsQ = () => wsCur() ? '?ws=' + encodeURIComponent(wsCur()) : '';
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('debate-desk') : null;
 function save() {
   pending = true; clearTimeout(saveT);
@@ -72,7 +76,7 @@ async function flush() {
   saving = true; pending = false;
   try {
     const strs = stateStrs(S);
-    const r = await fetch('./api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{' + Object.entries(strs).map(([k, v]) => JSON.stringify(k) + ':' + v).concat(Number.isFinite(S._rev) ? ['"_rev":' + S._rev] : []).join(',') + '}' });
+    const r = await fetch('./api/state' + wsQ(), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{' + Object.entries(strs).map(([k, v]) => JSON.stringify(k) + ':' + v).concat(Number.isFinite(S._rev) ? ['"_rev":' + S._rev] : []).join(',') + '}' });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409 && j.state) { mergeState(strs, j.state, j.rev); saving = false; return flush(); } // another window saved first
     if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
@@ -118,10 +122,10 @@ bc && (bc.onmessage = async () => {
   if (pending || saving || drag) return;
   try { await load(); if (!document.activeElement?.closest('input,textarea,select,[contenteditable]')) renderView(); } catch { }
 });
-window.addEventListener('beforeunload', () => { if (pending) navigator.sendBeacon('./api/state', new Blob([JSON.stringify(S)], { type: 'application/json' })); });
+window.addEventListener('beforeunload', () => { if (pending) navigator.sendBeacon('./api/state' + wsQ(), new Blob([JSON.stringify(S)], { type: 'application/json' })); });
 
 async function load() {
-  const d = await api('GET', './api/state');
+  const d = await api('GET', './api/state' + wsQ());
   S = Object.assign(DEFAULT(), d || {});
   S.settings = Object.assign(DEFAULT().settings, (d && d.settings) || {});
   BASE = stateStrs(S);
@@ -225,9 +229,9 @@ function labelNavKeys() {
   navPages().forEach((b, i) => { const k = NAV_KEYS[i] || '', kb = $('kbd', b), n = $('span', b)?.textContent || ''; if (kb) kb.textContent = k; b.title = k ? `${n} (${k})` : n; });
 }
 // Settings → Pages: Docs is on unless turned off; the Research map is off unless turned on.
-const pageOn = v => v === 'map' ? !!(S.settings || {}).showMap : v === 'cut' ? (S.settings || {}).cutter !== false : true;
+const pageOn = v => v === 'map' ? !!(S.settings || {}).showMap : v === 'cut' ? (S.settings || {}).cutter !== false : v === 'library' ? (S.settings || {}).showLibrary !== false : true;
 function applyPages() {
-  for (const v of ['map', 'cut']) { const b = $(`.nav .v[data-view="${v}"]`); if (b) b.hidden = !pageOn(v); }
+  for (const v of ['map', 'cut', 'library']) { const b = $(`.nav .v[data-view="${v}"]`); if (b) b.hidden = !pageOn(v); }
   labelNavKeys();
 }
 function go(v) {
@@ -869,12 +873,18 @@ function openGoogleSetup() {
       <li>Go to <b>APIs &amp; Services → Library</b>, search <b>Google Calendar API</b>, click <b>Enable</b>.</li>
       <li>Go to <b>Google Auth Platform → Branding / Audience</b> (the “OAuth consent screen”). Choose <b>External</b>, fill in an app name and your email, and add yourself under <b>Test users</b>.</li>
       <li>Go to <b>Clients → Create client</b>. Type: <b>Desktop app</b>. Click <b>Download JSON</b>.</li>
-      <li>Rename the file to <code>google-credentials.json</code> and put it in the Podium folder (next to <code>server.js</code>).</li>
-      <li>Restart Podium, then click <b>Connect</b> here.</li>
+      <li>Choose that file here. Podium keeps a copy in its own data folder, so you can delete the download.</li>
     </ol>
+    <label class="btn solid gcred">Choose the downloaded JSON file…<input type="file" id="gCredFile" accept=".json,application/json" hidden></label>
     <div class="note">Google shows an “unverified app” screen — that’s your own app; click Continue. In “Testing” mode Google makes you reconnect every 7 days; on the Audience page click “Publish app” to avoid that.</div>
-    <div class="actions"><button class="btn solid" data-a="check">I added the file — check again</button></div>`, 'gsetup');
-  drawer.onclick = async e => { if (e.target.closest('[data-a=check]')) { await gStatus(); if (G.configured) { closeDrawer(); toast('Found it. Click Connect.'); } else toast('Not found yet — restart the app after adding the file'); } };
+    `, 'gsetup');
+  $('#gCredFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; let json;
+    try { json = JSON.parse(await f.text()); } catch { return toast('That file isn’t JSON. Download it again from Clients → Download JSON'); }
+    const r = await fetch('./api/google/credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ json }) }).catch(() => null);
+    if (!r || !r.ok) { const m = r && (await r.json().catch(() => ({}))).error; return toast(m || 'Couldn’t save it'); }
+    await gStatus(); closeDrawer(); toast('Saved. Click Connect to sign in with Google.');
+  };
 }
 
 function openGoogleSettings() {
@@ -1027,8 +1037,10 @@ function newTopicBoard() {
 // Two sources, and neither uses Claude. The archive: cards from the OpenCaselist dataset that you download once,
 // by season, and search on this computer with no internet. Live: openCaselist's own search, signed in with Tabroom.
 const CL = { arch: null, live: null, lists: null, poll: null };
-const clSrc = () => ui.cardSrc === 'live' || ui.cardSrc === 'logos' ? ui.cardSrc : 'archive';
-const isLogos = id => !String(id).includes(':'); // Logos ids are hex; archive ids are list:piece:row
+// My folder (the connected folder's cards) is the default once a folder is connected, and the only source in the browser version
+const clSrc = () => window.PODIUM_WEB ? 'folder' : ['live', 'logos', 'folder', 'archive', 'all'].includes(ui.cardSrc) ? ui.cardSrc : (S.settings.searchFolders || []).length ? 'folder' : 'archive';
+const isLogos = id => !String(id).includes(':');
+const isFolder = id => String(id).startsWith('fo:'); // Logos ids are hex; archive ids are list:piece:row
 const fmtMB = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
 async function clRefresh() {
   try { CL.arch = await api('GET', './api/caselist/archive'); } catch { }
@@ -1053,6 +1065,8 @@ function clBar() {
   const el = $('#cardSrcBar'); if (!el) return;
   $$('#cardSrc button').forEach(b => b.classList.toggle('on', b.dataset.v === clSrc()));
   $('#v-cards').dataset.src = clSrc();
+  if (clSrc() === 'folder') { el.innerHTML = pwFolderBar(); return; }
+  if (clSrc() === 'all') { el.innerHTML = `Searching every source at once: your folder, your openCaselist archive, Logos${CL.live && CL.live.signedIn ? ' and openCaselist live' : ''}. A source that doesn’t answer is skipped. Haku has no search Podium can use: <a href="${esc('https://haku.cards/search?q=' + encodeURIComponent(ui.cardQ || '').replace(/%20/g, '+'))}" target="_blank" rel="noopener">search Haku ↗</a>`; return; }
   if (clSrc() === 'archive') {
     const a = CL.arch; if (!a) { el.innerHTML = 'Loading your archive…'; return; }
     const have = Object.values(a.have), rows = have.reduce((n, h) => n + h.rows, 0);
@@ -1181,17 +1195,21 @@ function renderCards() {
   if (!CL.arch) clRefresh();
   if (clSrc() === 'live' && !CL.live) clLiveRefresh();
   const r = ui.cardRes, el = $('#cardResults'); el.classList.add('fsres');
+  if ((!r || r.src !== clSrc()) && clSrc() === 'all') { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>Search everywhere</b><span>Your folder, your archive, Logos and openCaselist together. Sources that don’t load are skipped.</span></div>`; return; }
+  if ((!r || r.src !== clSrc()) && clSrc() === 'folder') { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>Search your folder</b><span>Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly. Only cards show here.</span></div>`; return; }
   if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>${clSrc() === 'live' ? 'Search openCaselist' : clSrc() === 'logos' ? 'Search Logos + Haku' : 'Search your card archive'}</b><span>${clSrc() === 'live' ? 'Look up a team, a school or words in their disclosed files.' : clSrc() === 'logos' ? 'Search for a claim, an author or a topic word.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</span></div>`; return; }
   if (r.loading && !r.items.length) { el.innerHTML = r.slow ? `<div class="empty" style="text-align:center">Still waiting on Logos. It’s a free volunteer server, so it’s slow right now.<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn" data-insteadarch>Search my archive instead</button><button class="btn" data-insteadlive>Search openCaselist instead</button></div></div>` : '<div class="empty">Searching…</div>'; return; }
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  if (r.src === 'all' && !r.loading && !r.items.length && !(r.live || []).length) { el.innerHTML = `<div class="empty">Nothing found${r.skipped && r.skipped.length ? ` (${esc(r.skipped.join(', '))} didn’t answer)` : ''}.</div>`; return; }
   if (r.src === 'live') {
     el.innerHTML = `<div class="lbl rescount">${r.items.length} result${r.items.length === 1 ? '' : 's'} on openCaselist</div>` + r.items.map(liveRow).join('');
     return;
   }
-  const items = r.src === 'logos' ? r.items.filter(c => !ui.cardSide || c.side === ui.cardSide) : r.items, total = r.src === 'logos' ? items.length : r.total;
+  const items = r.src === 'logos' || r.src === 'all' ? r.items.filter(c => !ui.cardSide || !c.side || c.side === ui.cardSide) : r.items, total = r.src === 'logos' || r.src === 'all' ? items.length : r.total;
   ui.cardOpen = ui.cardOpen || {};
-  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}${clSendPick()}</div>` +
+  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : r.src === 'folder' ? ' in your folder' + (total > items.length ? `, best ${items.length} shown` : '') : r.src === 'all' ? ` from ${esc(r.from.join(', '))}${r.loading ? ' (still searching…)' : ''}${r.skipped.length ? ` · skipped ${esc(r.skipped.join(', '))}` : ''}` : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}${clSendPick()}</div>` +
     items.map(clRow).join('') +
+    (r.src === 'all' && (r.live || []).length ? `<div class="lbl rescount">openCaselist live: teams and files</div>` + r.live.map(liveRow).join('') : '') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
   clFillPreviews();
 }
@@ -1218,6 +1236,7 @@ function liveRow(x) {
 }
 // A caselist card in the house format cards.js draws (the same white Calibri box as Files).
 function clHouse(c) {
+  if (Array.isArray(c.runs) && !c.body) return c; // a card from your folder is in the house format already
   const runs = [];
   cardRuns(c).forEach((para, pi) => {
     if (pi) runs.push([0, '\n']);
@@ -1238,13 +1257,13 @@ function clSendPick() {
 }
 async function clFetchCard(id) {
   if (cardCache[id]) return cardCache[id];
-  const c = await api('GET', (isLogos(id) ? './api/cards/card?id=' : './api/caselist/card?id=') + encodeURIComponent(id));
+  const c = isFolder(id) ? await pwFolderCard(id) : await api('GET', (isLogos(id) ? './api/cards/card?id=' : './api/caselist/card?id=') + encodeURIComponent(id));
   if (c && !c.error) cardCache[id] = c; else throw new Error((c && c.error) || 'Couldn’t load that card');
   return c;
 }
 function clRow(c) {
-  const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—';
-  const crumbs = [clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
+  const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : c.posLabel || '—';
+  const crumbs = [c.srcLabel, clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
   const read = (c.highlighted_text || '').trim();
   let body = '';
   if (o === 1) body = 'Loading…';
@@ -1253,7 +1272,7 @@ function clRow(c) {
     const words = readWords(o), src = urlIn(o.cite);
     body = `<div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read mode']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
       <div class="${ui.cardView === 'read' ? 'cmro' : ''}">${cardBox(clHouse(o))}</div>
-      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-ccut="${esc(c.id)}">${ic('cut')} Add to Docs</button>` : ''}${pageOn('map') ? `<button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>` : ''}${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
+      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-ccut="${esc(c.id)}">${ic('cut')} Add to Docs</button>` : ''}<button class="btn" data-cflow="${esc(c.id)}" title="Put the tag in the box you’re on in Flow">→ Flow</button>${pageOn('map') ? `<button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>` : ''}${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
       <p class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</p>`;
   }
   return `<div class="fsr card ${o ? 'open' : ''}">
@@ -1264,14 +1283,14 @@ function clRow(c) {
         <div class="fscrumb">${crumbs}</div>
         ${read ? `<div class="cmcard fsprev" data-prev="${esc(c.id)}"><span class="sr">Highlighted: </span><p class="cm-body"><span class="cm-u cm-hl">${esc(read.slice(0, 400))}</span>${read.length > 400 ? '…' : ''}</p></div>
         <div class="fsprevn">${readWords(c)} words highlighted · about ${Math.max(1, Math.round(readWords(c) / 4.5))} sec</div>` : ''}`}</div>
-    </div>${o ? '' : `<div class="fsquick">${pageOn('cut') ? `<button class="btn solid" data-csend="${esc(c.id)}" title="Add this card to the end of the doc picked above">→ Send to doc</button>` : ''}<button class="btn" data-ccopy="${esc(c.id)}">Copy</button></div>`}${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
+    </div>${o ? '' : `<div class="fsquick">${pageOn('cut') ? `<button class="btn solid" data-csend="${esc(c.id)}" title="Add this card to the end of the doc picked above">→ Send to doc</button>` : ''}<button class="btn" data-ccopy="${esc(c.id)}">Copy</button><button class="btn" data-cflow="${esc(c.id)}" title="Put the tag in the box you’re on in Flow">→ Flow</button></div>`}${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
 }
 async function toggleCard(id) {
   ui.cardOpen = ui.cardOpen || {};
   if (ui.cardOpen[id]) { delete ui.cardOpen[id]; return renderCards(); }
   ui.cardOpen[id] = cardCache[id] || 1; renderCards();
   if (cardCache[id]) return;
-  try { const c = await api('GET', (isLogos(id) ? './api/cards/card?id=' : './api/caselist/card?id=') + encodeURIComponent(id)); cardCache[id] = c; if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
+  try { const c = await clFetchCard(id); if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
   catch (e) { if (ui.cardOpen[id]) ui.cardOpen[id] = { error: 'Couldn’t load this card (' + e.message + ').' }; }
   renderCards();
 }
@@ -1293,6 +1312,14 @@ async function searchCards(more) {
       if (j.signedOut) { CL.live = { signedIn: false }; ui.cardRes = { src, items: [], error: 'Your openCaselist sign-in ran out. Sign in again above.' }; }
       else ui.cardRes = j.error ? { src, items: [], error: j.error } : { src, items: j.results || [] };
     } catch (e) { ui.cardRes = { src, items: [], error: 'openCaselist didn’t answer (' + e.message + ').' }; }
+    return renderCards();
+  }
+  if (src === 'all') return searchAll(q);
+  if (src === 'folder') {
+    if (!(S.settings.searchFolders || []).length) return renderFolders();
+    ui.cardRes = { src, items: [], loading: true }; renderCards();
+    try { const j = await pwFolderSearch(q); if (ui.cardQ !== q) return; ui.cardRes = { src, items: j.items, total: j.total, loading: false }; }
+    catch (e) { ui.cardRes = { src, items: [], error: 'Searching your folder didn’t work (' + e.message + ').' }; }
     return renderCards();
   }
   if (src === 'logos') {
@@ -1320,6 +1347,27 @@ async function searchCards(more) {
     ui.cardRes = { src, items, cursor: j.cursor, total: j.total, more: items.length < Math.min(j.total, 2000), loading: false };
   } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Card search didn’t work (' + e.message + ').' }; }
   renderCards();
+}
+// All sources at once: each one that answers adds its cards as it comes in; one that fails or takes over 15 s is skipped.
+async function searchAll(q) {
+  const res = ui.cardRes = { src: 'all', q, items: [], live: [], from: [], skipped: [], loading: true }; renderCards();
+  const tag = (label, list) => list.map(c => ({ ...c, srcLabel: label }));
+  const srcs = [];
+  if ((S.settings.searchFolders || []).length) srcs.push(['your folder', async () => tag('Your folder', (await pwFolderSearch(q)).items)]);
+  if (!CL.arch || Object.keys(CL.arch.have || {}).length) srcs.push(['your archive', async () => { const j = await api('GET', `./api/caselist/search?q=${encodeURIComponent(q)}&side=&cursor=0`); if (j.error) throw new Error(j.error); return tag('openCaselist archive', j.results || []); }]);
+  if (!window.PODIUM_WEB) srcs.push(['Logos', async () => { const j = await api('GET', `./api/cards/search?q=${encodeURIComponent(q)}&cursor=0`); if (j.error) throw new Error(j.error); return tag('Logos', j.results || []); }]);
+  if (CL.live && CL.live.signedIn) srcs.push(['openCaselist live', async () => { const j = await api('GET', `./api/caselist/live?q=${encodeURIComponent(q)}&shard=${encodeURIComponent(ui.clShard || '')}`); if (j.error || j.signedOut) throw new Error(j.error || 'signed out'); res.live = j.results || []; return []; }]);
+  const lists = [];
+  await Promise.all(srcs.map(async ([name, run]) => {
+    try {
+      const got = await Promise.race([run(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 15000))]);
+      lists.push(got); res.from.push(name);
+      // mix the sources: first card of each, then the second of each…
+      res.items = []; for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (i < l.length) res.items.push(l[i]);
+    } catch { res.skipped.push(name); }
+    if (ui.cardRes === res) renderCards();
+  }));
+  res.loading = false; if (ui.cardRes === res) renderCards();
 }
 const cardCache = {};
 const urlIn = s => ((s || '').match(/https?:\/\/[^\s\]\)"']+/) || [''])[0];
@@ -1492,8 +1540,10 @@ function openAppSettings() {
     <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
       <label><span class="lbl">Docs: cut cards with Verbatim’s keys, send them to your speech doc, Flow, Notes and Word</span>${seg('pgcut', [['on', 'On'], ['off', 'Off']], pageOn('cut') ? 'on' : 'off')}</label>
       <label><span class="lbl">Research map: a whiteboard for arguments, with templates</span>${seg('pgmap', [['off', 'Off'], ['on', 'On']], pageOn('map') ? 'on' : 'off')}</label>
+      <label><span class="lbl">Card library (experimental): every card in your folder sorted by side, kind, year, author and argument</span>${seg('pglib', [['on', 'On'], ['off', 'Off']], pageOn('library') ? 'on' : 'off')}</label>
       <label><span class="lbl">Docs: F3 condense marks the old paragraph breaks with ¶</span>${seg('pgpil', [['off', 'Off'], ['on', 'On']], S.settings.cutPilcrows ? 'on' : 'off')}</label></div>
     <div data-st="cards"><div class="lbl h">Cards</div>
+      <label><span class="lbl">Connected folder: Card search, Files, Docs and Flow all search it. Podium reads it once and keeps it up to date.</span><span>${esc((S.settings.searchFolders || []).join(', ') || 'None yet')} <button class="btn" type="button" data-pwfolders>${(S.settings.searchFolders || []).length ? 'Change…' : 'Connect a folder…'}</button></span></label>
       <label><span class="lbl">Your initials, added to the end of cites you write in Docs</span><input id="setInit" value="${esc(S.settings.cutInitials || '')}" maxlength="12" placeholder="e.g. AB"></label>
       <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
       <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label></div>
@@ -1517,7 +1567,8 @@ function openAppSettings() {
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
     <div data-st="about"><div class="lbl h">Terms and privacy</div>
-      <p class="note">You agreed on ${esc(S.settings.termsAccepted || '—')}. <a href="./legal.html" target="_blank" rel="noopener">Read the terms, privacy policy, cookies and disclaimers</a>. Questions: <a href="https://github.com/parkerhuynh/Podium/issues" target="_blank" rel="noopener">GitHub Issues</a></p></div>
+      <p class="note">You agreed on ${esc(S.settings.termsAccepted || '—')}. <a href="./legal.html" target="_blank" rel="noopener">Read the terms, privacy policy, cookies and disclaimers</a>. Questions: <a href="https://github.com/parkerhuynh/Podium/issues" target="_blank" rel="noopener">GitHub Issues</a></p>
+      <div class="lbl h" style="margin-top:14px">Feedback</div><p class="note">Found a problem or have an idea? Tell us, no account needed.</p><div class="actions" style="margin-top:6px"><button class="btn" data-feedback>Send feedback</button></div></div>
     <div data-st="updates"><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
@@ -1543,6 +1594,7 @@ function openAppSettings() {
   segSet('slimnav', v => { S.settings.slimNav = v === 'on'; });
   segSet('navtop', v => { S.settings.navTop = v === 'on'; });
   segSet('pgcut', v => { S.settings.cutter = v === 'on'; if (ui.view === 'cut') renderView(); });
+  segSet('pglib', v => { S.settings.showLibrary = v === 'on'; if (ui.view === 'library' && v !== 'on') go('home'); });
   segSet('pgmap', v => { S.settings.showMap = v === 'on'; if (ui.view === 'map' && v !== 'on') go('home'); });
   segSet('pgpil', v => { S.settings.cutPilcrows = v === 'on'; });
   $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
@@ -1679,6 +1731,7 @@ function bindStatic() {
     const inst = e.target.closest('[data-insteadarch],[data-insteadlive]');
     if (inst) { const q = ui.cardQ; ui.cardSrc = inst.hasAttribute('data-insteadlive') ? 'live' : 'archive'; ui.cardQ = ''; $('#cardQ').value = q; renderCards(); return searchCards(); }
     const cv = e.target.closest('[data-seg=cview] button'); if (cv) { ui.cardView = cv.dataset.v; return renderCards(); }
+    const cf = e.target.closest('[data-cflow]'); if (cf) { const c = (ui.cardRes && ui.cardRes.items || []).find(x => x.id === cf.dataset.cflow) || cardCache[cf.dataset.cflow]; if (c) pwFlowTag({ tag: c.tag, author: c.author || (c.cite || '').split(/\s\[/)[0].slice(0, 30) }); return; }
     const cu = e.target.closest('[data-ccut]'); if (cu) { const c = cardCache[cu.dataset.ccut]; if (c) cutAddCards([clHouse(c)]); return; }
     const sd = e.target.closest('[data-csend]'); if (sd) { try { const c = await clFetchCard(sd.dataset.csend), d = clSendDoc(); cutAddCards([clHouse(c)], d && d.id); } catch (err) { toast(err.message); } return; }
     const cp = e.target.closest('[data-ccopy]'); if (cp) { let c = cardCache[cp.dataset.ccopy]; if (!c) try { c = await clFetchCard(cp.dataset.ccopy); } catch (err) { return toast(err.message); } copyCard(clHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
