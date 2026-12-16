@@ -60,6 +60,10 @@ const G = { configured: false, connected: false, events: [], calendars: [], last
 const ui = { cardQ: '', cardSide: '', cardRes: null, view: 'tasks', taskFilter: 'all', showDone: false, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), boardId: null, sel: null, mapQuery: '', drawer: null };
 
 let saveT, pending = false, saving = false;
+// Which workspace is open: '' = your own; a team workspace's id otherwise (workspaces.js). Each window keeps its own.
+const WS_KEY = 'podium-ws';
+const wsCur = () => { try { return sessionStorage.getItem(WS_KEY) ?? localStorage.getItem(WS_KEY) ?? ''; } catch { return ''; } };
+const wsQ = () => wsCur() ? '?ws=' + encodeURIComponent(wsCur()) : '';
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('debate-desk') : null;
 function save() {
   pending = true; clearTimeout(saveT);
@@ -72,7 +76,7 @@ async function flush() {
   saving = true; pending = false;
   try {
     const strs = stateStrs(S);
-    const r = await fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{' + Object.entries(strs).map(([k, v]) => JSON.stringify(k) + ':' + v).concat(Number.isFinite(S._rev) ? ['"_rev":' + S._rev] : []).join(',') + '}' });
+    const r = await fetch('/api/state' + wsQ(), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{' + Object.entries(strs).map(([k, v]) => JSON.stringify(k) + ':' + v).concat(Number.isFinite(S._rev) ? ['"_rev":' + S._rev] : []).join(',') + '}' });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409 && j.state) { mergeState(strs, j.state, j.rev); saving = false; return flush(); } // another window saved first
     if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
@@ -118,10 +122,10 @@ bc && (bc.onmessage = async () => {
   if (pending || saving || drag) return;
   try { await load(); if (!document.activeElement?.closest('input,textarea,select,[contenteditable]')) renderView(); } catch { }
 });
-window.addEventListener('beforeunload', () => { if (pending) navigator.sendBeacon('/api/state', new Blob([JSON.stringify(S)], { type: 'application/json' })); });
+window.addEventListener('beforeunload', () => { if (pending) navigator.sendBeacon('/api/state' + wsQ(), new Blob([JSON.stringify(S)], { type: 'application/json' })); });
 
 async function load() {
-  const d = await api('GET', '/api/state');
+  const d = await api('GET', '/api/state' + wsQ());
   S = Object.assign(DEFAULT(), d || {});
   S.settings = Object.assign(DEFAULT().settings, (d && d.settings) || {});
   BASE = stateStrs(S);
