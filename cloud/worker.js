@@ -28,10 +28,69 @@ export default {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 });
       return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(req);
     }
+    if (u.pathname.startsWith('/auth/')) return auth(req, env, u);
     if (u.pathname === '/') return new Response('Podium Cloud is running.', { headers: { 'content-type': 'text/plain' } });
     return new Response('Not found', { status: 404 });
   },
 };
+
+/* ---------- Sign in with Google: your personal Podium on every device ----------
+   The app makes a secret n, opens /auth/start?n=… in a browser, and asks /auth/poll?n=… until it answers. Google sends
+   the browser back to /auth/callback with n as its state; there the Google account gets its sync code (made once, kept
+   in Accounts), and the code waits for /auth/poll for 10 minutes. The app syncs your personal workspace with that code
+   exactly like a team workspace. Needs the GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET secrets (see the workflow). */
+const NONCE = /^[0-9a-f]{32,64}$/;
+const page = (title, body, status = 200) => new Response(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:16px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;max-width:30rem;margin:18vh auto;padding:0 1rem;text-align:center"><h1 style="font-size:1.4rem">${title}</h1><p>${body}</p>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'referrer-policy': 'no-referrer' } });
+async function auth(req, env, u) {
+  const accounts = () => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
+  const cb = u.origin + '/auth/callback', n = u.searchParams.get('n') || u.searchParams.get('state') || '';
+  if (u.pathname === '/auth/poll') {
+    const r = NONCE.test(n) ? await accounts().take(n) : null;
+    return new Response(JSON.stringify(r || { wait: true }), { headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' } });
+  }
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return page('Sign-in isn’t set up yet', 'This Podium Cloud has no Google sign-in keys yet.', 503);
+  if (!NONCE.test(n)) return page('That sign-in link is broken', 'Go back to Podium and press Sign in again.', 400);
+  if (u.pathname === '/auth/start') {
+    const g = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    g.search = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: cb, response_type: 'code', scope: 'openid email profile', state: n, prompt: 'select_account' });
+    return Response.redirect(g.toString(), 302);
+  }
+  if (u.pathname === '/auth/callback') {
+    if (u.searchParams.get('error')) return page('Sign-in cancelled', 'Go back to Podium and try again if you meant to sign in.');
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: u.searchParams.get('code') || '', client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: cb, grant_type: 'authorization_code' }) });
+    const j = await r.json().catch(() => ({}));
+    // The ID token comes straight from Google over HTTPS (not from the browser), so its contents can be trusted as is.
+    let id = null; try { id = JSON.parse(atob(String(j.id_token || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { }
+    if (!r.ok || !id || id.aud !== env.GOOGLE_CLIENT_ID || !id.sub) return page('Sign-in didn’t work', 'Google didn’t confirm who you are. Go back to Podium and try again.', 400);
+    await accounts().signIn(n, String(id.sub), String(id.email || ''), String(id.name || ''));
+    return page('You’re signed in to Podium', `Signed in as ${String(id.email || '').replace(/[<>&"]/g, '')}. You can close this tab and go back to Podium.`);
+  }
+  return page('Not found', '', 404);
+}
+const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export class Accounts extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env); this.sql = ctx.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS users (sub TEXT PRIMARY KEY, email TEXT, name TEXT, code TEXT NOT NULL, made INTEGER, seen INTEGER)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pending (n TEXT PRIMARY KEY, sub TEXT NOT NULL, at INTEGER NOT NULL)');
+  }
+  signIn(n, sub, email, name) {
+    const now = Date.now();
+    let u = this.sql.exec('SELECT code FROM users WHERE sub = ?', sub).toArray()[0];
+    if (!u) { u = { code: [...crypto.getRandomValues(new Uint8Array(20))].map(x => CODE_CH[x % CODE_CH.length]).join('') }; this.sql.exec('INSERT INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', sub, email, name, u.code, now, now); }
+    else this.sql.exec('UPDATE users SET email = ?, name = ?, seen = ? WHERE sub = ?', email, name, now, sub);
+    this.sql.exec('DELETE FROM pending WHERE at < ?', now - 600000);
+    this.sql.exec('INSERT OR REPLACE INTO pending (n, sub, at) VALUES (?, ?, ?)', n, sub, now);
+  }
+  take(n) {
+    const p = this.sql.exec('SELECT sub, at FROM pending WHERE n = ?', n).toArray()[0];
+    if (!p) return null;
+    this.sql.exec('DELETE FROM pending WHERE n = ?', n);
+    if (Date.now() - p.at > 600000) return null;
+    const u = this.sql.exec('SELECT email, name, code FROM users WHERE sub = ?', p.sub).toArray()[0];
+    return u ? { email: u.email, name: u.name, code: u.code } : null;
+  }
+}
 
 export class Room extends DurableObject {
   constructor(ctx, env) {

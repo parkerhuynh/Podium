@@ -50,7 +50,7 @@ footer a{color:inherit}
 <body>
 <header><span class="dot" id="dot"></span><div class="grow"><b id="title">Podium live link</b><div class="mut" id="sub">Connecting…</div></div><span class="mut" id="watch"></span></header>
 <main id="main"><p class="msg">Connecting…</p></main>
-<footer>Shared live from <a href="https://parkerhuynh.github.io/podium/" target="_blank" rel="noopener">Podium</a>, the debate app. Read only: what you see updates as they type.</footer>
+<footer>Shared live from <a href="https://github.com/parkerhuynh/Podium" target="_blank" rel="noopener">Podium</a>, the debate app. Read only: what you see updates as they type.</footer>
 <script>
 'use strict';
 /* A read-only window onto a flow or a speech doc someone shared from Podium. The link's # part holds the room and
@@ -123,6 +123,7 @@ function clean(html) {
   })(src, out);
   return out;
 }
+addEventListener('hashchange', () => location.reload()); // another link pasted into this tab
 start();
 </script>
 </body>

@@ -28,3 +28,6 @@ body.inws .nav .brand .blogo{filter:saturate(1.4)}
 .btn.danger{color:var(--drop,#d93025);border-color:currentColor}
 @media (max-width:700px){.wsbtn{margin:0 14px 12px}}
 @media print{.wsbtn,.wsmenu{display:none}}
+.wsacct{display:flex;flex-direction:column;padding:6px 8px 4px;font-size:13px;min-width:0}
+.wsacct b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wssign .ic{width:20px;height:20px}
