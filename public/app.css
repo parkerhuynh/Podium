@@ -1842,3 +1842,7 @@ html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin-bottom:-16px
 .tnoutl{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px}
 .tnoddst td{vertical-align:middle}
 .tnh3{margin:26px 0 6px;font-size:15px}
+.tntop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px}
+.tntop .tnteam b{font-weight:700;opacity:.7;margin-right:2px}
+.tnents{display:flex;flex-wrap:wrap;gap:6px}
+.tnents .chip .tnx{margin-left:4px;padding:0 2px}
