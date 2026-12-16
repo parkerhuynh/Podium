@@ -721,13 +721,30 @@ function sctRecHTML(name) {
         <p class="note">Season record from <a href="${esc(row.url)}" target="_blank" rel="noopener">Extinction.GG</a> (bid tournaments).</p>`;
   }
   // rounds you've synced from Tabroom in Tournaments
-  const code = String(name).toLowerCase(), mine = { aff: [0, 0], neg: [0, 0] };
+  const code = String(name).toLowerCase(), mine = { aff: [0, 0], neg: [0, 0] }, hist = [];
   for (const t of S.tourns || []) for (const rd of t.rounds || []) for (const p of rd.pairs || []) {
-    if (!p.win) continue;
-    for (const [side, c] of [['aff', p.aff], ['neg', p.neg]]) if (String(c || '').toLowerCase() === code) mine[side][(p.win === 'A') === (side === 'aff') ? 0 : 1]++;
+    for (const [side, c, o] of [['aff', p.aff, p.neg], ['neg', p.neg, p.aff]]) if (String(c || '').toLowerCase() === code) {
+      const win = p.win ? (p.win === 'A') === (side === 'aff') : null;
+      if (win !== null) mine[side][win ? 0 : 1]++;
+      hist.push({ title: `${t.name || 'Tournament'} ${rd.name || ''}`.trim(), side, win, opp: o || '', tourn: t.name || 'Tournament', rd: rd.name || '' });
+    }
   }
   const tab = [mine.aff[0] + mine.neg[0], mine.aff[1] + mine.neg[1]];
-  return `<div class="sctrec"><div class="lbl">Record</div>${xg}${tab[0] + tab[1] ? `<div class="tnhead">${card('in your Tournaments', tab)}${card('on aff', mine.aff)}${card('on neg', mine.neg)}</div><p class="note">From rounds in Tournaments (Tabroom).</p>` : ''}</div>`;
+  // side history: which side they were on each round, from Extinction.GG and your own Tournaments
+  const xr = row && row !== 'busy' && sctRecs[row.url] && Array.isArray(sctRecs[row.url].rounds) ? sctRecs[row.url].rounds : [];
+  const seen = new Set(hist.map(h => (h.title + h.side).toLowerCase()));
+  for (const r of xr) { const m = r.title.match(/^(.*?)\s+((?:Round \d+)|(?:Double|Triple|Octo|Quarter|Semi)?[- ]?(?:Octo)?finals?.*|Finals?.*)$/i); const h = { title: r.title, side: r.side, win: r.win, opp: r.opp || '', tourn: m ? m[1] : r.title, rd: m ? m[2] : '' }; if (!seen.has((h.title + h.side).toLowerCase())) hist.push(h); }
+  return `<div class="sctrec"><div class="lbl">Record</div>${xg}${sctSidesHTML(hist)}${tab[0] + tab[1] ? `<div class="tnhead">${card('in your Tournaments', tab)}${card('on aff', mine.aff)}${card('on neg', mine.neg)}</div><p class="note">From rounds in Tournaments (Tabroom).</p>` : ''}</div>`;
+}
+// One row per tournament, one chip per round: A or N, green for a win, red for a loss, gray with no decision yet.
+function sctSidesHTML(hist) {
+  if (!hist.length) return '';
+  const by = new Map(); for (const h of hist) { if (!by.has(h.tourn)) by.set(h.tourn, []); by.get(h.tourn).push(h); }
+  const rnum = h => { const m = String(h.rd).match(/(\d+)/); return /round/i.test(h.rd) && m ? +m[1] : 100; };
+  const a = hist.filter(h => h.side === 'aff').length, n = hist.length - a;
+  return `<div class="sctsides"><div class="lbl">Side history <span class="note">${a} aff · ${n} neg${hist.length ? ` · ${Math.round(100 * a / hist.length)}% aff` : ''}</span></div>
+    <table class="sctsidet"><tbody>${[...by].map(([t, hs]) => `<tr><th>${esc(t)}</th><td>${hs.sort((x, y) => rnum(x) - rnum(y)).map(h => `<span class="scside ${h.side} ${h.win === true ? 'w' : h.win === false ? 'l' : ''}" title="${esc(`${h.rd || h.title}: ${h.side === 'aff' ? 'Aff' : 'Neg'}${h.opp ? ' vs ' + h.opp : ''}${h.win === true ? ', won' : h.win === false ? ', lost' : ''}`)}"><i>${esc(rnum(h) < 100 ? 'R' + rnum(h) : (String(h.rd).match(/^\w/) || ['E'])[0].toUpperCase())}</i>${h.side === 'aff' ? 'A' : 'N'}</span>`).join('')}</td></tr>`).join('')}</tbody></table>
+    <p class="note">A = aff, N = neg; green won, red lost. Point at a round for the opponent.</p></div>`;
 }
 function sctStatsHTML(st) {
   const tot = Object.values(st.types).reduce((a, b) => a + b, 0);
