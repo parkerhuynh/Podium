@@ -143,7 +143,9 @@ test('focus timer: full screen, runs the round’s timer, Esc leaves; a plain co
   assert.equal(await page.evaluate(() => $('#focusT').dataset.mode), 'solo');
   await page.click('[data-fclen="3"]');
   assert.equal(await page.textContent('#fcClock'), '3:00');
-  await page.keyboard.press('Space'); await page.waitForTimeout(1200);
+  await page.keyboard.press('Space');
+  // the clock ticks once a second; on a busy CI machine the first tick can land after 1.2 s, so wait for it
+  await page.waitForFunction(() => $('#fcClock').textContent !== '3:00', null, { timeout: 5000 });
   assert.equal(await page.textContent('#fcClock'), '2:59');
   await page.keyboard.press('Escape');
   await ctx.close();
