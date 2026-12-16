@@ -60,7 +60,7 @@
       H.dataset.navdir = order(to) >= order(from) ? 'fwd' : 'back';
       $$('.view.leaving').forEach(x => x.classList.remove('leaving'));
       fromEl.classList.add('leaving');
-      clearTimeout(go.t); go.t = setTimeout(() => $$('.view.leaving').forEach(x => x.classList.remove('leaving')), 200);
+      clearTimeout(go.t); go.t = setTimeout(() => $$('.view.leaving').forEach(x => x.classList.remove('leaving')), 260);
     }
     if (to !== from) seenPage(to);
     return r;

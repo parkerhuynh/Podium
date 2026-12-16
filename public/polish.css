@@ -2,13 +2,11 @@
    Page changes, empty pages, pinned pages, the text size slider, toasts, the "Get set up" list, the hold-⌘ shortcut
    sheet and phone touch sizes. Colors come from each style's own variables, so this works in all of them. */
 
-/* ---------- page changes ---------- */
-.view.on{z-index:1;animation:pgin .3s cubic-bezier(.2,.8,.2,1) .04s backwards}
-html[data-navdir=back] .view.on{animation-name:pgback}
-.view.leaving{display:block;z-index:0;pointer-events:none;overflow:hidden;animation:pgout .16s ease-in both}
-@keyframes pgin{from{opacity:0;transform:translateY(12px)}}
-@keyframes pgback{from{opacity:0;transform:translateY(-12px)}}
-@keyframes pgout{to{opacity:0;transform:scale(.99)}}
+/* ---------- page changes: the new page slides down into place while the old one fades down and out ---------- */
+.view.on{z-index:1;animation:pgin .34s cubic-bezier(.2,.8,.2,1) .04s backwards}
+.view.leaving{display:block;z-index:0;pointer-events:none;overflow:hidden;animation:pgout .22s ease-in both}
+@keyframes pgin{from{opacity:0;transform:translateY(-36px)}}
+@keyframes pgout{to{opacity:0;transform:translateY(36px)}}
 @media (max-width:700px){
   .view.on{animation-name:pgside}html[data-navdir=back] .view.on{animation-name:pgsideb}
   @keyframes pgside{from{opacity:0;transform:translateX(28px)}}
@@ -195,11 +193,13 @@ html:is([data-ui=modern],[data-ui=soft],[data-ui=paper]) .htoday{border-width:1p
 html.pgcolor{--pc:var(--accent)}
 html.pgcolor[data-pg="0"]{--pc:var(--c1)}html.pgcolor[data-pg="1"]{--pc:var(--c2)}html.pgcolor[data-pg="2"]{--pc:var(--c3)}
 html.pgcolor[data-pg="3"]{--pc:var(--c0)}html.pgcolor[data-pg="4"]{--pc:var(--c4)}
-html.pgcolor.pgwash .view.on{background-image:linear-gradient(color-mix(in srgb,var(--pc) 16%,var(--bg)),var(--bg) 340px)}
+html.pgcolor.pgwash .view.on{background-image:linear-gradient(color-mix(in srgb,var(--pc) 8%,var(--bg)),var(--bg) 240px)}
 html.pgcolor .view.on > .vh h1{display:flex;align-items:center;gap:12px}
 html.pgcolor .view.on > .vh h1::before{content:"";flex:none;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--pc) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--pc) 35%,transparent)}
 html.pgcolor .view.on > .vh h1::after{content:"";position:absolute;width:18px;height:18px;margin-left:8px;background:var(--pc);-webkit-mask:var(--pgicon) center/contain no-repeat;mask:var(--pgicon) center/contain no-repeat}
 html.pgcolor .view.on > .vh h1{position:relative}
+/* a line in the page's color just under the title's words (not under the icon) */
+html.pgcolor .view.on > .vh h1{text-decoration:underline 3px var(--pc);text-underline-offset:10px;text-decoration-skip-ink:none}
 /* buttons stay the default blue unless Settings → Look → Page buttons is set to the page color (html.pgbtn) */
 html.pgcolor.pgbtn .view.on .btn.solid{background:var(--pc);border-color:var(--pc);color:#fff}
 html.pgcolor.pgbtn .view.on button.link{color:var(--pc)}
