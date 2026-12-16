@@ -441,7 +441,8 @@ function pfImportBox() {
   return `<div class="pfimp"><div class="pfimprow"><input class="pfimplink" type="url" placeholder="Google Sheets link" aria-label="Google Sheets link"><button type="button" class="btn" data-pfi="link">Load</button></div>
     <div class="pfimprow"><select class="pfimptab" hidden aria-label="Tab"></select></div>
     <div class="pfimprow"><button type="button" class="btn" data-pfi="file">Choose a PDF, Excel or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".pdf,.xlsx,.csv,.tsv,.txt,text/csv,application/pdf" hidden></div>
-    <div class="pfimprow"><span class="lbl">Templates:</span><button type="button" class="link" data-pfi="tplsheet" title="An .xlsx for Excel or Google Sheets (File → Import)">Sheet</button><button type="button" class="link" data-pfi="tpldoc" title="A .docx for Word or Google Docs">Doc</button></div>
+    <div class="pfimprow"><button type="button" class="btn" data-pfi="grid">Fill in a sheet here</button><span class="lbl">or download a template:</span><button type="button" class="link" data-pfi="tplsheet" title="An .xlsx for Excel or Google Sheets (File → Import)">Sheet</button><button type="button" class="link" data-pfi="tpldoc" title="A .docx for Word or Google Docs">Doc</button></div>
+    <div class="pfgridbox" hidden>${typeof miniSheetHTML === 'function' ? miniSheetHTML(PF_TPL[0], 10) : ''}<p class="note">Pref is a tier number (1 is best) or S to strike.</p><div class="actions"><button type="button" class="btn solid" data-pfi="griduse">Use these judges</button></div></div>
     <p class="note pfimpmsg" role="status" hidden></p></div>`;
 }
 // Templates laid out the way the importer reads them (made-up judges): a sheet, and a doc with one comma-separated line per judge.
@@ -470,7 +471,9 @@ function pfBindImport(root, use) {
     const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(f); });
     got(await api('POST', './api/prefs/import', { name: f.name, data: b64 }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' })));
   };
-  box.addEventListener('click', e => { const a = e.target.closest('[data-pfi]')?.dataset.pfi; if (a === 'link') load(); if (a === 'file') file.click(); if (a && a.startsWith('tpl')) pfTemplate(a); });
+  box.addEventListener('click', e => { const a = e.target.closest('[data-pfi]')?.dataset.pfi; if (a === 'link') load(); if (a === 'file') file.click(); if (a && a.startsWith('tpl')) pfTemplate(a);
+    if (a === 'grid') { const g = $('.pfgridbox', box); g.hidden = !g.hidden; if (!g.hidden) $('td', g)?.focus(); }
+    if (a === 'griduse') { const rows = miniSheetRows($('.pfgridbox', box)); if (rows.length < 2) return say('Type at least one judge first.'); got({ name: 'Judge prefs', text: rows.map(r => r.join('\t')).join('\n') }); } });
   link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
   tab.addEventListener('change', () => load(tab.value));
   file.addEventListener('change', () => read(file.files[0]));

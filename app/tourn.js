@@ -153,7 +153,8 @@ function tBodyHTML(t) {
       <div class="tnstat"><b>${done}</b><span>prelims</span></div>
       ${me ? `<div class="tnstat me"><b>${me.w}–${me.l}</b><span>${esc(t.me)} · ${ordinal(st.indexOf(me) + 1)}</span></div>` : ''}
       <span class="grow"></span>
-      ${t.tabroom ? `<span class="lbl">${t.syncing ? 'Syncing with Tabroom…' : t.tabroom.at ? 'Tabroom ' + tAgo(t.tabroom.at) : ''}</span><button class="btn" data-tn="tabsync" ${t.syncing ? 'disabled' : ''}>Sync from Tabroom</button>` : '<button class="link" data-tn="edit">Link Tabroom</button>'}
+      ${t.tabroom ? `<label class="tnevpick"><span class="lbl">My event</span><select id="tnEvPick" aria-label="The event you’re entered in" ${t.syncing ? 'disabled' : ''}>${(t.tabroom.events || []).length ? '' : `<option value="">${t.syncing ? 'Loading…' : 'Pick…'}</option>`}${(t.tabroom.events || []).map(e => `<option ${e === t.tabroom.event ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></label>
+        <span class="lbl">${t.syncing ? 'Syncing with Tabroom…' : t.tabroom.at ? 'Tabroom ' + tAgo(t.tabroom.at) : ''}</span><button class="btn" data-tn="tabsync" ${t.syncing ? 'disabled' : ''}>Sync from Tabroom</button>` : '<button class="link" data-tn="edit">Link Tabroom</button>'}
       ${t.tabroom ? `<button class="link" data-tn="tablogin">${ui.tabAuth && ui.tabAuth.signedIn ? 'Tabroom: signed in' : 'Sign in to Tabroom'}</button>` : ''}
       <button class="link" data-tn="entries">Entries (${(t.teams || []).length})</button>
       ${typeof rpGo === 'function' && t.me ? (() => { const nx = tNext4Me(t); return `<button class="link" ${rpGo(nx && !nx.done ? { tourn: t.name, round: nx.r.name, side: nx.side === 'A' ? 'aff' : 'neg', opp: nx.opp, judge: nx.p.judge || '' } : { tourn: t.name })}>Prep sheet</button>`; })() : ''}
@@ -170,7 +171,9 @@ function tTopHereHTML(t, st) {
   const RT = tRatings(t, st), top = st.filter(x => RT.ranked[x.code]).sort((a, b) => RT.ranked[a.code].rank - RT.ranked[b.code].rank);
   if (!top.length) return '';
   const tl = typeof teamLink === 'function' ? teamLink : esc;
-  return `<div class="tntop"><span class="lbl">Top teams here</span>${top.slice(0, 10).map(x => `<span class="tnteam ${x.code === t.me ? 'me' : ''}"><b>#${RT.ranked[x.code].rank}</b> ${tl(x.code)}</span>`).join('')}${top.length > 10 ? `<button class="link" data-tn="topmore">+${top.length - 10} more</button>` : ''}</div>`;
+  return `<div class="tncardx tntop"><div class="lbl">Top teams here · Extinction.GG</div><table class="tntab"><thead><tr><th>Rank</th><th>Team</th><th>School</th><th>Elo</th><th>Bids</th><th>Here</th></tr></thead><tbody>
+    ${top.slice(0, 8).map(x => { const m = RT.ranked[x.code]; return `<tr class="${x.code === t.me ? 'mine' : ''}"><td><b>#${m.rank}</b></td><td>${tl(x.code)}</td><td>${esc(x.school || '')}</td><td>${m.elo}</td><td>${m.bids || '–'}</td><td>${x.w + x.l ? `${x.w}–${x.l}` : '–'}</td></tr>`; }).join('')}</tbody></table>
+    ${top.length > 8 ? `<button class="link" data-tn="topmore">All ${top.length} ranked teams in Stats</button>` : ''}</div>`;
 }
 const tAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
@@ -291,7 +294,7 @@ function tXgg(fmt) {
   if (TXG[fmt]) return TXG[fmt] === 'busy' ? null : TXG[fmt];
   TXG[fmt] = 'busy';
   api('GET', './api/caselist/top?fmt=' + fmt).then(r => { TXG[fmt] = r || { error: 'No answer' }; }).catch(e => { TXG[fmt] = { error: e.message }; })
-    .finally(() => { if (ui.view === 'tourn') tRepaint(); }); // the top-teams strip shows on every tab
+    .finally(() => { if (ui.view === 'tourn') tRepaint(); else if (ui.view === 'scout' && typeof scRepaint === 'function') scRepaint(); }); // the top-teams strip shows on every tab; team profiles use it too
   return null;
 }
 const tNorm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -496,7 +499,7 @@ function tPasteEntries(t) {
   });
   $('#tnEntGo').onclick = () => {
     const add = tParseEntries($('#tnEnt').value); if (!add.length) return toast('No teams found in that');
-    let n = 0; for (const e of add) { const x = t.teams.find(y => y.code === e.code); if (x) { if (e.school) x.school = e.school; } else { t.teams.push(e); n++; } }
+    let n = 0; for (const e of add) { const x = t.teams.find(y => y.code === e.code); if (x) { if (e.school) x.school = e.school; } else { t.teams.push({ ...e, byHand: true }); n++; } }
     save(); closeDrawer(); renderTourn(); toast(`Added ${n} team${n === 1 ? '' : 's'}${add.length > n ? `, updated ${add.length - n}` : ''}`);
   };
 }
@@ -578,12 +581,23 @@ async function tSync(t, quiet) {
         }
       }
     }
+    else if (!quiet && eidHint(r, ev) && !t.teams.some(e => e.school)) toast('Sign in to Tabroom (next to Sync) to fill in every entry for ' + ev, 6000);
     // Tabroom's order: prelims, then elims
     const order = mine.map(x => x.id); t.rounds.sort((a, b) => (a.tab ? order.indexOf(a.tab) : 999) - (b.tab ? order.indexOf(b.tab) : 999));
     t.tabroom.at = Date.now(); save();
     if (!quiet || added || filled) toast(added || rounds || filled ? `From Tabroom: ${[rounds ? rounds + ' new round' + (rounds === 1 ? '' : 's') : '', added ? added + ' new debate' + (added === 1 ? '' : 's') : '', filled ? filled + ' result' + (filled === 1 ? '' : 's') : ''].filter(Boolean).join(', ')}` : 'Up to date with Tabroom', 4000);
   } catch { if (!quiet) toast('Couldn’t reach Tabroom'); }
   finally { t.syncing = false; if (ui.view === 'tourn') tRepaint(); }
+}
+const eidHint = (r, ev) => !!(r.eventIds || {})[ev];
+// Switching your event: rounds and entries pulled for the old one go (anything you typed stays), then the new event syncs in.
+function tSetEvent(t, ev) {
+  if (!t.tabroom || ev === t.tabroom.event) return;
+  t.tabroom.event = ev; t.tabroom.entAt = 0; t.tabroom.at = 0;
+  t.rounds = (t.rounds || []).filter(rd => !rd.tab || rd.pairs.some(p => p.win && !p.fromTab));
+  const used = new Set(t.rounds.flatMap(rd => rd.pairs.flatMap(p => [p.aff, p.neg])).concat(t.me || []));
+  t.teams = (t.teams || []).filter(e => used.has(e.code) || e.byHand);
+  save(); tSync(t);
 }
 // While a linked tournament is open, check Tabroom for new pairings every 5 minutes.
 setInterval(() => { const t = ui.view === 'tourn' && tcur(); if (t && t.tabroom && t.tabroom.event && !document.hidden && Date.now() - (t.tabroom.at || 0) > 5 * 60000) tSync(t, true); }, 30000);
@@ -857,10 +871,13 @@ document.addEventListener('click', e => {
   if (act === 'rmround') return undoable(`Deleted ${r.name}`, ['tourns'], () => { t.rounds = t.rounds.filter(x => x !== r); tRepaint(); });
   if (act === 'rmpair') { r.pairs = r.pairs.filter(p => p.id !== a.closest('[data-tp]').dataset.tp); save(); return tRepaint(); }
 });
+// No events yet: ask Tabroom for them as soon as you open the menu.
+document.addEventListener('focusin', e => { const t = e.target.id === 'tnEvPick' && tcur(); if (t && !(t.tabroom.events || []).length) tSync(t, true); });
 document.addEventListener('change', e => {
   if (ui.view !== 'tourn') return; const t = tcur();
   if (e.target.id === 'tnBreak' && t) { t.breakSize = e.target.value; t.bracket = { wins: {} }; save(); return tRepaint(); }
   if (e.target.id === 'tnWho') { tu.who = e.target.value; return tRepaint(); }
+  if (e.target.id === 'tnEvPick' && t) return e.target.value && tSetEvent(t, e.target.value);
   if (e.target.id === 'tnPrelims' && t) { t.prelims = Math.max(1, Math.min(12, +e.target.value || 0)) || ''; save(); return tRepaint(); }
   if (e.target.id === 'tnFmt' && t) { t.xggFmt = e.target.value; save(); return tRepaint(); }
   const pi = e.target.closest && e.target.closest('[data-tpi]');

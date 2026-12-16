@@ -759,7 +759,7 @@ function renderTracker() {
   const byDay = {};
   [...S.sessions].sort((a, b) => b.start - a.start).slice(0, 120).forEach(s => { (byDay[sessDay(s)] ||= []).push(s); });
   $('#log').innerHTML = Object.entries(byDay).map(([d, l]) => `<div class="day"><div class="dh"><span>${d === td ? 'Today' : fmtDate(d)}</span><span>${fmtHM(l.reduce((a, s) => a + s.end - s.start, 0))}</span></div>
-    ${l.map(s => `<div class="sess" data-id="${s.id}"><span class="tm">${fmtTime(hhmm(new Date(s.start)))}–${fmtTime(hhmm(new Date(s.end)))}</span><span class="lb">${esc(s.label)}</span><span class="c" style="--tc:${catColor(catIdx(s.cat))}">${esc(catName(s.cat))}</span><span class="du">${fmtHM(s.end - s.start)}</span><button class="icon" data-del title="Delete">×</button></div>`).join('')}</div>`).join('')
+    ${l.map(s => `<div class="sess" data-id="${s.id}"><span class="tm">${fmtTime(hhmm(new Date(s.start)))}–${fmtTime(hhmm(new Date(s.end)))}</span><span class="lb" contenteditable="plaintext-only" spellcheck="false" data-lb title="Click to rename">${esc(s.label)}</span><span class="c" style="--tc:${catColor(catIdx(s.cat))}">${esc(catName(s.cat))}</span><span class="du">${fmtHM(s.end - s.start)}</span><button class="icon" data-del title="Delete">×</button></div>`).join('')}</div>`).join('')
     || `<div class="emptyx"><b>No time logged yet.</b><span>Type what you’re working on and press Start, or ▶ on any task. Forgot to time it? Add the minutes on the right.</span><div class="actions"><button class="btn solid" type="button" onclick="document.getElementById('tLabel').focus()">Start timing</button></div></div>`;
 }
 function tick() {
@@ -776,10 +776,13 @@ function tkFocus() {
   if (!S.timer || $('#tkFocus')) return;
   const f = document.createElement('div'); f.id = 'tkFocus'; f.className = 'tkfocus'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-label', 'Focus mode');
   f.innerHTML = `<div class="tkfbg" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="tkfring"><div class="tkfclock" role="timer"></div></div>
+    <div class="tkfring"><div class="tkfclock" role="timer"></div><input class="tkfname" aria-label="What you’re working on" spellcheck="false"></div>
     <button class="tkfx" type="button" aria-label="Leave focus mode" title="Leave focus mode (Esc)">×</button>`;
   document.body.append(f); tick();
   f.querySelector('.tkfx').onclick = tkFocusClose;
+  const nm = f.querySelector('.tkfname'); nm.value = S.timer.label;
+  nm.oninput = () => { if (!S.timer) return; S.timer.label = nm.value; save(); if (document.activeElement !== $('#tLabel')) $('#tLabel').value = nm.value; };
+  nm.onkeydown = e => { if (e.key === 'Enter') nm.blur(); };
   let idle; f.onmousemove = () => { f.classList.add('moved'); clearTimeout(idle); idle = setTimeout(() => f.classList.remove('moved'), 1800); };
   f.querySelector('.tkfx').focus();
 }
@@ -1786,6 +1789,9 @@ function bindStatic() {
     S.sessions.push({ id: uid(), label: f.label.value.trim(), cat: segVal($('[data-seg=cat]', f)), start: d.getTime(), end: d.getTime() + Number(f.min.value) * 60000 });
     f.label.value = ''; f.min.value = ''; save(); renderTracker(); toast('Added');
   });
+  // rename a logged session in place
+  $('#log').addEventListener('input', e => { const l = e.target.closest('[data-lb]'); if (!l) return; const s = S.sessions.find(x => x.id === l.closest('[data-id]').dataset.id); if (s) { s.label = l.innerText.trim() || 'Untitled work'; save(); } });
+  $('#log').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('[data-lb]')) { e.preventDefault(); e.target.blur(); } });
   $('#log').addEventListener('click', e => { if (!e.target.closest('[data-del]')) return; const id = e.target.closest('[data-id]').dataset.id; S.sessions = S.sessions.filter(s => s.id !== id); save(); renderTracker(); });
 
   $('#gbox').addEventListener('click', e => {
@@ -1941,7 +1947,7 @@ async function showChangelog(all) {
   if (G.connected) sync();
   setInterval(() => sync(), 5 * 60 * 1000);
   setInterval(tick, 1000);
-  setInterval(() => { if (ui.view === 'tracker' && S.timer && document.activeElement?.tagName !== 'INPUT') renderTracker(); }, 30000);
+  setInterval(() => { if (ui.view === 'tracker' && S.timer && !document.activeElement?.closest('#log, #manual')) renderTracker(); }, 30000);
 })();
 
 /* If Podium's background part stops answering, say so (the app restarts it by itself), and reload once it's back. */

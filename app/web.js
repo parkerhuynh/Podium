@@ -12,7 +12,7 @@
    Nothing here uses Claude. */
 (function () {
 'use strict';
-const VERSION = '4.2.7';
+const VERSION = '4.2.8';
 window.PODIUM_WEB = { version: VERSION };
 document.documentElement.classList.add('web');
 const BASE = new URL('./', document.currentScript ? document.currentScript.src : location.href);
@@ -220,6 +220,7 @@ async function route(url, init) {
     case '/api/update-check': return json({ current: VERSION, latest: VERSION, update: false, auto: false, platform: 'web', shell: 'web' });
     case '/api/update-notes': return json({ current: VERSION, notes: [] });
     case '/api/google/status': return json({ configured: false, connected: false, web: true });
+    case '/api/caselist/record':
     case '/api/caselist/top': return json({ error: 'Top teams needs the desktop app: Extinction.GG doesn’t answer web pages.' });
     case '/api/caselist/status': case '/api/tabroom/status': return json({ signedIn: false, web: true });
     case '/api/caselist/archive': if (m === 'GET') return json({ seasons: [], web: true }); break;
