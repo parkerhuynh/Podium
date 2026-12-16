@@ -119,7 +119,7 @@ function wsItems() {
   return out;
 }
 // Signed in, your settings follow you to your other devices, except what only makes sense on this one (folders, paths).
-const wsDeviceKey = k => /dir|folder|path/i.test(k) || ['account', 'cloudUrl'].includes(k);
+const wsDeviceKey = k => /dir|folder|path/i.test(k) || ['account', 'lastAccount', 'cloudUrl'].includes(k);
 const wsSetShared = st => { const o = {}; for (const [k, v] of Object.entries(st)) if (!wsDeviceKey(k)) o[k] = v; return o; };
 const wsSplit = n => { const i = n.indexOf('/'); return i < 0 ? [n, null] : [n.slice(0, i), n.slice(i + 1)]; };
 function wsGet(n) { if (n === 'settings') return WS.rec && WS.rec.personal ? wsSetShared(S.settings) : undefined; const [p, id] = wsSplit(n); if (id === null) return S[p]; return Array.isArray(S[p]) ? S[p].find(x => x && String(x.id) === id) : undefined; }
@@ -253,7 +253,7 @@ function wsMenu() {
   const cur = wsCur(), m = document.createElement('div'); m.id = 'wsMenu'; m.className = 'wsmenu'; m.setAttribute('role', 'menu');
   const row = (id, name, sub) => `<button role="menuitem" data-wsgo="${esc(id)}" class="${id === cur || (!id && !wsInTeam()) ? 'on' : ''}"><span class="wsav">${esc((name || '?').charAt(0).toUpperCase())}</span><span><b>${esc(name)}</b><span class="lbl">${esc(sub)}</span></span></button>`;
   const acct = S.settings.account;
-  m.innerHTML = `${acct ? `<div class="wsacct"><span class="lbl">Signed in as</span><b>${esc(acct.email || acct.name || 'Google account')}</b></div>` : `<button role="menuitem" data-wsa="signin" class="wssign"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="#4285F4" stroke="none" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" stroke="none" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" stroke="none" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" stroke="none" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg><span><b>Sign in with Google</b><span class="lbl">Your Podium on every device</span></span></button><hr>`}<div class="lbl">Workspaces</div>${row('', 'Personal', acct ? 'Yours, on all your devices' : 'Just you, on this device')}${wsList().map(w => row(w.id, w.name || 'Team', 'Team workspace')).join('')}<hr>
+  m.innerHTML = `${acct ? `<div class="wsacct"><span class="lbl">Signed in as</span><b>${esc(acct.email || acct.name || 'Your account')}</b></div>` : `<button role="menuitem" data-wsa="signin" class="wssign">${GOOGLE_G}<span><b>Sign in or make an account</b><span class="lbl">Your Podium on every device</span></span></button><hr>`}<div class="lbl">Workspaces</div>${row('', 'Personal', acct ? 'Yours, on all your devices' : 'Just you, on this device')}${wsList().map(w => row(w.id, w.name || 'Team', 'Team workspace')).join('')}<hr>
     ${wsInTeam() ? `<button role="menuitem" data-wsa="squad">${ic('users')} Squad dashboard</button><button role="menuitem" data-wsa="manage">${ic('settings')} Invite and manage…</button><hr>` : ''}
     <button role="menuitem" data-wsa="new">${ic('plus')} New team workspace…</button><button role="menuitem" data-wsa="join">Join with an invite code…</button>${acct ? '<hr><button role="menuitem" data-wsa="signout">Sign out</button>' : ''}`;
   const b = $('#wsBtn'), r = b.getBoundingClientRect();
@@ -266,7 +266,7 @@ document.addEventListener('click', e => {
   const m = $('#wsMenu');
   const go2 = e.target.closest('[data-wsgo]'), a = e.target.closest('[data-wsa]')?.dataset.wsa;
   if (go2) { m && m.remove(); if (go2.dataset.wsgo !== (wsInTeam() ? wsCur() : '')) wsSwitch(go2.dataset.wsgo); return; }
-  if (a) { m && m.remove(); if (a === 'new') return wsNewDlg(); if (a === 'join') return wsJoinDlg(); if (a === 'manage') return wsManage(); if (a === 'squad') return go('squad'); if (a === 'signin') return acctSignIn(); if (a === 'signout') return acctSignOut(); }
+  if (a) { m && m.remove(); if (a === 'new') return wsNewDlg(); if (a === 'join') return wsJoinDlg(); if (a === 'manage') return wsManage(); if (a === 'squad') return go('squad'); if (a === 'signin') return acctGate(); if (a === 'signout') return acctSignOut(); }
   if (m && !m.contains(e.target)) m.remove();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#wsMenu')) { $('#wsMenu').remove(); $('#wsBtn')?.focus(); } });
@@ -364,12 +364,32 @@ async function wsFirstOpen(start) {
   go(ui.view);
 }
 
-/* ---------- Sign in with Google: your personal workspace synced like a team one ---------- */
-// The browser signs in on Podium Cloud (cloud/worker.js, /auth/…); this window asks until it's done and gets your
-// account's sync code, kept in S.settings.account on this device only.
+/* ---------- Your Podium account: Google or email + password, needed to use Podium ----------
+   Signing in gives this device your account's sync code (kept in S.settings.account on this device only), and your
+   personal workspace syncs with it exactly like a team one. Google: the browser signs in on Podium Cloud
+   (cloud/worker.js, /auth/…) and this window asks until it's done. Email + password: one request to /auth/password.
+   The account screen shows on every start until you're signed in; if Podium Cloud can't be reached it lets you
+   carry on offline and asks again next time. */
 let acctWait = null;
+const GOOGLE_G = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="#4285F4" stroke="none" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" stroke="none" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" stroke="none" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" stroke="none" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>`;
+function acctDone(r) {
+  if (!r || !r.code) return false;
+  const last = S.settings.lastAccount;
+  // someone else's data may still be here after they signed out: don't fold it into a new account without asking
+  if (last && last !== r.email && !confirm(`This device still has Podium data from ${last}. Signing in as ${r.email} adds that data to ${r.email}'s Podium too. Continue?`)) return false;
+  S.settings.account = { email: r.email || '', name: r.name || '', code: wsNormCode(r.code), at: Date.now() };
+  S.settings.lastAccount = r.email || '';
+  if (!(S.settings.userName || '').trim() && r.name) { S.settings.userName = String(r.name).split(/\s+/)[0].slice(0, 40); S.settings.nameAsked = true; }
+  save();
+  try { sessionStorage.setItem('pd-acct-new', '1'); } catch { }
+  toast(`Signed in as ${r.email}. Syncing your Podium…`, 5000);
+  $('#acctGate')?.remove();
+  wsSwitch('');
+  return true;
+}
 async function acctSignIn() {
-  if (!cloudUrl()) return toast('Podium Cloud isn’t set up in this copy of Podium yet.');
+  if (!cloudUrl()) await cloudFind();
+  if (!cloudUrl()) return toast('Podium can’t reach Podium Cloud right now. Check your internet and try again.');
   const n = cHex(cRand(24)), w = window.open(`${cloudUrl()}/auth/start?n=${n}`, '_blank');
   if (!w && !window.podium) toast('Your browser blocked the sign-in window. Allow pop-ups for Podium and try again.');
   toast('Finish signing in with Google in the window that opened.', 8000);
@@ -378,17 +398,85 @@ async function acctSignIn() {
     if (Date.now() - t0 > 10 * 60 * 1000) return clearInterval(acctWait);
     let r; try { r = await (await fetch(`${cloudUrl()}/auth/poll?n=${n}`, { cache: 'no-store' })).json(); } catch { return; }
     if (!r || !r.code) return;
-    clearInterval(acctWait);
-    S.settings.account = { email: r.email || '', name: r.name || '', code: wsNormCode(r.code), at: Date.now() }; save();
-    toast(`Signed in as ${r.email}. Syncing your Podium…`, 5000);
-    wsSwitch('');
+    clearInterval(acctWait); acctDone(r);
   }, 2000);
+}
+// mode 'signup' | 'signin'. Answers the account, or { error }.
+async function acctPassword(mode, email, password, name) {
+  if (!cloudUrl()) await cloudFind();
+  if (!cloudUrl()) return { error: 'Podium can’t reach Podium Cloud right now. Check your internet and try again.', offline: true };
+  try {
+    const r = await fetch(`${cloudUrl()}/auth/password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, email, password, name }), signal: AbortSignal.timeout(20000) });
+    return await r.json();
+  } catch { return { error: 'Podium can’t reach Podium Cloud right now. Check your internet and try again.', offline: true }; }
+}
+function acctGate(mode) {
+  if ($('#acctGate')) return;
+  mode = mode || (S.settings.lastAccount ? 'signin' : 'signup');
+  const box = document.createElement('div');
+  box.id = 'acctGate'; box.className = 'terms-gate acctgate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'acctH');
+  let offline = !cloudUrl();
+  const paint = () => {
+    const up = mode === 'signup';
+    box.innerHTML = `<form class="terms-card acctcard" autocomplete="on" novalidate>
+      <img src="${typeof logoUrl === 'function' ? logoUrl() : './icon.svg'}" alt="" width="56" height="56">
+      <div class="lbl">Podium account</div>
+      <h2 id="acctH">${up ? 'Make your Podium account' : 'Sign in to Podium'}</h2>
+      <p class="note">${up ? 'Podium needs an account. It keeps your Podium the same on your computer, your phone and any other device you sign in on.' : 'Sign in to bring your Podium to this device. What’s already here is kept and added to your account.'}</p>
+      <div class="seg acctseg" role="tablist"><button type="button" role="tab" data-am="signup" class="${up ? 'on' : ''}" aria-selected="${up}">Make an account</button><button type="button" role="tab" data-am="signin" class="${up ? '' : 'on'}" aria-selected="${!up}">Sign in</button></div>
+      <button type="button" class="btn acctg" data-aa="google">${GOOGLE_G}<span>Continue with Google</span></button>
+      <div class="acctor"><span>or with email</span></div>
+      ${up ? '<label><span class="lbl">Name</span><input name="name" autocomplete="name" maxlength="80" placeholder="Your name"></label>' : ''}
+      <label><span class="lbl">Email</span><input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" value="${esc(up ? '' : S.settings.lastAccount || '')}"></label>
+      <label><span class="lbl">Password</span><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8" maxlength="200" placeholder="${up ? 'At least 8 characters' : ''}"></label>
+      ${up ? '<label><span class="lbl">Password again</span><input name="password2" type="password" autocomplete="new-password" required maxlength="200"></label>' : ''}
+      <div class="accterr" role="alert" aria-live="polite"></div>
+      <div class="actions"><button class="btn solid" type="submit">${up ? 'Make my account' : 'Sign in'}</button></div>
+      ${up ? '' : '<p class="note">Forgot your password? Resetting it by email isn’t ready yet. Send feedback from Settings → About and we’ll help, or make a new account.</p>'}
+      ${offline ? '<p class="note acctoff">Podium can’t reach Podium Cloud right now. <button type="button" class="link" data-aa="retry">Try again</button> · <button type="button" class="link" data-aa="offline">Use Podium offline for now</button> (it asks again next time).</p>' : ''}
+      <p class="note">By making an account you agree to the <a href="${window.PODIUM_WEB ? 'legal.html' : './legal.html'}#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="${window.PODIUM_WEB ? 'legal.html' : './legal.html'}#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+    </form>`;
+    setTimeout(() => (box.querySelector(up ? '[name=name]' : S.settings.lastAccount ? '[name=password]' : '[name=email]') || box.querySelector('input'))?.focus(), 30);
+  };
+  const err = t => { const e = $('.accterr', box); if (e) e.textContent = t || ''; };
+  box.addEventListener('click', e => {
+    const m = e.target.closest('[data-am]')?.dataset.am, a = e.target.closest('[data-aa]')?.dataset.aa;
+    if (m && m !== mode) { mode = m; paint(); }
+    if (a === 'google') acctSignIn();
+    if (a === 'retry') cloudFind().then(() => { offline = !cloudUrl(); paint(); if (offline) err('Still can’t reach Podium Cloud.'); });
+    if (a === 'offline') { try { sessionStorage.setItem('pd-acct-later', '1'); } catch { } box.remove(); }
+  });
+  box.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, email = f.email.value.trim(), pw = f.password.value;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err('Type your email address.');
+    if (pw.length < 8) return err('Passwords need at least 8 characters.');
+    if (mode === 'signup' && pw !== f.password2.value) return err('The two passwords don’t match.');
+    const btn = $('[type=submit]', f); btn.disabled = true; err(mode === 'signup' ? 'Making your account…' : 'Signing in…');
+    const r = await acctPassword(mode, email, pw, mode === 'signup' ? f.name.value.trim() : '');
+    btn.disabled = false;
+    if (r && r.code) { if (!acctDone(r)) err(''); return; }
+    if (r && r.offline && !offline) { offline = true; const em = email; paint(); box.querySelector('[name=email]').value = em; }
+    err((r && r.error) || 'Something went wrong. Try again.');
+  });
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); }, true);
+  paint();
+  document.body.appendChild(box);
+}
+// Shown once nothing else is on screen (the first-launch intro, look picker, beta notice and terms come first).
+async function acctGateSoon() {
+  // shortcut: automated test browsers (navigator.webdriver) skip the account screen so the app's tests can run
+  if (S.settings.account || navigator.webdriver) return;
+  try { if (sessionStorage.getItem('pd-acct-later') && !cloudUrl()) return; } catch { }
+  for (let i = 0; i < 2400 && ($('#boot') || $('#lookpick') || $('#betaH') || $('#termsH') || document.body.classList.contains('boothold')); i++) await new Promise(r => setTimeout(r, 250));
+  if (!S.settings.account) acctGate();
 }
 async function acctSignOut() {
   const a = S.settings.account; if (!a) return;
-  if (!confirm(`Sign out of ${a.email || 'your account'} on this device? Your data stays here; it just stops syncing with your other devices.`)) return;
+  if (!confirm(`Sign out of ${a.email || 'your account'} on this device? Your data stays here and in your account, and Podium asks you to sign in again.`)) return;
   if (WS.rec && WS.rec.personal && WS.room) WS.room.close();
   try { localStorage.removeItem('podium-wsync:'); } catch { }
+  S.settings.lastAccount = a.email || S.settings.lastAccount || '';
   delete S.settings.account; save(); wsSwitch('');
 }
 
@@ -531,8 +619,8 @@ if (typeof cutCheckDo === 'function') { const cc0 = cutCheckDo; cutCheckDo = fun
 (window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => {
   add('Go', 'Personal workspace', 'Switch to your own Podium', () => wsSwitch(''), '', 'workspace personal switch mine');
   for (const w of wsList()) add('Go', w.name || 'Team', 'Switch to this team workspace', () => wsSwitch(w.id), '', 'workspace team switch ' + (w.name || ''));
-  if (S.settings.account) add('Do', 'Sign out', 'Stop syncing this device with your Google account', acctSignOut, '', 'account sign out log out google');
-  else add('Do', 'Sign in with Google', 'Your Podium on your computer and phone', acctSignIn, '', 'account sign in log in google sync devices phone');
+  if (S.settings.account) add('Do', 'Sign out', 'Sign this device out of your Podium account', acctSignOut, '', 'account sign out log out google');
+  else add('Do', 'Sign in or make an account', 'Your Podium on your computer and phone', () => acctGate(), '', 'account sign in log in sign up register google password sync devices phone');
   add('Do', 'New team workspace', 'A whole Podium your team shares, synced through Podium Cloud', wsNewDlg, '', 'workspace team new create notion');
   add('Do', 'Join a team workspace', 'Paste an invite code', wsJoinDlg, '', 'workspace team join invite code');
   if (wsInTeam()) { add('Go', 'Squad dashboard', 'Every member’s drills, tasks and next round', () => go('squad'), '', 'squad coach dashboard team'); add('Do', 'Invite to this workspace', 'Copy the invite code', wsManage, '', 'invite team code share'); }
@@ -547,6 +635,8 @@ if (typeof cutCheckDo === 'function') { const cc0 = cutCheckDo; cutCheckDo = fun
   const id = wsCur();
   if (id && !wsRec(id)) return wsSwitch('');
   if (!cloudUrl()) await cloudFind(); else cloudFind(); // a workspace you left: back to your own
+  acctGateSoon();
+  try { if (sessionStorage.getItem('pd-acct-new')) { sessionStorage.removeItem('pd-acct-new'); if (!S.settings.tourDone && typeof onboardNext === 'function') setTimeout(onboardNext, 900); } } catch { }
   if (id) await wsOpen(wsRec(id));
   else if (S.settings.account && S.settings.account.code) await wsOpen({ id: '', name: 'Personal', code: S.settings.account.code, personal: true });
   wsPaintBtn();

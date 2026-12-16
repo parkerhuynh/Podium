@@ -1499,7 +1499,7 @@ function toggleFull(on) { S.settings.full = on ?? !S.settings.full; save(); appl
 // Only preferences travel. These stay on this computer: who you are, what you agreed to, sign-ins and codes,
 // local folders and calendars, and what this install has already shown you.
 const SET_PRIVATE = ['userName', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'myTeam',
-  'hiddenCals', 'pushCalendar', 'searchFolders', 'flowFolder', 'clSeen'];
+  'hiddenCals', 'pushCalendar', 'searchFolders', 'flowFolder', 'clSeen', 'account', 'lastAccount', 'workspaces', 'memberId'];
 function exportSettings() {
   const out = {};
   for (const [k, v] of Object.entries(S.settings || {})) if (!SET_PRIVATE.includes(k)) out[k] = v;
@@ -1552,7 +1552,8 @@ function openAppSettings() {
       <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
-    <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="replayintro">Replay first-launch intro</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div>
+    <div data-st="about"><div class="lbl h">Account</div><p class="note">${S.settings.account ? `Signed in as <b>${esc(S.settings.account.email || S.settings.account.name || 'your account')}</b>. Your Podium syncs to every device you sign in on.` : 'Not signed in. Sign in or make an account to use Podium on more than one device.'}</p><div class="actions">${S.settings.account ? '<button class="btn" data-wsa="signout">Sign out</button>' : '<button class="btn solid" data-wsa="signin">Sign in or make an account</button>'}</div>
+      <div class="lbl h" style="margin-top:16px">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="replayintro">Replay first-launch intro</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div>
       <label style="margin-top:12px"><span class="lbl">Play the first-launch intro every time Podium opens</span>${seg('introalways', [['off', 'Off'], ['on', 'On']], S.settings.introAlways ? 'on' : 'off')}</label></div>
     <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Save your settings to a file to move them to another computer or share them with a teammate, then import that file. It holds your look, fonts, colors, card, Flow, tasks, prefs and RFD settings and your Flow macros. It never holds your name, sign-ins, team code, folders or calendars, and none of your tasks, flows or other work.</p>
       <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
@@ -1815,7 +1816,7 @@ function askBeta() {
 }
 
 /* ================= terms and privacy (first run) ================= */
-const TERMS_VERSION = '2026-12-12';
+const TERMS_VERSION = '2026-12-16';
 function askTerms() {
   if (S.settings.termsAccepted === TERMS_VERSION) return;
   const again = !!S.settings.termsAccepted;
@@ -1825,7 +1826,7 @@ function askTerms() {
     <img src="${logoUrl()}" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
-    ${window.PODIUM_WEB ? `<p>This is Podium in your browser. Your tasks, flows, RFDs and recordings stay in this browser on this device, and nothing is sent to its maker. Clearing this site’s data in your browser erases them, so turn on Team sync to keep a copy on another device. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and Google Sheets imports read the sheet you link. Card search, Tabroom, Google Calendar and Engine are in the desktop app.</p>` : `<p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>`}
+    ${window.PODIUM_WEB ? `<p>This is Podium in your browser. Podium needs a free account (email and password, or Google). Your Podium is kept in this browser and synced through Podium Cloud to the devices you sign in on. Clearing this site’s data in your browser erases them, so turn on Team sync to keep a copy on another device. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and Google Sheets imports read the sheet you link. Card search, Tabroom, Google Calendar and Engine are in the desktop app.</p>` : `<p>Podium runs on your computer and keeps your work in its <code>data</code> folder. It needs a free account (email and password, or Google), and your Podium syncs through Podium Cloud to the devices you sign in on. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>`}
     <p>Check every card against its source before you read it in a round.</p>
     <label class="chk"><input type="checkbox" id="termsOk"><span>I agree to the <a href="./legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="./legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="./legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</span></label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
