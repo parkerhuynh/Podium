@@ -87,14 +87,18 @@ test('Teams tab: search a school, open a team, filter, add it to a scouting shee
   const row = await page.evaluate(() => S.scouts[0].teams[0]);
   assert.equal(row.code, 'Maple High AmBe');
   assert.deepEqual(row.cl.twoNR, [['Degrowth CP', 2]]); assert.equal(row.cl.affs[0][0], 'Medicare Part E');
+  assert.equal(row.npos, 'Degrowth CP, Cap K, HHS DA'); assert.equal(row.a1, 'Medicare Part E');
   await page.click('[data-seg="sctab"] button[data-v="sheets"]');
   await page.waitForSelector('.sctab');
-  // the sheet's own From openCaselist part, and filling a team typed in from Tabroom
-  await page.evaluate(() => { S.scouts[0].teams.push(scRow({ school: 'Maple High', code: 'Maple High AB', entry: 'Ava Ames & Ben Bell' })); S.scouts[0].teams.splice(0, 1); save(); });
-  await page.click('[data-seg="scside"] button[data-v="wiki"]');
+  // filling a team typed in from Tabroom: merged into the Neg and Aff sides, never over what you typed
+  await page.evaluate(() => { S.scouts[0].teams.push(scRow({ school: 'Maple High', code: 'Maple High AB', entry: 'Ava Ames & Ben Bell', npos: 'My own note' })); S.scouts[0].teams.splice(0, 1); save(); ui.scout.side = 'neg'; renderScout(); });
   await page.click('[data-scw="all"]');
   await page.waitForFunction(() => S.scouts[0].teams[0].cl, null, { timeout: 10000 });
-  await page.waitForFunction(() => /Degrowth CP \(2\)/.test(document.querySelector('.scwiki').textContent), null, { timeout: 5000 });
+  await page.waitForFunction(() => /Degrowth CP \(2\)/.test(document.querySelector('.sctab td.sccl').textContent), null, { timeout: 5000 });
+  const r2 = await page.evaluate(() => S.scouts[0].teams[0]);
+  assert.equal(r2.npos, 'My own note'); assert.equal(r2.a1, 'Medicare Part E');
+  const lines = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.sctab td[data-scf="code"]')); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; });
+  assert.equal(lines, 1, 'the code stays on one line');
   assert.equal(await page.evaluate(() => S.scouts[0].teams[0].cl.team), 'AmBe');
   assert.deepEqual(errs, []);
   await ctx.close();
