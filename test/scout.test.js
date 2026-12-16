@@ -122,3 +122,28 @@ test('tournaments archive, workspace switcher at the bottom, tracker focus mode'
   await page.evaluate(() => stopTimer(true));
   assert.deepEqual(errs, []);
 });
+
+test('tournament Stats: break odds, teams out, Elo match, combined tabs', { skip }, async () => {
+  const r = await page.evaluate(() => {
+    const codes = ['Maple AB', 'River CD', 'Oak AB', 'Pine CD', 'Elm AB', 'Birch CD', 'Aspen AB', 'Cedar CD'];
+    const P = (a, n, win) => ({ id: uid(), aff: a, neg: n, judge: '', room: '', win, ballots: win ? '3-0' : '', spk: {} });
+    ui.txgg.HSPolicy = { teams: [{ rank: 1, code: 'Maple High AB: A & B', team: 'Maple High AB', elo: 2100, bids: 2 }, { rank: 2, code: 'Zed XY', team: 'Zed XY', elo: 1900 }], source: 'https://extinction.gg/x' };
+    S.tourns = [{ id: 'st1', name: 'Stats Open', date: '2026-12-01', prelims: 2, breakSize: 2, bracket: { wins: {} }, teams: codes.map(c => ({ code: c, school: c.split(' ')[0] + ' High' })),
+      rounds: [{ id: 'r1', name: 'Round 1', pairs: [P(codes[0], codes[4], 'A'), P(codes[1], codes[5], 'A'), P(codes[2], codes[6], 'A'), P(codes[3], codes[7], 'A')] },
+        { id: 'r2', name: 'Round 2', pairs: [P(codes[0], codes[1], ''), P(codes[2], codes[3], ''), P(codes[4], codes[5], ''), P(codes[6], codes[7], '')] }] }];
+    ui.tourn.id = 'st1'; ui.tourn.tab = 'matchups'; go('tourn');
+    const t = S.tourns[0], st = tStandings(t), RT = tRatings(t, st), sim = tSim(t, st, RT.R);
+    return { tabs: [...document.querySelectorAll('#v-tourn [data-v]')].map(b => b.dataset.v).filter(v => /rounds|standings|bracket|stats|matchups|trends/.test(v)),
+      ranked: Object.keys(RT.ranked), sum: sim.odds.reduce((a, b) => a + b, 0), odds: Object.fromEntries(st.map((x, i) => [x.code, sim.odds[i]])), minCut: sim.minCut,
+      outs: [...document.querySelectorAll('#v-tourn .tnoutl .tnteam')].map(e => e.textContent).sort(), me: !!document.querySelector('#v-tourn .tnoddst'), team: !!document.querySelector('#v-tourn #tnWho') };
+  });
+  assert.deepEqual(r.tabs, ['rounds', 'standings', 'bracket', 'stats'], 'Matchups and Trends folded into Stats');
+  assert.deepEqual(r.ranked, ['Maple AB'], 'Maple High AB on Extinction.GG = Maple AB here');
+  assert.ok(Math.abs(r.sum - 2) < 1e-9, 'two teams break every time');
+  assert.equal(r.minCut, 2);
+  assert.ok(r.odds['Maple AB'] > 0.6 && r.odds['Maple AB'] < 1, 'the ranked team is favored, not certain');
+  assert.equal(r.odds['Elm AB'], 0);
+  assert.deepEqual(r.outs, ['Aspen AB', 'Birch CD', 'Cedar CD', 'Elm AB']);
+  assert.ok(r.me && r.team, 'break odds table and team view on the Stats tab');
+  assert.deepEqual(errs, []);
+});
