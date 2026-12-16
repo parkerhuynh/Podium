@@ -259,3 +259,19 @@ test('4.2.8: aff columns, fill-in sheets, partner chat pop-up, tracker rename, e
   assert.deepEqual(r, { opts: ['CX', 'LD'], ev: 'LD', rounds: 0, teams: ['Mine CD'] });
   assert.deepEqual(errs, []);
 });
+
+test('4.2.9: Docs highlighter on/off, Calibri by default with a font menu', { skip }, async () => {
+  await page.evaluate(() => { S.settings.cutDoc = {}; S.cutDocs = [{ id: 'd9', name: 'Pen', html: '<p>Some card text to highlight.</p>', created: 1, updated: 1 }]; S.cutDocId = 'd9'; cx.docId = ''; cx.pen = false; go('cut'); });
+  await page.waitForSelector('#cxEd');
+  assert.equal(await page.evaluate(() => getComputedStyle(cxEd()).fontFamily.split(',')[0]), 'Calibri');
+  await page.click('#v-cut .cxhlbtn');
+  assert.equal(await page.evaluate(() => cx.pen), true, 'the highlight button turns the highlighter on');
+  await page.evaluate(() => { const t = cxEd().querySelector('p').firstChild, r = document.createRange(); r.setStart(t, 0); r.setEnd(t, 4); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+  await page.dispatchEvent('#cxEd', 'mouseup');
+  await page.waitForFunction(() => /Some/.test(cxEd().querySelector('p').firstElementChild?.textContent || ''));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => cx.pen), false, 'Esc turns it off');
+  await page.selectOption('#v-cut [data-cxfont]', 'times');
+  assert.equal(await page.evaluate(() => S.settings.cutDoc.font), 'times');
+  assert.deepEqual(errs, []);
+});

@@ -232,3 +232,6 @@ html[data-theme=dark] .cxed .fc1{color:#ff7b7b}html[data-theme=dark] .cxed .fc2{
 .ldcm>div{display:flex;gap:8px;align-items:baseline}
 .ldcm>div .link{margin-left:auto;font-size:12px}
 .ldcm p{margin:4px 0 0;white-space:pre-wrap}
+.cxfontsel{height:30px;max-width:132px;font-size:12.5px;padding:0 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg);align-self:center}
+.cxhlbtn.on{background:color-mix(in srgb,var(--hl,#00ffff) 45%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#000 30%,transparent)}
+.cxed.pen{cursor:text}
