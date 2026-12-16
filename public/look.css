@@ -1,0 +1,66 @@
+/* ================= App-wide look pass (4.3.0) =================
+   One place for the fixes from the page-by-page UI review: rows that didn't line up, the last mono and square
+   controls in Modern/Soft, empty pages that didn't match, dropdowns, the calendar, the task box and scrollbars.
+   Scoped to Modern and Soft (the app's own looks); Classic, Paper, Terminal and Bold keep their character. */
+
+/* Tracker: the four numbers sat on Classic's outer border and spilled past the page edge */
+html:is([data-ui=modern],[data-ui=soft]) .stats{border:0;gap:12px}
+html:is([data-ui=modern],[data-ui=soft]) .stats .stat{margin:0}
+
+/* Engine: same title icon and underline as every other page */
+html.pgcolor #v-engine.on .egmain > .vh h1{display:flex;align-items:center;gap:12px;position:relative;text-decoration:underline 3px var(--pc);text-underline-offset:10px;text-decoration-skip-ink:none;padding-bottom:14px;margin-bottom:-8px}
+html.pgcolor #v-engine.on .egmain > .vh h1::before{content:"";flex:none;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--pc) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--pc) 35%,transparent)}
+html.pgcolor #v-engine.on .egmain > .vh h1::after{content:"";position:absolute;width:18px;height:18px;margin-left:8px;background:var(--pc);-webkit-mask:var(--pgicon) center/contain no-repeat;mask:var(--pgicon) center/contain no-repeat}
+/* Engine starter buttons fit on one row instead of leaving one alone underneath */
+.egempty{max-width:680px}.egempty>p{max-width:520px;margin-inline:auto}
+
+/* Files and Card library: empty pages look like every other empty page (centered card, round icon) */
+html:is([data-ui=modern],[data-ui=soft]) .fsempty{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:560px;margin:28px auto;padding:44px 28px;border:1px solid var(--line);border-radius:16px;background:var(--soft);animation:emin .4s cubic-bezier(.2,.8,.2,1) backwards}
+html:is([data-ui=modern],[data-ui=soft]) .fsempty .emptyic{border-radius:50%;width:52px;height:52px;border-color:color-mix(in srgb,var(--fg) 30%,transparent);background:color-mix(in srgb,var(--accent,#0a84ff) 8%,var(--bg));margin-bottom:10px}
+html.tint .fsempty .emptyic{color:var(--accent,currentColor)}
+html:is([data-ui=modern],[data-ui=soft]) .fsempty p{margin:0 auto 14px;opacity:.75}
+html:is([data-ui=modern],[data-ui=soft]) .fsempty .actions{justify-content:center;flex-wrap:wrap}
+
+/* Dropdowns: one style everywhere (app font, rounded, same height as buttons, a chevron) */
+html:is([data-ui=modern],[data-ui=soft]) :is(.tnupbar .upsel select,.maptools select,.ftop select,.recdevs select,#v-tasks select,#egModel,.view select.u){
+  font:500 12.5px var(--sans);letter-spacing:0;text-transform:none;color:var(--fg);background-color:var(--bg);
+  border:1px solid var(--line);border-radius:8px;padding:6px 30px 6px 10px;min-height:31px;
+  -webkit-appearance:none;appearance:none;box-shadow:0 1px 2px rgba(0,0,0,.05);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 9px center;background-size:12px 12px}
+html[data-ui=soft] :is(.tnupbar .upsel select,.maptools select,.ftop select,.recdevs select,#v-tasks select,#egModel){border-radius:999px;padding-left:14px}
+html:is([data-ui=modern],[data-ui=soft]) .tnupbar #upQ{font:13px var(--sans);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:31px}
+html[data-ui=soft] .tnupbar #upQ{border-radius:999px;padding-inline:14px}
+
+/* Filter chips: a little more room between them */
+.fspos{gap:6px}
+html:is([data-ui=modern],[data-ui=soft]) .fspos .chip{font:500 12px var(--sans);letter-spacing:0}
+
+/* Calendar: weekday names and dates in the app font; the Google notice is a soft box, not a dashed one */
+html:is([data-ui=modern],[data-ui=soft]) .calhead{font:600 11px var(--sans);letter-spacing:.06em;opacity:.6}
+html:is([data-ui=modern],[data-ui=soft]) .dn{font:500 12px var(--sans);font-variant-numeric:tabular-nums}
+html:is([data-ui=modern],[data-ui=soft]) .calhint{font:12.5px var(--sans);border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 14px}
+html:is([data-ui=modern],[data-ui=soft]) .calhint .link{text-transform:none;letter-spacing:0;text-decoration:none;color:var(--accent);font-weight:500}
+html:is([data-ui=modern],[data-ui=soft]) .gbox.calg{font-family:var(--sans)}
+
+/* Tasks: the add-a-task row is one box, like a search field, so it reads as one control */
+html:is([data-ui=modern],[data-ui=soft]) #addTask.addbar{border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 16px;margin-bottom:26px;background:var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.05);transition:border-color .15s,box-shadow .15s}
+html[data-ui=soft] #addTask.addbar{border-radius:999px;padding-left:20px}
+html:is([data-ui=modern],[data-ui=soft]) #addTask.addbar:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+html:is([data-ui=modern],[data-ui=soft]) #addTask.addbar input{border:0;outline:none}
+html:is([data-ui=modern],[data-ui=soft]) #addTask.addbar input[type=date],html:is([data-ui=modern],[data-ui=soft]) #addTask.addbar input[type=time]{background:var(--soft);border-radius:8px;padding:6px 8px;font:12.5px var(--sans)}
+html:is([data-ui=modern],[data-ui=soft]) #addTask.addbar #addTitle{padding:6px 0}
+
+/* Settings tabs: the second row fills the width instead of leaving a gap */
+.settabs .seg{display:flex;flex-wrap:wrap}
+.settabs .seg button{flex:1 1 22%}
+
+/* Shortcut hints inside a blue button stay readable */
+.btn.solid kbd{color:inherit;opacity:.8;background:rgba(255,255,255,.18);border-color:transparent}
+
+/* Thin, rounded scrollbars that only show their thumb */
+html:is([data-ui=modern],[data-ui=soft]) ::-webkit-scrollbar{width:11px;height:11px}
+html:is([data-ui=modern],[data-ui=soft]) ::-webkit-scrollbar-track{background:transparent}
+html:is([data-ui=modern],[data-ui=soft]) ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--fg) 18%,transparent);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+html:is([data-ui=modern],[data-ui=soft]) ::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--fg) 32%,transparent)}
+html:is([data-ui=modern],[data-ui=soft]) ::-webkit-scrollbar-corner{background:transparent}
