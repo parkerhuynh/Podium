@@ -99,3 +99,26 @@ test('scouting: paste Tabroom entries, names come along', { skip }, async () => 
   assert.equal(t.entry, 'Quinn & Ross'); assert.equal(t.school, 'Birch School');
   assert.deepEqual(errs, []);
 });
+
+test('tournaments archive, workspace switcher at the bottom, tracker focus mode', { skip }, async () => {
+  await page.evaluate(() => { S.tourns = [{ id: 'old1', name: 'Fall Classic', date: '2020-10-01', teams: [], rounds: [], bracket: { wins: {} } }, { id: 'new1', name: 'Spring Open', date: '2099-03-01', teams: [], rounds: [], bracket: { wins: {} } }]; ui.tourn.id = ''; go('tourn'); });
+  await page.click('#v-tourn [data-tn="archpast"]');
+  await page.waitForFunction(() => S.tourns.find(x => x.id === 'old1').archived === true && !S.tourns.find(x => x.id === 'new1').archived);
+  assert.equal(await page.locator('#v-tourn [data-tnopen="old1"]').count(), 0, 'archived one is hidden');
+  await page.click('#v-tourn [data-tn="showarch"]');
+  assert.equal(await page.locator('#v-tourn [data-tnopen="old1"].tnarch').count(), 1, 'shown again, dimmed');
+  await page.click('#v-tourn [data-tnopen="old1"]');
+  await page.click('#v-tourn [data-tn="archive"]');
+  assert.equal(await page.evaluate(() => S.tourns.find(x => x.id === 'old1').archived), false, 'unarchive');
+
+  assert.equal(await page.evaluate(() => !!document.querySelector('.nav .navfoot #wsBtn')), true, 'switcher sits in the sidebar footer');
+
+  await page.evaluate(() => { go('tracker'); startTimer('Cut cards', cats()[0].id); });
+  await page.click('#tFocus');
+  await page.waitForSelector('#tkFocus .tkfclock');
+  assert.match(await page.textContent('#tkFocus .tkfclock'), /^00:00:0\d$/);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#tkFocus').count(), 0);
+  await page.evaluate(() => stopTimer(true));
+  assert.deepEqual(errs, []);
+});

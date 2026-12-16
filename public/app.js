@@ -702,6 +702,7 @@ function renderTracker() {
   $('.timer').classList.toggle('run', !!t);
   $('#tBtn').textContent = t ? 'Stop' : 'Start';
   $('#tBtn').classList.toggle('solid', true);
+  $('#tFocus').hidden = !t;
   if (t) { if (document.activeElement !== $('#tLabel')) $('#tLabel').value = t.label; $$('#tCat button').forEach(b => b.classList.toggle('on', b.dataset.v === t.cat)); }
   tick();
   const td = today(), ws = weekStart().getTime();
@@ -767,7 +768,23 @@ function tick() {
   const nt = $('#navTimer');
   nt.hidden = !t;
   if (t) nt.innerHTML = `<b>${fmtClock(Date.now() - t.start)}</b><span>${esc(t.label)}</span>`;
+  const f = $('#tkFocus');
+  if (f) { if (!t) tkFocusClose(); else { const ms = Date.now() - t.start; f.querySelector('.tkfclock').textContent = fmtClock(ms); f.querySelector('.tkfarc').style.strokeDashoffset = 100 - (ms % 60000) / 600; } }
 }
+// Focus mode: a full-screen animation and the running timer, nothing else
+function tkFocus() {
+  if (!S.timer || $('#tkFocus')) return;
+  const f = document.createElement('div'); f.id = 'tkFocus'; f.className = 'tkfocus'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-label', 'Focus mode');
+  f.innerHTML = `<div class="tkfbg" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="tkfring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" pathLength="100" class="tkftrack"/><circle cx="60" cy="60" r="54" pathLength="100" class="tkfarc"/></svg><div class="tkforbit" aria-hidden="true"><i></i></div><div class="tkfclock" role="timer"></div></div>
+    <button class="tkfx" type="button" aria-label="Leave focus mode" title="Leave focus mode (Esc)">×</button>`;
+  document.body.append(f); tick();
+  f.querySelector('.tkfx').onclick = tkFocusClose;
+  let idle; f.onmousemove = () => { f.classList.add('moved'); clearTimeout(idle); idle = setTimeout(() => f.classList.remove('moved'), 1800); };
+  f.querySelector('.tkfx').focus();
+}
+function tkFocusClose() { const f = $('#tkFocus'); if (f) { f.remove(); $('#tFocus')?.focus(); } }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#tkFocus')) { e.stopPropagation(); tkFocusClose(); } }, true);
 
 /* ================= google sync ================= */
 function eventFor(t) {
@@ -1756,6 +1773,7 @@ function bindStatic() {
   $('#appSettings').onclick = openAppSettings;
   $('#mapSearch').oninput = e => { ui.mapQuery = e.target.value.trim(); renderMap(); };
 
+  $('#tFocus').onclick = tkFocus;
   $('#tBtn').onclick = () => { if (S.timer) stopTimer(); else startTimer($('#tLabel').value.trim(), segVal($('#tCat'))); if (!S.timer) $('#tLabel').value = ''; };
   $('#tLabel').addEventListener('keydown', e => { if (e.key === 'Enter') $('#tBtn').click(); });
   $('#tLabel').addEventListener('input', e => { if (S.timer) { S.timer.label = e.target.value; save(); } });
