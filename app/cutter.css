@@ -215,3 +215,6 @@ html[data-theme=dark] .cxed .fc1{color:#ff7b7b}html[data-theme=dark] .cxed .fc2{
 .cxrow2{display:flex;gap:2px}.cxrow2 .cxsk{display:flex;align-items:center;justify-content:center}.cxic{display:block}.cxrow2 .cxsk{flex:1;min-width:30px}
 .cxribbon{gap:6px}.cxrow2 .cxmarks{font-size:13px}.cxreadbtn{min-width:52px;padding:0 6px}
 @media (max-width:1450px){.cxmenus{flex-direction:row;gap:4px}}
+.cxfontsel{height:30px;max-width:132px;font-size:12.5px;padding:0 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg);align-self:center}
+.cxhlbtn.on{background:color-mix(in srgb,var(--hl,#00ffff) 45%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#000 30%,transparent)}
+.cxed.pen{cursor:text}

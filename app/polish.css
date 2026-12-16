@@ -216,3 +216,7 @@ html.pgcolor.pgbtn .view.on .chip.on{border-color:var(--pc);background:color-mix
 /* card result buttons (Send to doc, Copy, → Flow) never touch */
 .fsquick{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .fsquick>.btn{margin:0}
+/* the page title stays on one line in narrow windows, so it keeps one underline the same distance below it */
+html.pgcolor .view.on > .vh h1{white-space:nowrap}
+@media (max-width:1000px){html.pgcolor .view.on > .vh h1{font-size:clamp(22px,4.6vw,40px)}}
+html.pgcolor .view.on > .vh{flex-wrap:wrap;row-gap:12px}
