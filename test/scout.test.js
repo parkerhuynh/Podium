@@ -1,0 +1,101 @@
+'use strict';
+// Scouting (in a real browser through Playwright): import a team-style sheet, edit, done marks, stats, Excel round trip.
+// All teams below are made up. Skipped when Playwright isn't installed.
+const test = require('node:test'), assert = require('node:assert/strict');
+const { startPodium } = require('./helpers');
+
+let chromium = null;
+try { ({ chromium } = require('playwright')); } catch { }
+const skip = !chromium && 'Playwright isn’t installed (npm i --no-save playwright && npx playwright install chromium)';
+
+let P, browser, ctx, page;
+const errs = [];
+test.before(async () => {
+  if (skip) return;
+  P = await startPodium();
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', seenVersion: require('../package.json').version } });
+  browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+  ctx = await browser.newContext({ viewport: { width: 1360, height: 860 }, acceptDownloads: true });
+  await ctx.route(url => !url.href.startsWith(P.base), r => r.abort());
+  page = await ctx.newPage();
+  page.on('pageerror', e => errs.push(String(e && e.stack || e)));
+  await page.goto(P.home());
+  await page.waitForFunction(() => typeof renderScout === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 }).catch(e => { throw new Error(e.message + '\n' + errs.join('\n')); });
+  await page.keyboard.press('Escape');
+});
+test.after(async () => { if (browser) await browser.close(); if (P) await P.stop(); });
+
+const NEG = [['Institution', 'Entry', 'Code', 'New Positions', 'Read At', 'Names', 'Done'],
+  ['Maple High', 'Ames & Bell', 'Maple AB', 'HHS Disad, Degrowth CP', 'Fall Classic', 'Sam', 'No'],
+  ['Maple High', 'Cho & Diaz', 'Maple CD', 'Cast K, Fact Worship DA, Overload NC, Inshallah CP (with a plank)', 'Fall Classic', 'Sam', 'Yes'],
+  ['River Prep', 'Eng & Ford', 'River EF', 'Consult AI CP, Degrowth Counterplan', 'Winter Open', 'Lee', 'No'],
+  ['Oak Valley', 'Gray & Hill', 'Oak GH', 'Nothing for neg', '', 'Lee', 'No'],
+  ['Pine Ridge', 'Ito & Jones', 'Pine IJ', 'T-Lambertson, SPEC, HHS DA', 'Winter Open', 'Lee', 'No']];
+const AFF = [['Institution', 'Entry', 'Code', 'Aff #1', 'Advantages', 'Read At', 'Aff #2', 'Advantages', 'Read At', 'Aff #3', 'Advantages', 'Read At', 'Names', 'Done?'],
+  ['Elm Park', 'Kim & Lane', 'Elm KL', 'Single-Payer', 'Costs, Coverage', 'Fall Classic', 'Single-Payer', 'Costs, Medical AI', 'Winter Open', '', '', '', 'Lee', 'Yes'],
+  ['Elm Park', 'Moss & Nash', 'Elm MN', 'Single Payer', 'N/A(No docs/disclo)', 'Fall Classic', '', '', '', '', '', '', 'Lee', 'Yes'],
+  ['Maple High', 'Ames & Bell', 'Maple AB', 'Medicare Part E', 'Coverage, Rural Hospitals, Heg', 'Fall Classic', '', '', '', '', '', '', 'Sam', 'No']];
+
+test('scouting: import both sides, stats, done marks and Excel round trip', { skip }, async () => {
+  const csv = rows => rows.map(r => r.map(c => /[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c).join(',')).join('\n');
+  await page.evaluate(() => go('scout'));
+  assert.ok(await page.isVisible('#v-scout .emptyx'), 'empty state');
+  await page.click('#v-scout [data-sc="import"]');
+  await page.setInputFiles('#drawer .pfimpfile', { name: 'Fall Scouting - Neg.csv', mimeType: 'text/csv', buffer: Buffer.from(csv(NEG)) });
+  await page.waitForFunction(() => (S.scouts || []).length === 1 && S.scouts[0].teams.length === 5);
+  // the Aff sheet into the same one: teams with the same code get filled in
+  await page.click('#v-scout [data-sc="import"]');
+  await page.setInputFiles('#drawer .pfimpfile', { name: 'aff.csv', mimeType: 'text/csv', buffer: Buffer.from(csv(AFF)) });
+  await page.waitForFunction(() => S.scouts[0].teams.length === 7);
+  const s = await page.evaluate(() => S.scouts[0]);
+  assert.equal(s.name, 'Fall Scouting');
+  const ab = s.teams.find(r => r.code === 'Maple AB');
+  assert.equal(ab.npos, 'HHS Disad, Degrowth CP'); assert.equal(ab.a1, 'Medicare Part E'); assert.equal(ab.nwho, 'Sam'); assert.equal(ab.awho, 'Sam');
+  assert.equal(s.teams.find(r => r.code === 'Maple CD').ndone, true);
+  assert.equal(s.teams.find(r => r.code === 'Elm KL').a2adv, 'Costs, Medical AI');
+
+  const neg = await page.evaluate(() => { const st = scNegStats(scCur().teams); return { total: st.total, unique: st.unique, repeated: st.repeated, types: st.types, shared: st.shared.map(g => [g.name, g.rows.map(r => r.code).sort()]) }; });
+  assert.equal(neg.total, 11); // "Nothing for neg" isn't a position
+  assert.equal(neg.unique, 9);
+  assert.deepEqual(neg.shared, [['Degrowth CP', ['Maple AB', 'River EF']], ['HHS Disad', ['Maple AB', 'Pine IJ']]]);
+  assert.deepEqual(neg.types, { DA: 3, CP: 4, K: 1, NC: 1, T: 1, Theory: 1 });
+  const aff = await page.evaluate(() => { const st = scAffStats(scCur().teams); return { total: st.total, unique: st.unique, adv: st.advTotal, avg: st.advAvg, shared: st.shared.map(g => [g.name, g.rows.length]), advShared: st.advShared.map(g => [g.name, g.rows.length]) }; });
+  assert.deepEqual(aff, { total: 4, unique: 2, adv: 7, avg: 2.3, shared: [['Single-Payer', 2]], advShared: [['Coverage', 2]] });
+
+  // the page: typing in a cell, Done toggles, stats view
+  await page.evaluate(() => { scu.side = "neg"; scu.stats = false; renderScout(); });
+  const cell = page.locator('#v-scout tr[data-scr] [data-scf="npos"]').first();
+  await cell.click(); await page.keyboard.press('End'); await page.keyboard.type(', Cap K');
+  await page.waitForFunction(() => S.scouts[0].teams.some(r => /Cap K$/.test(r.npos)));
+  const before = await page.evaluate(() => S.scouts[0].teams.filter(r => r.ndone).length);
+  await page.locator('#v-scout .scdone').first().click();
+  assert.equal(await page.evaluate(() => S.scouts[0].teams.filter(r => r.ndone).length), before + 1);
+  await page.click('#v-scout [data-sc="stats"]');
+  assert.ok(await page.isVisible('#v-scout .scstats'));
+  assert.match(await page.textContent('#v-scout #scBody'), /Teams reading the same new position/);
+  await page.click('#v-scout [data-seg="scside"] [data-v="aff"]');
+  assert.match(await page.textContent('#v-scout #scBody'), /Similar advantages/);
+
+  // Excel out, then back in as a new sheet
+  await page.click('#v-scout [data-sc="export"]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#drawer [data-scx="xlsx"]')]);
+  const file = await dl.path();
+  await page.keyboard.press('Escape');
+  await page.click('#v-scout [data-sc="import"]');
+  await page.selectOption('#scInto', '');
+  await page.setInputFiles('#drawer .pfimpfile', { name: 'back.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: require('fs').readFileSync(file) });
+  await page.waitForFunction(() => S.scouts.length === 2 && S.scouts[0].teams.length === 7);
+  const back = await page.evaluate(() => S.scouts[0].teams.find(r => r.code === 'Elm KL'));
+  assert.equal(back.a1adv, 'Costs, Coverage'); assert.equal(back.adone, true); assert.equal(back.school, 'Elm Park');
+  assert.deepEqual(errs, []);
+});
+
+test('scouting: paste Tabroom entries, names come along', { skip }, async () => {
+  await page.evaluate(() => { scu.id = S.scouts[1].id; renderScout(); });
+  await page.click('#v-scout [data-sc="paste"]');
+  await page.fill('#scEnt', 'School\tLocation\tEntry\tCode\tStatus\nCedar High\tTX\tOrr & Park\tCedar OP\tIn\nBirch School\tTX\tQuinn & Ross\tBirch QR\tIn');
+  await page.click('#scEntGo');
+  const t = await page.evaluate(() => scCur().teams.find(r => r.code === 'Birch QR'));
+  assert.equal(t.entry, 'Quinn & Ross'); assert.equal(t.school, 'Birch School');
+  assert.deepEqual(errs, []);
+});
