@@ -96,7 +96,7 @@ e.preventDefault();h.classList.add('pt-leave');setTimeout(function(){location.hr
 <body>
 <div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg></div>
 <header class="rv">
-  <div class="wrap top"><a class="brand" href="index.html"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo" width="26" height="26"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg>Podium</a><nav class="nav" aria-label="Site"><a href="index.html" aria-current="page">Home</a><a href="#tour">Tour</a><a href="#try">Try it</a><a href="setup.html">Get it running</a><a href="disclaimer.html">Credits</a><button type="button" class="kbtn" data-pal aria-label="Find anything">Find <kbd>⌘K</kbd></button></nav></div>
+  <div class="wrap top"><a class="brand" href="index.html"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo" width="26" height="26"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg>Podium</a><nav class="nav" aria-label="Site"><a href="index.html" aria-current="page">Home</a><a href="#tour">Tour</a><a href="#try">Try it</a><a href="#start">Getting started</a><a href="#faq">FAQ</a><a href="setup.html">Get it running</a><a href="disclaimer.html">Credits</a><button type="button" class="kbtn" data-pal aria-label="Find anything">Find <kbd>⌘K</kbd></button></nav></div>
   <div class="wrap" id="top" style="padding-top:clamp(48px,9vw,120px);padding-bottom:clamp(40px,7vw,96px)">
     <p class="m" style="margin:0 0 18px">// aff vs neg · runs on your computer · mac + windows · free</p>
     <h1 id="title" style="position:relative;font-size:clamp(64px,14vw,184px);line-height:.88;letter-spacing:-.02em;font-weight:700;font-family:var(--disp);margin:0 0 28px"><span style="display:block"><span class="cut box">Podium.</span></span></h1>
@@ -310,10 +310,55 @@ e.preventDefault();h.classList.add('pt-leave');setTimeout(function(){location.hr
   </div>
 </section>
 
+<section class="band" id="start">
+  <div class="wrap gs">
+    <div><p class="m" style="margin:0 0 12px">// getting started</p><h2>Up and running in a minute.</h2>
+      <p class="sub">Add your next tournament, start a flow, cut a card, search cards and practice. One minute, no sound needed.</p>
+      <p class="sub" style="margin-top:12px">Press <b>⌘K</b> (<b>Ctrl+K</b> on Windows) in the app to find any page or action, and <b>?</b> to see every shortcut.</p></div>
+    <video class="gsv" controls playsinline preload="metadata" poster="video/getting-started.jpg" aria-label="One-minute getting-started video">
+      <source src="video/getting-started.mp4" type="video/mp4">
+      Your browser can’t play this video. <a href="video/getting-started.mp4">Download it</a>.
+    </video>
+  </div>
+</section>
+
+<section class="band" id="faq">
+  <div class="wrap">
+    <p class="m" style="margin:0 0 12px">// faq</p><h2>Questions.</h2>
+    <div class="faq">
+      <details><summary>Is Podium free? Do I need an account?</summary><p>Yes, it’s free, and no, you don’t need an account. Download it and open it. Some extras use accounts you already have: Tabroom for pairings, openCaselist for live card search, Google for Calendar, and Claude for the Engine page.</p></details>
+      <details><summary>Mac says Podium “can’t be opened” or is from an unidentified developer.</summary><p>Podium isn’t signed with an Apple developer certificate yet. In Finder, right-click Podium in Applications and choose <b>Open</b>, then <b>Open</b> again. If that doesn’t work, go to System Settings → Privacy &amp; Security, scroll down and press <b>Open Anyway</b>. You only need to do this once.</p></details>
+      <details><summary>Windows says “Windows protected your PC.”</summary><p>That’s SmartScreen, which warns about new apps that aren’t signed yet. Press <b>More info</b>, then <b>Run anyway</b>. You only need to do this once.</p></details>
+      <details><summary>Where is my data kept? Does anything get sent anywhere?</summary><p>Everything stays in Podium’s folder on your computer, and nothing goes to the maker. A few things only happen when you use them: Card search sends your search words to the card sites, Tournaments reads Tabroom, Team sync sends shared items encrypted through a relay, and updates come from GitHub. The full details are in the <a href="privacy.html">Privacy Policy</a>.</p></details>
+      <details><summary>Does it use AI?</summary><p>Only the Engine page does, and only with your own Claude account. Everything else (Flow, Docs, Card search, Drills, Tournaments and the rest) works with no AI and no Claude account.</p></details>
+      <details><summary>Does it work with Verbatim and Word?</summary><p>Yes. Docs opens Word files and saves them as .docx with your underlining, highlighting and headings kept, so you can open them in Verbatim. You can also paste cards straight from Word.</p></details>
+      <details><summary>How do updates work?</summary><p>Podium updates itself when you open it, or while it’s been idle for a few minutes. Your data is never touched. You can turn auto-updates off in Settings → Updates, and if something breaks after an update, you can go back to the version before it from the same place.</p></details>
+      <details><summary>Can I use it on my phone or a school Chromebook?</summary><p>Yes. Open the <a href="app/">browser version</a> and add it to your Home Screen. Everything works there except Card search, Files, Engine, Tabroom and Google Calendar, and your data stays on that device.</p></details>
+      <details><summary>How do I share with my partner?</summary><p>Turn on Team sync and give your partner the same team code. Your debate tasks, file checklists, tournaments, judge prefs and RFDs then stay the same on both computers, encrypted. Recording files themselves go through a team folder you both share, such as Dropbox, Google Drive or OneDrive.</p></details>
+      <details><summary>What if I lose my work?</summary><p>Podium saves a backup of all your data every day and keeps the last 30 days. Press ⌘K and type “Backups” to restore any day. You can undo a restore, too.</p></details>
+      <details><summary>Something’s broken, or I have an idea.</summary><p>In the app, press the speech-bubble button at the bottom of the sidebar (or ⌘K → “Send feedback”), in Podium 4.0 and later. You can send it with no account, or post it on <a href="https://github.com/parkerhuynh/Podium/issues">GitHub Issues</a>. It helps to say what you clicked just before it broke.</p></details>
+    </div>
+  </div>
+</section>
+
+<style>
+.gs{display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,1.6fr);gap:40px;align-items:center}
+.gsv{width:100%;aspect-ratio:1280/760;background:#111;border:1px solid var(--fg);display:block}
+@media (max-width:820px){.gs{grid-template-columns:1fr}}
+.faq{display:grid;gap:0;margin-top:24px;border-top:1px solid color-mix(in srgb,var(--fg) 20%,transparent)}
+.faq details{border-bottom:1px solid color-mix(in srgb,var(--fg) 20%,transparent);padding:16px 0}
+.faq summary{cursor:pointer;font-weight:700;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:16px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-family:var(--mono);color:var(--mute)}
+.faq details[open] summary::after{content:"−"}
+.faq p{margin:10px 0 0;max-width:780px;opacity:.85;line-height:1.55}
+.faq a{text-decoration:underline}
+</style>
+
 <section class="band" id="get">
   <div class="wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px;align-items:end">
     <div><p class="m" style="margin:0 0 12px">// download</p><h2>Get Podium.</h2>
-      <p class="sub" style="margin:0">Free for Mac and Windows. Version 3.1.4. Install it like any app, and it keeps itself up to date. On a phone, open it in your browser and add it to your Home Screen: everything but Card search, Files, Engine, Tabroom and Google Calendar works there, and your data stays on that device.</p></div>
+      <p class="sub" style="margin:0">Free for Mac and Windows. Install it like any app, and it keeps itself up to date. On a phone, open it in your browser and add it to your Home Screen: everything but Card search, Files, Engine, Tabroom and Google Calendar works there, and your data stays on that device.</p></div>
     <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-start">
       <a class="btn dlb" href="https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-arm64.dmg">Mac (Apple silicon)</a>
       <a class="btn dlb" href="https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-x64.dmg">Mac (Intel)</a>
