@@ -27,7 +27,10 @@ const BACKUPS = path.join(DATA, 'backups');
 const STATE_FILE = path.join(DATA, 'state.json');
 const WS_DIR = path.join(DATA, 'ws');
 const TOKEN_FILE = path.join(DATA, 'google-token.json');
-const CRED_FILE = path.join(ROOT, 'google-credentials.json');
+// The installed app has no folder you can drop files into, so the credentials live in the data folder
+// (Calendar → Set up → Choose the file). The old spot next to server.js still works for source installs.
+const CRED_FILE = path.join(DATA, 'google-credentials.json');
+const CRED_OLD = path.join(ROOT, 'google-credentials.json');
 const REDIRECT = `${ORIGIN}/oauth/callback`;
 const SCOPE = 'https://www.googleapis.com/auth/calendar';
 const CAL = process.env.GOOGLE_API_BASE || 'https://www.googleapis.com/calendar/v3';
@@ -441,7 +444,7 @@ function lockDown() {
   if (process.platform === 'win32') return;
   try { fs.mkdirSync(DATA, { recursive: true, mode: 0o700 }); fs.chmodSync(DATA, 0o700); } catch { }
   try { for (const n of fs.readdirSync(DATA)) { const f = path.join(DATA, n); try { if (fs.lstatSync(f).isFile()) fs.chmodSync(f, 0o600); } catch { } } } catch { }
-  try { if (fs.existsSync(CRED_FILE)) fs.chmodSync(CRED_FILE, 0o600); } catch { }
+  try { if (fs.existsSync(CRED_OLD)) fs.chmodSync(CRED_OLD, 0o600); } catch { }
 }
 // Write to a temporary file, flush it to the disk, then rename it over the old one: a crash or a power cut
 // mid-save leaves either the old file or the new one, never half of one.
@@ -552,7 +555,7 @@ function restoreBackup(name) {
 /* ---------------- google ---------------- */
 function creds() {
   if (process.env.GOOGLE_CLIENT_ID) return { client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET || '' };
-  const j = readJSON(CRED_FILE, null);
+  const j = readJSON(CRED_FILE, null) || readJSON(CRED_OLD, null);
   if (!j) return null;
   const c = j.installed || j.web || j;
   return c && c.client_id ? c : null;
@@ -873,11 +876,18 @@ async function handleApi(req, res, u) {
     return send(res, 200, { ok: true, path: file, where: f.custom ? f.dir : path.join('Dropbox', 'Debate Desk', 'Flows') });
   }
 
+  if (p === '/api/google/credentials' && m === 'POST') { // the OAuth client JSON Google gave you, picked in the setup drawer
+    const j = (await readBody(req)).json, c = j && (j.installed || j.web);
+    if (!c || typeof c.client_id !== 'string' || !/\.apps\.googleusercontent\.com$/.test(c.client_id)) return send(res, 400, { error: 'That isn’t the OAuth client file from Google Cloud (it has no client_id)' });
+    writeJSON(CRED_FILE, { installed: { client_id: c.client_id, client_secret: String(c.client_secret || '') } });
+    try { if (process.platform !== 'win32') fs.chmodSync(CRED_FILE, 0o600); } catch { }
+    return send(res, 200, { ok: true });
+  }
   if (p === '/api/google/status') return send(res, 200, { configured: !!creds(), connected: !!readJSON(TOKEN_FILE, null), redirect: REDIRECT });
 
   if (p === '/auth/google') {
     const c = creds();
-    if (!c) return send(res, 400, 'Missing google-credentials.json — see README.md', 'text/plain');
+    if (!c) return send(res, 400, 'Google Calendar isn’t set up yet: Calendar → Connect Google → choose your OAuth client file', 'text/plain');
     const oauthState = crypto.randomBytes(16).toString('hex');
     oauthStates.add(oauthState); setTimeout(() => oauthStates.delete(oauthState), 15 * 60_000);
     const q = new URLSearchParams({ client_id: c.client_id, redirect_uri: REDIRECT, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', state: oauthState });
@@ -2001,10 +2011,12 @@ async function tabRound(tid, rid) {
 }
 // "Rounds Start … Sat 12:45 PM" at the top of a round's pairings: the weekday and 24-hour time ("Sat", "12:45"), for round reminders.
 function tabStartTime(h) {
-  const m = String(h || '').match(/Rounds?\s+Start[\s\S]{0,600}?\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\.?\s+(\d{1,2}):(\d{2})\s*([AP])\.?M/i);
+  // Tabroom writes the tournament's own time zone after the time ("12:45 PM CST"); keep it so an online
+  // tournament in another zone lands at the right local time (tAtFrom in tourn.js)
+  const m = String(h || '').match(/Rounds?\s+Start[\s\S]{0,600}?\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\.?\s+(\d{1,2}):(\d{2})\s*([AP])\.?M\.?(?:\s+(AK[SD]T|H[SD]T|[ECMP][SD]T))?/i);
   if (!m) return null;
   let hh = +m[2] % 12; if (m[4].toUpperCase() === 'P') hh += 12;
-  return { dow: m[1].slice(0, 1).toUpperCase() + m[1].slice(1, 3).toLowerCase(), time: String(hh).padStart(2, '0') + ':' + m[3] };
+  return { dow: m[1].slice(0, 1).toUpperCase() + m[1].slice(1, 3).toLowerCase(), time: String(hh).padStart(2, '0') + ':' + m[3], tz: m[5] ? m[5].toUpperCase() : '' };
 }
 // Upcoming tournaments: Tabroom's public front page, by state or circuit. Kept for an hour per filter.
 const tabUpCache = new Map();

@@ -282,7 +282,7 @@ function renderFlow() {
   if (f) ui.flowId = f.id;
   const hadFocus = el.contains(document.activeElement) && document.activeElement.id === 'gridScroll';
   if (!f) {
-    el.innerHTML = `<header class="vh"><div><div class="lbl">Flow</div><h1>Flow</h1></div></header>
+    el.innerHTML = `<header class="vh"><div><div class="lbl">Flow rounds with speech and prep timers, alone or with your partner</div><h1>Flow</h1></div></header>
       <div class="emptyx"><span class="emptyic">${ic('flow')}</span><b>Flow your first round.</b><span>Every speech gets a column; Podium times speeches and prep and catches dropped arguments.</span>
       <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner’s flow</button><button class="btn" data-fa="upload">Flow a doc</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div></div>`;
     return;

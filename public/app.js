@@ -12,7 +12,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmtDate = s => parseYmd(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}${m ? ':' + pad(m) : ''}${h < 12 ? 'a' : 'p'}`; };
+const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}${m ? ':' + pad(m) : ''}${h < 12 ? ' a.m.' : ' p.m.'}`; };
 const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
 const fmtHM = ms => { const m = Math.round(ms / 60000); const h = Math.floor(m / 60); return h ? `${h}h ${pad(m % 60)}m` : `${m}m`; };
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -873,12 +873,18 @@ function openGoogleSetup() {
       <li>Go to <b>APIs &amp; Services → Library</b>, search <b>Google Calendar API</b>, click <b>Enable</b>.</li>
       <li>Go to <b>Google Auth Platform → Branding / Audience</b> (the “OAuth consent screen”). Choose <b>External</b>, fill in an app name and your email, and add yourself under <b>Test users</b>.</li>
       <li>Go to <b>Clients → Create client</b>. Type: <b>Desktop app</b>. Click <b>Download JSON</b>.</li>
-      <li>Rename the file to <code>google-credentials.json</code> and put it in the Podium folder (next to <code>server.js</code>).</li>
-      <li>Restart Podium, then click <b>Connect</b> here.</li>
+      <li>Choose that file here. Podium keeps a copy in its own data folder, so you can delete the download.</li>
     </ol>
+    <label class="btn solid gcred">Choose the downloaded JSON file…<input type="file" id="gCredFile" accept=".json,application/json" hidden></label>
     <div class="note">Google shows an “unverified app” screen — that’s your own app; click Continue. In “Testing” mode Google makes you reconnect every 7 days; on the Audience page click “Publish app” to avoid that.</div>
-    <div class="actions"><button class="btn solid" data-a="check">I added the file — check again</button></div>`, 'gsetup');
-  drawer.onclick = async e => { if (e.target.closest('[data-a=check]')) { await gStatus(); if (G.configured) { closeDrawer(); toast('Found it. Click Connect.'); } else toast('Not found yet — restart the app after adding the file'); } };
+    `, 'gsetup');
+  $('#gCredFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; let json;
+    try { json = JSON.parse(await f.text()); } catch { return toast('That file isn’t JSON. Download it again from Clients → Download JSON'); }
+    const r = await fetch('/api/google/credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ json }) }).catch(() => null);
+    if (!r || !r.ok) { const m = r && (await r.json().catch(() => ({}))).error; return toast(m || 'Couldn’t save it'); }
+    await gStatus(); closeDrawer(); toast('Saved. Click Connect to sign in with Google.');
+  };
 }
 
 function openGoogleSettings() {

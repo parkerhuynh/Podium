@@ -24,7 +24,7 @@ function fmark(html) {
 function renderFiles() {
   const v = $('#v-files'), st = fs_.stat;
   const folders = st ? st.folders : [];
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Search your folders</div><h1>Files</h1></div></header>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Every file and card in your connected folder</div><h1>Files</h1></div></header>
     <div class="fsbar">
       <input id="fsQ" class="fsq" type="search" placeholder="Search file names, tags, cites and card text" value="${esc(fs_.q)}" autocomplete="off" spellcheck="false" aria-label="Search files and cards">
       ${seg('fskind', [['all', 'All'], ['cards', 'Cards'], ['files', 'Files']], fs_.kind)}

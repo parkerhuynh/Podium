@@ -471,7 +471,7 @@ function cxInsertAfterCard(html) {
 /* --- the page --- */
 function renderCut() {
   const v = $('#v-cut'); if (!v) return;
-  if (!cutOn()) { v.innerHTML = `<header class="vh"><div><div class="lbl">Round</div><h1>Docs</h1></div></header><div class="empty">Docs is off. <button class="link" onclick="ui.setTab='pages';openAppSettings()">Turn it on in Settings → Pages</button></div>`; return; }
+  if (!cutOn()) { v.innerHTML = `<header class="vh"><div><div class="lbl">Cut cards and build speech docs, with Word export</div><h1>Docs</h1></div></header><div class="empty">Docs is off. <button class="link" onclick="ui.setTab='pages';openAppSettings()">Turn it on in Settings → Pages</button></div>`; return; }
   const d = cutCur();
   const fresh = !cxEd() || cx.docId !== d.id;
   if (!fresh && v.contains(document.activeElement) && document.activeElement !== v) { cxBar(); cxOutline(); cxStat(); return; }
