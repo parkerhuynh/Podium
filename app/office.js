@@ -190,6 +190,13 @@ function runFlags(rpr, styleName) {
   if (/<w:u\s+w:val="(?!none|0|false)[^"]+"/.test(rpr) || /underline|emphasis/.test(styleName)) f |= 1;
   if (/<w:b(?:\s+w:val="(?!0|false)[^"]*")?\s*\/>/.test(rpr) || /emphasis|strong|cite|bold/.test(styleName)) f |= 2;
   if (/<w:highlight w:val="(?!none)[^"]+"/.test(rpr) || /<w:shd [^>]*w:fill="(?!auto|FFFFFF)[0-9A-F]{6}"/i.test(rpr)) f |= 4;
+  if (/<w:strike(?:\s+w:val="(?!0|false)[^"]*")?\s*\/>/.test(rpr)) f |= 64;
+  if (/<w:vertAlign w:val="superscript"/.test(rpr)) f |= 128; else if (/<w:vertAlign w:val="subscript"/.test(rpr)) f |= 256;
+  const cm = rpr.match(/<w:color w:val="([0-9A-Fa-f]{6})"/); // a font color: the nearest of the Docs ribbon's seven (black and near-black stay plain)
+  if (cm) {
+    const rgb = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), c = rgb(cm[1]);
+    if (Math.max(...c) > 60) { let best = 0, bd = Infinity; ['C00000', '0070C0', '00B050', 'ED7D31', '7030A0', '7F7F7F', '008080'].forEach((h, k) => { const d = rgb(h).reduce((s, v, i) => s + (v - c[i]) ** 2, 0); if (d < bd) { bd = d; best = k + 1; } }); f |= best << 9; }
+  }
   return f;
 }
 function docxParas(buf) {
@@ -296,18 +303,58 @@ function notesDocx(b) {
 }
 function cutDocx(b) {
   const hl = ['yellow', 'cyan', 'green', 'magenta', 'lightGray'].includes(b.hl) ? b.hl : { aqua: 'cyan', lime: 'green', fuchsia: 'magenta', silver: 'lightGray' }[b.hl] || 'cyan';
-  const rpr = f => (f & 2 || f & 8 ? '<w:b/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '')
-    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? `<w:highlight w:val="${hl}"/>` : f & 32 ? '<w:highlight w:val="lightGray"/>' : '');
+  const FC = ['', 'C00000', '0070C0', '00B050', 'ED7D31', '7030A0', '7F7F7F', '008080']; // font colors, as the Docs ribbon has them
+  // run properties in the order Word's schema wants them
+  const rpr = f => (f & 2 || f & 8 ? '<w:b/>' : '') + (f & 64 ? '<w:strike/>' : '') + ((f >> 9) & 7 ? `<w:color w:val="${FC[(f >> 9) & 7]}"/>` : '')
+    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? `<w:highlight w:val="${hl}"/>` : f & 32 ? '<w:highlight w:val="lightGray"/>' : '')
+    + (f & 1 ? '<w:u w:val="single"/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '')
+    + (f & 128 ? '<w:vertAlign w:val="superscript"/>' : f & 256 ? '<w:vertAlign w:val="subscript"/>' : '');
+  const comments = [], media = [];
   let body = '';
   for (const p of Array.isArray(b.paras) ? b.paras.slice(0, 50000) : []) {
+    if (p && Array.isArray(p.table)) { // a table: every cell one paragraph of plain text
+      const rows = p.table.slice(0, 200).map(r => (Array.isArray(r) ? r : []).slice(0, 30)), cols = Math.max(1, ...rows.map(r => r.length)), cw = Math.floor(9360 / cols);
+      const bd = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`).join('');
+      body += `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${bd}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${cw}"/>`.repeat(cols)}</w:tblGrid>`
+        + rows.map(r => `<w:tr>${Array.from({ length: cols }, (_, k) => `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/></w:tcPr>${String(r[k] == null ? '' : r[k]).split('\n').map(line => `<w:p>${line ? wrun(line, '<w:sz w:val="22"/>') : ''}</w:p>`).join('')}</w:tc>`).join('')}</w:tr>`).join('') + '</w:tbl><w:p/>';
+      continue;
+    }
+    if (p && typeof p.img === 'string') { // a picture from the doc (a data URL), at most 6.5 inches wide
+      const m = p.img.match(/^data:image\/(png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=]+)$/); if (!m || media.length >= 200) continue;
+      const ext = m[1] === 'jpeg' ? 'jpg' : m[1], n = media.length + 1, w = Math.max(1, +p.w || 400), h = Math.max(1, +p.h || 300), k = Math.min(1, 6.5 * 96 / w);
+      const cx = Math.round(w * k * 9525), cy = Math.round(h * k * 9525);
+      media.push({ name: `image${n}.${ext}`, ext, data: Buffer.from(m[2], 'base64') });
+      body += `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Picture ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.${ext}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+      continue;
+    }
     const lv = Math.max(0, Math.min(5, +p.level || 0)), runs = (Array.isArray(p.runs) ? p.runs : []).filter(r => Array.isArray(r) && r[1]);
-    if (lv === 5) { body += `<w:p>${wrun(runs.map(r => String(r[1])).join(''), '<w:sz w:val="24"/>')}</w:p>`; continue; } // undertag: 12pt
-    if (lv) { body += `<w:p><w:pPr><w:pStyle w:val="Heading${lv}"/></w:pPr>${wrun(runs.map(r => String(r[1])).join(''), p.an ? '<w:i/>' : '')}</w:p>`; continue; }
-    body += `<w:p>${runs.map(([f, t]) => wrun(String(t), rpr(+f || 0))).join('')}</w:p>`;
+    const cid = p.cm ? comments.push(String(p.cm).slice(0, 5000)) - 1 : -1, cref = cid < 0 ? '' : `<w:r><w:commentReference w:id="${cid}"/></w:r>`;
+    const wrapAll = x => cid < 0 ? x : `<w:commentRangeStart w:id="${cid}"/>${x}<w:commentRangeEnd w:id="${cid}"/>${cref}`;
+    if (lv === 5) { body += `<w:p>${wrapAll(wrun(runs.map(r => String(r[1])).join(''), '<w:sz w:val="24"/>'))}</w:p>`; continue; } // undertag: 12pt
+    if (lv) { body += `<w:p><w:pPr><w:pStyle w:val="Heading${lv}"/></w:pPr>${wrapAll(wrun(runs.map(r => String(r[1])).join(''), p.an ? '<w:i/>' : ''))}</w:p>`; continue; }
+    const list = typeof p.prefix === 'string' && p.prefix ? `<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${xesc(p.prefix.replace(/\t$/, ''))}</w:t><w:tab/></w:r>` : '';
+    let inner = '';
+    if (cid < 0) inner = runs.map(([f, t]) => wrun(String(t), rpr(+f || 0))).join('');
+    else { // the comment covers the commented words (flag 4096), or the whole paragraph when none are marked
+      const marked = runs.map(r => (+r[0] || 0) & 4096), a = marked.indexOf(4096), z = marked.lastIndexOf(4096);
+      inner = runs.map(([f, t], k) => (k === (a < 0 ? 0 : a) ? `<w:commentRangeStart w:id="${cid}"/>` : '') + wrun(String(t), rpr(+f || 0)) + (k === (a < 0 ? runs.length - 1 : z) ? `<w:commentRangeEnd w:id="${cid}"/>${cref}` : '')).join('');
+    }
+    body += `<w:p>${list ? '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>' : ''}${list}${inner}</w:p>`;
   }
-  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const styles = NEW_STYLES.replace(/Times New Roman/g, 'Calibri');
-  return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(styles) : d]));
+  const entries = zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(styles) : d]);
+  if (comments.length || media.length) {
+    const put = (nm, f) => { const e = entries.find(x => x[0] === nm); e[1] = Buffer.from(f(e[1].toString('utf8'))); };
+    const types = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+    put('[Content_Types].xml', x => x.replace('</Types>', [...new Set(media.map(m => m.ext))].map(e => `<Default Extension="${e}" ContentType="${types[e]}"/>`).join('')
+      + (comments.length ? '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>' : '') + '</Types>'));
+    put('word/_rels/document.xml.rels', x => x.replace('</Relationships>', media.map((m, k) => `<Relationship Id="rIdImg${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')
+      + (comments.length ? '<Relationship Id="rIdCm" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>' : '') + '</Relationships>'));
+    if (comments.length) entries.push(['word/comments.xml', Buffer.from(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${comments.map((c, k) => `<w:comment w:id="${k}" w:author="Podium" w:initials="P">${c.split('\n').map(l => `<w:p>${wrun(l)}</w:p>`).join('')}</w:comment>`).join('')}</w:comments>`)]);
+    for (const m of media) entries.push(['word/media/' + m.name, m.data]);
+  }
+  return zipWrite(entries);
 }
 /* ---- end of the server.js copies ---- */
 async function unzipText(bytes, want) {

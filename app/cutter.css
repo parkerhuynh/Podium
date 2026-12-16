@@ -179,3 +179,35 @@ body.docwin .nav,body.docwin #intro,body.docwin #boot,body.docwin .mtabs{display
 .cxmarks{font-size:16px;font-weight:700}.cxmarks.on{background:color-mix(in srgb,var(--fg) 16%,transparent)}
 .cxed.marks>*::after{content:"¶";display:inline-block;margin-left:2px;opacity:.3;font-weight:400;text-decoration:none;font-style:normal;color:var(--fg);pointer-events:none;user-select:none}
 .cxhlpick>.cxmenuin{min-width:150px}
+
+/* 3.1.15: the rest of the ribbon — font color, strike, super/subscript, lists, tables, pictures, comments */
+.cxed .xst{text-decoration:line-through}.cxed .u.xst{text-decoration:underline line-through}
+.cxed .xsp{vertical-align:super;font-size:.7em}.cxed .xsb{vertical-align:sub;font-size:.7em}
+.cxed .fc1{color:#c00000}.cxed .fc2{color:#0070c0}.cxed .fc3{color:#00b050}.cxed .fc4{color:#ed7d31}.cxed .fc5{color:#7030a0}.cxed .fc6{color:#7f7f7f}.cxed .fc7{color:#008080}
+html[data-theme=dark] .cxed .fc1{color:#ff7b7b}html[data-theme=dark] .cxed .fc2{color:#6cb6ff}html[data-theme=dark] .cxed .fc5{color:#c29cff}html[data-theme=dark] .cxed .fc6{color:#a8a8a8}html[data-theme=dark] .cxed .fc7{color:#4fd1c5}
+.cxfcpick>summary{display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 8px}.cxfcA{font-weight:700;font-size:14px;line-height:1;color:#c00000}.cxfcbar{display:block;width:18px;height:4px;background:#c00000}
+.cxfcpick>.cxmenuin{min-width:190px}
+.cxfmt .cxsk{min-width:30px;padding:2px 6px}
+.cxed p.lo,.cxed p.la,.cxed p.lu{position:relative;padding-left:2em}
+.cxed p.lo::before,.cxed p.la::before,.cxed p.lu::before{position:absolute;left:.4em;user-select:none;pointer-events:none}
+.cxed>:not(.lo)+p.lo,.cxed>p.lo:first-child{counter-reset:cxlo}.cxed p.lo{counter-increment:cxlo}.cxed p.lo::before{content:counter(cxlo) "."}
+.cxed>:not(.la)+p.la,.cxed>p.la:first-child{counter-reset:cxla}.cxed p.la{counter-increment:cxla}.cxed p.la::before{content:counter(cxla,lower-alpha) ")"}
+.cxed p.lu::before{content:"•"}
+.cxed table.cxtbl{border-collapse:collapse;margin:.5em 0;min-width:40%;font-size:var(--cxsize,11pt)}
+.cxed table.cxtbl td{border:1px solid color-mix(in srgb,var(--fg) 45%,transparent);padding:4px 8px;min-width:4em;vertical-align:top}
+.cxed .cximg{margin:.5em 0;user-select:none}.cxed .cximg img{max-width:100%;height:auto;display:block}.cxed .cximg:hover img{outline:2px solid color-mix(in srgb,var(--accent) 50%,transparent)}
+.cxed .cmk{background-image:linear-gradient(transparent 88%,#e0b000 88%);background-color:color-mix(in srgb,#ffd84d 22%,transparent)}
+.cxed [data-cm]::after{content:"💬 " attr(data-cm);display:block;margin:4px 0 6px;padding:4px 10px;font:12px/1.4 var(--sans,inherit);font-weight:400;font-style:normal;text-decoration:none;text-align:left;color:var(--fg);background:color-mix(in srgb,#ffd84d 18%,var(--bg));border-left:3px solid #e0b000;white-space:pre-wrap;user-select:none;pointer-events:none}
+.cxed.marks>[data-cm]::after{content:"💬 " attr(data-cm)}
+.cxed.nocm [data-cm]::after{display:none}.cxed.nocm .cmk{background:none}
+.cxed.read [data-cm]::after,.cxed.read table.cxtbl,.cxed.read .cximg{display:none}.cxed.read .cmk{background:none}
+
+/* marked cards, outline depth and dragging, read marker */
+#v-cut .cxed h4.mk::before{content:"✓";display:inline-block;margin-right:.4em;color:#00a046;font-weight:700}
+.cxoldepth{display:inline-flex;gap:1px;margin-right:4px}.cxoldepth button{border:0;background:none;color:inherit;font:11px var(--sans,inherit);width:18px;height:18px;padding:0;border-radius:3px;cursor:pointer;opacity:.55}
+.cxoldepth button:hover{opacity:1;background:color-mix(in srgb,var(--fg) 8%,transparent)}.cxoldepth button.on{opacity:1;font-weight:700;background:color-mix(in srgb,var(--fg) 12%,transparent)}
+.cxolrow[draggable=true]{cursor:grab}.cxolrow.dropb{box-shadow:inset 0 2px 0 var(--accent)}
+.cxed.read .rdmk{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:4px;border-radius:2px;background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.cxrow2{display:flex;gap:2px}.cxrow2 .cxsk{flex:1;min-width:30px}
+.cxribbon{gap:6px}.cxrow2 .cxmarks{font-size:13px}.cxreadbtn{min-width:52px;padding:0 6px}
+@media (max-width:1450px){.cxmenus{flex-direction:row;gap:4px}}
