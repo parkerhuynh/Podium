@@ -200,11 +200,20 @@ function decorate() {
   const menus = $$('.cxmenus .cxmenu', v), byName = n => menus.find(d => $('summary', d)?.textContent === n);
   const card = byName('Card'), doc = byName('Doc'), it = (a, l) => `<button role="menuitem" data-pw="${a}"><span>${l}</span></button>`;
   if (card && !$('[data-pw]', card)) $('.cxmenuin', card).insertAdjacentHTML('beforeend', '<hr>' + it('quick', 'Save as a Quick Card') + it('fix', 'Fix this card’s text: broken hyphens, spaces, empty lines') + it('fixall', 'Fix every card’s text in the doc') + it('flow', 'Put this card’s tag on Flow'));
-  if (doc && !$('[data-pw]', doc)) $('.cxmenuin', doc).insertAdjacentHTML('beforeend', '<hr>' + it('crumbs', (crumbOn() ? '✓ ' : '') + 'Breadcrumb bar: Pocket › Hat › Block › Tag') + it('hmap', (mapOn() ? '✓ ' : '') + 'Highlight map down the side'));
+  if (doc && !$('[data-pw]', doc)) $('.cxmenuin', doc).insertAdjacentHTML('beforeend', '<hr>' + it('import', 'Import Verbatim or CardMirror files… (several at once)') + it('crumbs', (crumbOn() ? '✓ ' : '') + 'Breadcrumb bar: Pocket › Hat › Block › Tag') + it('hmap', (mapOn() ? '✓ ' : '') + 'Highlight map down the side'));
 }
 if (typeof renderCut === 'function') { const rc = renderCut; window.renderCut = renderCut = function () { const out = rc.apply(this, arguments); try { decorate(); } catch (e) { console.error(e); } return out; }; RENDERERS.cut = renderCut; }
 if (typeof cxStat === 'function') { const cs = cxStat; window.cxStat = cxStat = function () { const out = cs.apply(this, arguments); clearTimeout(PW.mt); PW.mt = setTimeout(() => { if (mapOn()) hmap(); }, 300); return out; }; }
 if (typeof cxBar === 'function') { const cb = cxBar; window.cxBar = cxBar = function () { const out = cb.apply(this, arguments); const bar = $('#cxBar'); if (bar && !S.settings.cutBarHide && cxCardHere() && !$('[data-pw="flow"]', bar)) $('[data-cx="note"]', bar)?.insertAdjacentHTML('beforebegin', `<button class="btn" data-pw="flow" title="Put this card’s tag in the box you’re on in Flow">→ Flow</button>`); return out; }; }
+// Word files dropped on Docs (from Verbatim, CardMirror, Finder or Explorer) open as docs, formatting kept.
+const fileDrag = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files') && ui.view === 'cut' && cxEd();
+document.addEventListener('dragover', e => { if (fileDrag(e)) { e.preventDefault(); $('#v-cut')?.classList.add('pwdrop'); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#v-cut')?.classList.remove('pwdrop'); });
+document.addEventListener('drop', e => {
+  $('#v-cut')?.classList.remove('pwdrop'); if (!fileDrag(e)) return;
+  const files = [...e.dataTransfer.files].filter(f => /\.(docx|pdf|txt|md|html?)$/i.test(f.name)); if (!files.length) return;
+  e.preventDefault(); files.slice(0, 40).forEach(cxOpenFile);
+});
 document.addEventListener('selectionchange', () => { if (crumbOn() && $('#pwCrumb')) { cancelAnimationFrame(PW.cr); PW.cr = requestAnimationFrame(crumbs); } });
 
 /* ---------- clicks ---------- */
@@ -221,6 +230,7 @@ document.addEventListener('click', async e => {
   if (d.pwcb !== undefined) { const b = PW.crumb && PW.crumb[+d.pwcb]; if (b && b.isConnected) { b.scrollIntoView({ block: 'start', behavior: 'smooth' }); const r = document.createRange(); r.selectNodeContents(b); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } return; }
   if (t.id === 'pwMap') { const cv = $('#cxCanvas'), r = t.getBoundingClientRect(); if (cv) cv.scrollTo({ top: (e.clientY - r.top) / r.height * cv.scrollHeight - cv.clientHeight / 2, behavior: 'smooth' }); return; }
   const a = d.pw;
+  if (a === 'import') { const i = $('#cxFileIn'); if (i) { i.accept = '.docx'; i.click(); setTimeout(() => { i.accept = '.docx,.pdf,.txt,.md,.html,.htm'; }, 1000); } return; }
   if (a === 'quick') return saveQuick();
   if (a === 'fix') return fixCards(false);
   if (a === 'fixall') return fixCards(true);

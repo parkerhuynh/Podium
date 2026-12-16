@@ -54,3 +54,4 @@
 #v-day.dyphone .dyhead .tools{flex-wrap:wrap;gap:6px}
 #v-day.dyphone .dyhead h1{font-size:22px}
 #v-day.dyphone .dyvs{font-size:18px}#v-day.dyphone .dyvs b{font-size:22px}
+#v-cut.pwdrop .cxcanvas{outline:3px dashed var(--accent,#2563eb);outline-offset:-6px}

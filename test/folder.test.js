@@ -141,3 +141,29 @@ test('a paradigm page from Tabroom becomes plain text', () => {
   assert.equal(paradigmText('<h4>Jane Doe</h4><div class="paradigm ltborderbottom"><h5>Paradigm Statement</h5><p>Tech over truth.</p><p>Condo is fine &amp; good.<br>No new 2AR args.</p></div><h5>Full Judging Record</h5><table><tr><td>x</td></tr></table>'),
     'Tech over truth.\nCondo is fine & good.\nNo new 2AR args.');
 });
+
+// A Verbatim-style Word file (stored zip, no compression; Podium's reader doesn't check CRCs)
+function docx(files) {
+  const parts = [], central = []; let off = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = Buffer.from(name), d = Buffer.from(text), h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 6); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+    parts.push(h, n, d); central.push(c, n); off += 30 + n.length + d.length;
+  }
+  const cd = Buffer.concat(central), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(central.length / 2, 8); e.writeUInt16LE(central.length / 2, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+test('a Verbatim or CardMirror file keeps its pockets, hats, blocks, tags, analytics, undertags and highlighting', async () => {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const st = (id, name, rpr = '') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${rpr}</w:style>`;
+  const styles = `<w:styles ${W}>${st('Heading1', 'heading 1,Pocket')}${st('Heading2', 'heading 2,Hat')}${st('Heading3', 'heading 3,Block')}${st('Heading4', 'heading 4,Tag')}${st('Analytic', 'Analytic')}${st('Undertag', 'Undertag')}<w:style w:type="character" w:styleId="Emphasis"><w:name w:val="Emphasis"/></w:style><w:style w:type="character" w:styleId="Style13ptBold"><w:name w:val="Cite"/><w:rPr><w:b/></w:rPr></w:style></w:styles>`;
+  const p = (style, runs) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}${runs}</w:p>`, r = (t, rpr = '') => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ''}<w:t xml:space="preserve">${t}</w:t></w:r>`;
+  const body = p('Heading1', r('Neg')) + p('Heading2', r('Spending DA')) + p('Heading3', r('1NC')) + p('Heading4', r('Spending triggers a fight')) + p('Undertag', r('Even small programs'))
+    + p('', r('Lee 23', '<w:rStyle w:val="Style13ptBold"/>') + r(' [Kim; Analyst]')) + p('', r('so a ') + r('shutdown follows', '<w:rStyle w:val="Emphasis"/><w:highlight w:val="cyan"/>')) + p('Analytic', r('They have no answer'));
+  const buf = docx({ '[Content_Types].xml': '<Types/>', 'word/styles.xml': styles, 'word/document.xml': `<w:document ${W}><w:body>${body}</w:body></w:document>` });
+  const j = (await P.req('POST', '/api/notes/import', { name: 'Neg - Spending.docx', data: buf.toString('base64') })).json;
+  assert.deepEqual(j.paras.map(x => [x.level, !!x.an]), [[1, false], [2, false], [3, false], [4, false], [5, false], [0, false], [0, false], [4, true]]);
+  const em = j.paras[6].runs.find(x => x[1] === 'shutdown follows'); assert.equal(em[0] & 7, 7, 'emphasis (underline + bold) and highlight kept');
+});
