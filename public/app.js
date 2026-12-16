@@ -1518,7 +1518,7 @@ function openAppSettings() {
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
     <div data-st="about"><div class="lbl h">Terms and privacy</div>
       <p class="note">You agreed on ${esc(S.settings.termsAccepted || '—')}. <a href="/legal.html" target="_blank" rel="noopener">Read the terms, privacy policy, cookies and disclaimers</a>. Questions: <a href="https://github.com/parkerhuynh/Podium/issues" target="_blank" rel="noopener">GitHub Issues</a></p>
-      <div class="lbl h" style="margin-top:14px">Feedback</div><p class="note">Found a problem or have an idea? Tell us.</p><div class="actions" style="margin-top:6px"><button class="btn" data-feedback>Send feedback</button></div></div>
+      <div class="lbl h" style="margin-top:14px">Feedback</div><p class="note">Found a problem or have an idea? Tell us, no account needed.</p><div class="actions" style="margin-top:6px"><button class="btn" data-feedback>Send feedback</button></div></div>
     <div data-st="updates"><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>

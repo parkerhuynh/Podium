@@ -3,9 +3,9 @@
    Nothing is sent by Podium itself: each button opens the user's browser with the text filled in. */
 // The no-account route: a Google Form with one paragraph question, opened with the text prefilled.
 // FB_FORM = the form's ".../viewform" address, FB_FIELD = the question's "entry.123456" name from a prefilled link.
-// shortcut: left empty until the form exists; the "Send without an account" button stays hidden while it is.
-const FB_FORM = '';
-const FB_FIELD = '';
+// Left empty, the "Send without an account" button is hidden.
+const FB_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScjwRfFO8CAtzsXD3ybPUbKGS4Ps5cUSyE4yUWnowitNOlU-g/viewform';
+const FB_FIELD = 'entry.721115207';
 const FB_REPO = 'https://github.com/parkerhuynh/Podium';
 ICONS.feedback = '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>';
 
