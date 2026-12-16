@@ -1,10 +1,10 @@
-/* ---------------- Tournaments: rounds, results, standings, bracket, matchups and trends ---------------- */
+/* ---------------- Tournaments: rounds, results, standings, bracket and stats (break odds, trends, team view) ---------------- */
 // Paste a tournament's entries and each round's pairings from Tabroom (copy the table, paste it here), click who
 // won, and Podium works out every team's record, the top teams, the elim bracket, who you might hit next and how
 // the tournament is going (aff and neg win rates, splits, upsets). Season shows your team across tournaments.
 VIEWS.push('tourn');
 const tu = ui.tourn = ui.tourn || { id: '', tab: 'rounds', who: '' };
-const TTABS = [['rounds', 'Rounds'], ['standings', 'Standings'], ['bracket', 'Bracket'], ['matchups', 'Matchups'], ['trends', 'Trends']];
+const TTABS = [['rounds', 'Rounds'], ['standings', 'Standings'], ['bracket', 'Bracket'], ['stats', 'Stats']];
 const tourns = () => (S.tourns = S.tourns || []);
 const tcur = () => tourns().find(t => t.id === tu.id);
 const tschool = (t, code) => { const e = (t.teams || []).find(x => x.code === code); return (e && e.school) || String(code).replace(/\s+\S+$/, ''); };
@@ -128,13 +128,14 @@ function tZoned(day, time, tz) {
 function renderTourn() {
   if (!ui.tabAuth) { ui.tabAuth = { signedIn: false }; api('GET', './api/tabroom/status').then(s => { ui.tabAuth = s; if (ui.view === 'tourn' && s.signedIn) renderTourn(); }).catch(() => { }); }
   const v = $('#v-tourn'), list = tourns();
+  if (tu.tab === 'matchups' || tu.tab === 'trends') tu.tab = 'stats'; // both live in Stats now
   if (tu.id && tu.id !== 'season' && tu.id !== 'upcoming' && !tcur()) tu.id = '';
   const live = list.filter(x => !x.archived), arch = list.length - live.length;
   if (!tu.id) tu.id = live.length ? live[0].id : 'upcoming';
   const t = tcur(), season = tu.id === 'season', upc = tu.id === 'upcoming';
   const shown = tu.showArch ? list : list.filter(x => !x.archived || x.id === tu.id), today = ymd(new Date());
   const past = live.filter(x => (x.end || x.date) && (x.end || x.date) < today).length;
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Tabroom pairings, results, standings and trends</div><h1>Tournaments</h1></div>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Tabroom pairings, results, standings, break odds and stats</div><h1>Tournaments</h1></div>
       <div class="row"><button class="btn" data-tn="manage">Manage</button><button class="btn solid" data-tn="new">New tournament</button></div></header>
     <div class="tnlist" role="tablist"><button class="chip ${upc ? 'on' : ''}" data-tnopen="upcoming">Upcoming</button>${shown.map(x => `<button class="chip ${x.id === tu.id ? 'on' : ''}${x.archived ? ' tnarch' : ''}" data-tnopen="${x.id}">${modeIc(tMode(x))}${esc(x.name)}${x.date ? ` <span class="lbl">${esc(x.date.slice(5).replace('-', '/'))}</span>` : ''}</button>`).join('')}
       ${list.length ? `<button class="chip ${season ? 'on' : ''}" data-tnopen="season">Season</button>` : ''}
@@ -161,7 +162,7 @@ function tBodyHTML(t) {
     </div>
     ${tDayHTML(t)}${tPrepHTML(t)}
     ${seg('tntab', TTABS, tu.tab)}
-    <div class="tnpane">${tu.tab === 'standings' ? tStandHTML(t, st) : tu.tab === 'bracket' ? tBracketHTML(t, st) : tu.tab === 'matchups' ? tMatchHTML(t, st) : tu.tab === 'trends' ? tTrendHTML(t, st) : tRoundsHTML(t)}</div>`;
+    <div class="tnpane">${tu.tab === 'standings' ? tStandHTML(t, st) : tu.tab === 'bracket' ? tBracketHTML(t, st) : tu.tab === 'stats' ? tStatsHTML(t, st) : tRoundsHTML(t)}</div>`;
 }
 const tAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
@@ -270,6 +271,139 @@ function tTrendHTML(t, st) {
       ${spkR.length > 1 ? `<div class="lbl">Average speaks by round</div>${spkR.map(([n, v]) => tBar(esc(n), v - sMin + 0.1, sMax - sMin + 0.1, Math.round(v * 10) / 10)).join('')}` : ''}</div>
     </div>`;
 }
+/* --- Stats: break odds from simulating the prelims left, Elo from Extinction.GG, the field's arguments, trends and one team's path --- */
+const T_FMTS = [['HSPolicy', 'Policy (HS)'], ['HSLD', 'LD (HS)'], ['HSPF', 'PF (HS)'], ['CollegePolicy', 'Policy (college)']];
+function tFmt(t) {
+  if (t.xggFmt) return t.xggFmt;
+  const e = `${(t.tabroom || {}).event || ''} ${t.name || ''}`;
+  return /\bLD\b|lincoln/i.test(e) ? 'HSLD' : /\bPF\b|public forum/i.test(e) ? 'HSPF' : /\b(NDT|CEDA|college)\b/i.test(e) ? 'CollegePolicy' : 'HSPolicy';
+}
+const TXG = ui.txgg = ui.txgg || {}; // format → Extinction.GG's leaderboard, { error }, or 'busy'
+function tXgg(fmt) {
+  if (TXG[fmt]) return TXG[fmt] === 'busy' ? null : TXG[fmt];
+  TXG[fmt] = 'busy';
+  api('GET', './api/caselist/top?fmt=' + fmt).then(r => { TXG[fmt] = r || { error: 'No answer' }; }).catch(e => { TXG[fmt] = { error: e.message }; })
+    .finally(() => { if (ui.view === 'tourn' && tu.tab === 'stats') tRepaint(); });
+  return null;
+}
+const tNorm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// An entry's ranked team: the same code, or the same last letters ("AB") with the school starting the same way.
+function tEloOf(t, code, teams) {
+  const c = tNorm(code), cp = c.split(' '), sch = tNorm(tschool(t, code)).split(' ')[0];
+  return teams.find(x => {
+    const k = tNorm(x.team); if (k === c) return true;
+    const kp = k.split(' ');
+    return cp.length > 1 && kp.length > 1 && kp[kp.length - 1] === cp[cp.length - 1] && (kp[0] === cp[0] || (sch && kp[0] === sch));
+  }) || null;
+}
+// Strength = Elo (unranked teams sit a bit under the lowest ranked one) + how the tournament is going for them.
+function tRatings(t, st) {
+  const src = tXgg(tFmt(t)), teams = (src && src.teams) || [];
+  const base = teams.length ? Math.min(...teams.map(y => y.elo)) - 100 : 1500, R = {}, R0 = {}, ranked = {};
+  for (const x of st) { const m = teams.length ? tEloOf(t, x.code, teams) : null; if (m) ranked[x.code] = m; R0[x.code] = m ? m.elo : base; R[x.code] = R0[x.code] + 40 * (x.w - x.l); }
+  return { R, R0, ranked, src, base };
+}
+const tWinP = (ra, rb) => 1 / (1 + Math.pow(10, (rb - ra) / 400));
+const tPrelims = t => { const done = (t.rounds || []).filter(r => !r.elim).length; return Math.max(+t.prelims || (done > 6 ? done : 6), done); };
+// Plays out the prelims left many times: the round waiting on results with its real pairings, later rounds power-matched.
+function tSim(t, st, R) {
+  const pre = (t.rounds || []).filter(r => !r.elim), open = pre.filter(r => r.pairs.some(p => !p.win));
+  const total = tPrelims(t), left = total - pre.length, n = st.length, idx = {};
+  st.forEach((x, i) => { idx[x.code] = i; });
+  const N = Math.max(300, Math.min(3000, Math.round(2e6 / Math.max(1, n * (left + 1)))));
+  const r = st.map(x => R[x.code] || 1500), spk = st.map(x => x.spkN ? x.spk / x.spkN : 0);
+  const broke = new Float64Array(n), cut = {}, byRec = {};
+  for (let k = 0; k < N; k++) {
+    const w = st.map(x => x.w);
+    for (const rd of open) for (const p of rd.pairs) if (!p.win) { const a = idx[p.aff], b = idx[p.neg]; if (a != null && b != null) Math.random() < tWinP(r[a], r[b]) ? w[a]++ : w[b]++; }
+    for (let j = 0; j < left; j++) {
+      // shortcut: power-matches by record in a random order within a record; ignores side, school and rematch rules
+      const o = [...Array(n).keys()].map(i => [w[i] + Math.random() * 0.9, i]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+      for (let i = 0; i + 1 < n; i += 2) { const a = o[i], b = o[i + 1]; Math.random() < tWinP(r[a], r[b]) ? w[a]++ : w[b]++; }
+      if (n % 2) w[o[n - 1]]++; // the bye
+    }
+    const key = w.map((v, i) => v * 1000 + spk[i] + Math.random() * 0.8), fin = [...Array(n).keys()].sort((a, b) => key[b] - key[a]);
+    const B = Math.min(n, +t.breakSize || tAutoBreak(fin.map(i => ({ w: w[i], l: total - w[i] }))));
+    fin.forEach((i, pos) => { const b = byRec[w[i]] = byRec[w[i]] || [0, 0]; b[1]++; if (pos < B) { b[0]++; broke[i]++; } });
+    if (B) { const cw = w[fin[B - 1]]; cut[cw] = (cut[cw] || 0) + 1; }
+  }
+  const cuts = Object.keys(cut).map(Number);
+  return { N, total, left, open, odds: st.map((x, i) => broke[i] / N), cut, byRec, minCut: Math.min(...cuts), maxCut: Math.max(...cuts) };
+}
+function tSimFor(t, st, R) {
+  const key = [t.id, tPrelims(t), t.breakSize, tFmt(t), JSON.stringify(R), (t.rounds || []).map(r => r.elim ? '' : r.pairs.map(p => p.aff + '/' + p.neg + '/' + p.win).join()).join('|')].join('#');
+  const c = ui.tsim; if (c && c.key === key) return c.v;
+  const v = tSim(t, st, R); ui.tsim = { key, v }; return v;
+}
+const tPctTxt = p => p >= 0.995 ? '99%+' : p > 0 && p < 0.005 ? '<1%' : Math.round(p * 100) + '%';
+const tOddsTd = p => `<td class="tnodds"><span><i style="width:${Math.round(p * 100)}%"></i></span><b>${tPctTxt(p)}</b></td>`;
+
+function tStatsHTML(t, st) {
+  if (!st.length) return '<div class="empty">Stats show up once there are entries or pairings.</div>';
+  const fmt = tFmt(t), RT = tRatings(t, st), sim = tSimFor(t, st, RT.R), me = t.me && st.find(x => x.code === t.me);
+  const src = RT.src, nRanked = Object.keys(RT.ranked).length;
+  const openP = {}; for (const rd of sim.open) for (const p of rd.pairs) if (!p.win) { const pa = tWinP(RT.R[p.aff] || 1500, RT.R[p.neg] || 1500); openP[p.aff] = [pa, p.neg]; openP[p.neg] = [1 - pa, p.aff]; }
+  const rows = st.map((x, i) => {
+    const p = sim.odds[i], here = openP[x.code], maxW = x.w + sim.left + (here ? 1 : 0);
+    return { x, p, here, out: p === 0 && sim.N && maxW < sim.minCut, lock: p === 1 && x.w > sim.maxCut, rank: i + 1 };
+  });
+  const alive = rows.filter(r => !r.out).sort((a, b) => b.p - a.p || a.rank - b.rank), out = rows.filter(r => r.out);
+  const B = +t.breakSize || tBreak(t, st);
+  const cutK = Object.keys(sim.cut).map(Number).sort((a, b) => b - a), cutMax = Math.max(1, ...Object.values(sim.cut));
+  const recK = Object.keys(sim.byRec).map(Number).sort((a, b) => b - a);
+  const rankedRows = rows.filter(r => RT.ranked[r.x.code]).sort((a, b) => RT.ranked[a.x.code].rank - RT.ranked[b.x.code].rank);
+  // how often the stronger team (by Elo coming in) has won so far
+  let fav = 0, favN = 0;
+  for (const r of (t.rounds || []).filter(r => !r.elim)) for (const p of r.pairs) if (p.win && RT.R0[p.aff] !== RT.R0[p.neg]) { favN++; if ((p.win === 'A') === (RT.R0[p.aff] > RT.R0[p.neg])) fav++; }
+  const srcNote = !src ? 'Getting Extinction.GG rankings…' : src.error ? `Rankings unavailable (${esc(src.error)}), so every team starts even.` : `${nRanked} of ${st.length} entries are in Extinction.GG’s top ${src.teams.length}. Elo from <a href="${esc(src.source || 'https://extinction.gg')}" target="_blank" rel="noopener">Extinction.GG</a>.`;
+  return `<div class="row tnstatbar">
+      <label class="lbl">Prelims <input id="tnPrelims" type="number" min="1" max="12" value="${sim.total}" style="width:60px"></label>
+      <label class="lbl">Rankings <select id="tnFmt">${T_FMTS.map(([k, n]) => `<option value="${k}" ${k === fmt ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <span class="note">${srcNote}</span></div>
+    ${me ? (() => { const r = rows.find(y => y.x.code === me.code); return `<div class="tnme"><b>${esc(me.code)}</b> is ${me.w}–${me.l}${r.out ? ' and can’t reach the break anymore.' : r.lock ? ' and is in the break.' : `: <b>${tPctTxt(r.p)}</b> to break`}${r.here ? `, <b>${tPctTxt(r.here[0])}</b> to win this round against ${esc(r.here[1])}` : ''}.</div>`; })() : ''}
+    <div class="tngrid">
+    <div class="tncardx"><div class="lbl">What it takes to break${B ? ` · top ${B}` : ''}</div>
+      ${cutK.length ? `<p class="note">The last team in finished on:</p>${cutK.map(k => tBar(`${k}–${sim.total - k}`, sim.cut[k], cutMax, tPctTxt(sim.cut[k] / sim.N))).join('')}
+        <div class="lbl" style="margin-top:10px">Chance to break by final record</div>
+        ${recK.filter(k => sim.byRec[k][1] / sim.N > 0.05).map(k => tBar(`${k}–${sim.total - k}`, sim.byRec[k][0], sim.byRec[k][1], tPctTxt(sim.byRec[k][0] / sim.byRec[k][1]))).join('')}` : '<div class="empty">Not enough teams to break.</div>'}</div>
+    <div class="tncardx"><div class="lbl">This round${sim.open[0] ? ' · ' + esc(sim.open[0].name) : ''}</div>
+      ${sim.open.length ? `<table class="tntab"><tbody>${sim.open.flatMap(rd => rd.pairs.filter(p => !p.win)).map(p => { const pa = openP[p.aff][0]; return `<tr class="${p.aff === t.me || p.neg === t.me ? 'mine' : ''}"><td>${tTeam(t, p.aff)}</td><td class="tnvs"><span class="tnsplit"><i style="width:${Math.round(pa * 100)}%"></i></span><b>${Math.round(pa * 100)}–${100 - Math.round(pa * 100)}</b></td><td>${tTeam(t, p.neg)}</td></tr>`; }).join('')}</tbody></table>`
+        : '<div class="empty">No round is waiting on results.</div>'}
+      ${favN ? `<p class="note">The team ranked higher coming in has won ${tpct(fav, favN)} of ${favN} decided prelims.</p>` : ''}</div>
+    <div class="tncardx"><div class="lbl">Top teams here</div>
+      ${rankedRows.length ? `<table class="tntab"><thead><tr><th>Rank</th><th>Team</th><th>Elo</th><th>Here</th><th>Break</th></tr></thead><tbody>${rankedRows.slice(0, 12).map(r => { const m = RT.ranked[r.x.code]; return `<tr class="${r.x.code === t.me ? 'mine' : ''}"><td>#${m.rank}</td><td>${tTeam(t, r.x.code)}${m.bids ? ` <span class="lbl">${m.bids} bid${m.bids === 1 ? '' : 's'}</span>` : ''}</td><td>${m.elo}</td><td>${r.x.w}–${r.x.l}</td>${r.out ? '<td>Out</td>' : tOddsTd(r.p)}</tr>`; }).join('')}</tbody></table>`
+        : `<div class="empty">${src && !src.error ? 'None of the ranked teams are entered here.' : 'Ranked teams show here once the rankings load.'}</div>`}</div>
+    <div class="tncardx"><div class="lbl">Teams that are out · ${out.length}</div>
+      ${out.length ? `<p class="note">Even winning every round left can’t get them to the break.</p><div class="tnoutl">${out.map(r => `<span>${tTeam(t, r.x.code)} <span class="lbl">${r.x.w}–${r.x.l}</span></span>`).join('')}</div>` : '<div class="empty">Everyone can still break.</div>'}</div>
+    ${tArgsHTML(t, st)}
+    <div class="tncardx wide"><div class="lbl">Break odds · ${sim.left ? `${sim.left} prelim${sim.left === 1 ? '' : 's'} left` : sim.open.length ? 'last round out' : 'prelims done'}</div>
+      <table class="tntab tnoddst"><thead><tr><th>#</th><th>Team</th><th>Record</th><th>Elo</th><th>Break</th><th>This round</th></tr></thead><tbody>
+      ${alive.map(r => `<tr class="${r.x.code === t.me ? 'mine' : ''}"><td>${r.rank}</td><td>${tTeam(t, r.x.code)} <span class="lbl">${esc(r.x.school)}</span></td><td><b>${r.x.w}–${r.x.l}</b></td><td>${RT.ranked[r.x.code] ? RT.ranked[r.x.code].elo : '<span class="lbl">–</span>'}</td>${r.lock ? '<td class="tnodds"><b>In</b></td>' : tOddsTd(r.p)}<td>${r.here ? `${tPctTxt(r.here[0])} <span class="lbl">vs ${esc(r.here[1])}</span>` : ''}</td></tr>`).join('')}
+      </tbody></table>
+      <p class="note">Podium plays out the rest of the prelims ${sim.N.toLocaleString()} times: the round waiting on results with its real pairings, later rounds power-matched by record. Each round’s winner is drawn from the two teams’ Elo, moved 40 points for every win or loss here. Ties at the line go to speaks. No Claude is used.</p></div>
+    </div>
+    ${tTrendHTML(t, st)}
+    <h3 class="tnh3">Team view</h3>
+    ${tMatchHTML(t, st)}`;
+}
+// What the field reads, from the Scouting sheets' rows for the teams entered here (and their openCaselist 2NRs).
+function tArgsHTML(t, st) {
+  if (typeof scNegStats !== 'function') return '';
+  const codes = new Set(st.map(x => tNorm(x.code))), seen = new Set(), rows = [];
+  for (const s of S.scouts || []) for (const r of s.teams || []) { const k = tNorm(r.code); if (k && codes.has(k) && !seen.has(k) && !r.gone) { seen.add(k); rows.push(r); } }
+  if (!rows.length) return `<div class="tncardx"><div class="lbl">Argument trends</div><div class="empty">Scout this field to see what it reads: Scouting → New scouting sheet fills in these teams.</div><button class="link" data-tn="toscout">Open Scouting</button></div>`;
+  const neg = scNegStats(rows), aff = scAffStats(rows), nr = {};
+  for (const r of rows) for (const [n, c] of (r.cl && r.cl.twoNR) || []) nr[n] = (nr[n] || 0) + c;
+  const nrL = Object.entries(nr).sort((a, b) => b[1] - a[1]).slice(0, 5), ty = Object.entries(neg.types).sort((a, b) => b[1] - a[1]);
+  const top = (gs, n) => gs.slice(0, n).map(g => tBar(esc(g.name), g.rows.length, rows.length, `${g.rows.length} team${g.rows.length === 1 ? '' : 's'}`)).join('');
+  return `<div class="tncardx"><div class="lbl">Argument trends · ${rows.length} of ${st.length} teams scouted</div>
+    ${neg.groups.length ? `<div class="lbl">Neg positions</div>${top(neg.groups, 6)}` : ''}
+    ${ty.length ? `<div class="lbl" style="margin-top:8px">Neg by kind</div>${ty.map(([k, v]) => tBar(esc(k), v, neg.total, tpct(v, neg.total))).join('')}` : ''}
+    ${aff.groups.length ? `<div class="lbl" style="margin-top:8px">Affs</div>${top(aff.groups, 6)}` : ''}
+    ${nrL.length ? `<div class="lbl" style="margin-top:8px">2NRs on openCaselist</div>${nrL.map(([n, c]) => tBar(esc(n), c, nrL[0][1], c + '×')).join('')}` : ''}
+    <button class="link" data-tn="toscout">Open Scouting</button></div>`;
+}
+
 // Season: your team in every tournament: record by side, judge and opponent, speaks, and the positions on your flows.
 function tSeasonHTML() {
   const rows = [];
@@ -688,6 +822,7 @@ document.addEventListener('click', e => {
   const act = a.dataset.tn;
   if (act === 'new') return tEdit();
   if (act === 'manage') return openManage('tourns');
+  if (act === 'toscout') return go('scout');
   if (act === 'showarch') { tu.showArch = !tu.showArch; return renderTourn(); }
   if (act === 'archpast') { const today = ymd(new Date()), old = tourns().filter(x => !x.archived && (x.end || x.date) && (x.end || x.date) < today);
     return undoable(`Archived ${old.length} past tournament${old.length === 1 ? '' : 's'}`, ['tourns'], () => { old.forEach(x => { x.archived = true; }); if (old.some(x => x.id === tu.id)) tu.id = ''; renderTourn(); }); }
@@ -713,6 +848,8 @@ document.addEventListener('change', e => {
   if (ui.view !== 'tourn') return; const t = tcur();
   if (e.target.id === 'tnBreak' && t) { t.breakSize = e.target.value; t.bracket = { wins: {} }; save(); return tRepaint(); }
   if (e.target.id === 'tnWho') { tu.who = e.target.value; return tRepaint(); }
+  if (e.target.id === 'tnPrelims' && t) { t.prelims = Math.max(1, Math.min(12, +e.target.value || 0)) || ''; save(); return tRepaint(); }
+  if (e.target.id === 'tnFmt' && t) { t.xggFmt = e.target.value; save(); return tRepaint(); }
   const pi = e.target.closest && e.target.closest('[data-tpi]');
   if (pi && t) {
     const p = (t.prep || []).find(x => x.id === pi.dataset.tpi); if (!p) return;
