@@ -25,6 +25,7 @@ const SELFTEST = !!process.env.PODIUM_SELFTEST;
 const DESKTOP = process.env.PODIUM_SHELL === 'electron';
 const BACKUPS = path.join(DATA, 'backups');
 const STATE_FILE = path.join(DATA, 'state.json');
+const WS_DIR = path.join(DATA, 'ws');
 const TOKEN_FILE = path.join(DATA, 'google-token.json');
 const CRED_FILE = path.join(ROOT, 'google-credentials.json');
 const REDIRECT = `${ORIGIN}/oauth/callback`;
@@ -734,6 +735,21 @@ async function handleApi(req, res, u) {
 
   // tests only (trial starts and the test suite): an error outside any request, which must be noted, not fatal
   if (SELFTEST && p === '/api/selftest/throw' && m === 'POST') { setTimeout(() => { throw new Error('selftest: an error outside a request'); }); return send(res, 200, { ok: true }); }
+  // A team workspace (workspaces.js) keeps its own data in data/ws/<id>.json; your settings stay in state.json for all of them.
+  const wsId = p === '/api/state' ? u.searchParams.get('ws') || '' : '';
+  if (wsId) {
+    if (!/^[a-z0-9]{6,40}$/.test(wsId)) return send(res, 400, { error: 'Bad workspace' });
+    const f = path.join(WS_DIR, wsId + '.json');
+    if (m === 'GET') { const st = readJSON(f, {}) || {}; st.settings = loadState().settings || {}; st._rev = st._rev || 0; return send(res, 200, st); }
+    if (m === 'DELETE') { try { fs.unlinkSync(f); } catch { } return send(res, 200, { ok: true }); }
+    const b = await readBody(req), cur = readJSON(f, {}) || {}, rev = cur._rev || 0;
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
+    if (Number.isFinite(b._rev) && b._rev !== rev && !u.searchParams.has('force')) { cur.settings = loadState().settings || {}; cur._rev = rev; return send(res, 409, { error: 'conflict', rev, state: cur }); }
+    if (b.settings) { const st = loadState(); if (JSON.stringify(st.settings || {}) !== JSON.stringify(b.settings)) { st.settings = b.settings; saveState(st); } }
+    delete b.settings; b._rev = rev + 1;
+    fs.mkdirSync(WS_DIR, { recursive: true }); if (fs.existsSync(f)) fs.copyFileSync(f, f + '.bak');
+    writeJSON(f, b); return send(res, 200, { ok: true, rev: b._rev });
+  }
   if (p === '/api/state' && m === 'GET') { const st = loadState(); st._rev = stateRev(); return send(res, 200, st); }
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) {
     const b = await readBody(req);
