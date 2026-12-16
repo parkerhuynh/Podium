@@ -1835,3 +1835,17 @@ html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin-bottom:-16px
 .tkfx{position:absolute;top:18px;right:22px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:22px;cursor:pointer;opacity:0;transition:opacity .3s}
 .tkfocus.moved .tkfx,.tkfx:focus-visible{opacity:1}
 @media (prefers-reduced-motion:reduce){.tkfbg i,.tkfring,.tkforbit{animation:none}.tkfarc{transition:none}}
+/* Tournaments → Stats (tStatsHTML in tourn.js) */
+.tnstatbar{gap:14px;flex-wrap:wrap;align-items:center}
+.tnme{margin:10px 0 4px;padding:10px 14px;border-left:3px solid var(--accent);background:var(--accent-bg);font-size:14px}
+.tnodds{white-space:nowrap}
+.tnodds>span{display:inline-block;width:90px;height:8px;margin-right:8px;vertical-align:middle;background:color-mix(in srgb,var(--fg) 10%,transparent);border-radius:4px;overflow:hidden}
+.tnodds>span>i{display:block;height:100%;background:var(--accent)}
+.tnodds>b{font:12px var(--mono)}
+.tnvs{text-align:center;white-space:nowrap}
+.tnsplit{display:inline-block;width:80px;height:8px;margin-right:6px;vertical-align:middle;border-radius:4px;overflow:hidden;background:var(--neg,#c0392b)}
+.tnsplit>i{display:block;height:100%;background:var(--aff,#2a6fdb)}
+.tnvs>b{font:11px var(--mono)}
+.tnoutl{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px}
+.tnoddst td{vertical-align:middle}
+.tnh3{margin:26px 0 6px;font-size:15px}
