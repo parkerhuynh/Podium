@@ -32,7 +32,7 @@ test('first launch loads with no script errors', { skip }, async () => {
 });
 
 test('every page opens with no script errors', { skip }, async () => {
-  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', showMap: true } });
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', showMap: true } });
   const errs = [];
   const { ctx, page } = await open(e => errs.push(e));
   await page.goto(P.home());

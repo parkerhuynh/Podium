@@ -51,7 +51,7 @@ test('Card library sorts cards and narrows by facet', async () => {
 let chromium = null;
 try { ({ chromium } = require('playwright')); } catch { }
 test('the folder in Card search, Docs, Flow and the Card library', { skip: !chromium && 'Playwright isn’t installed' }, async () => {
-  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', navPin: true, searchFolders: [dir] } });
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', navPin: true, searchFolders: [dir] } });
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   const errs = [];
   try {
@@ -119,7 +119,7 @@ test('the folder in Card search, Docs, Flow and the Card library', { skip: !chro
 
 test('tournament mode on a phone: timer on top, tabs, the paradigm as text, Today in the tab bar', { skip: !chromium && 'Playwright isn’t installed' }, async () => {
   const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'T' },
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'T' },
     tourns: [{ id: 't1', name: 'Glenbrooks', date: today, me: 'Podium AB', teams: [], rounds: [{ name: 'Round 3', pairs: [{ aff: 'Podium AB', neg: 'Lincoln CD', judge: 'Jane Doe', room: '204' }] }] }],
     paradigms: { 'jane doe': { name: 'Jane Doe', text: 'Tech over truth.\nNo new 2AR arguments.', at: Date.now() } } });
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}), errs = [];
