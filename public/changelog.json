@@ -1,4 +1,9 @@
 [
+  { "v": "3.1.12", "date": "2026-12-16", "items": [
+    "Page colors: Plan is green and Round is blue, in the sidebar and on the pages, and every page (Flow and Docs too) has a stronger color gradient at the top.",
+    "Buttons stay the default blue. To color them with each page's color, choose Settings → Look → Page buttons → Page color.",
+    "Docs: the card bar's arrow always sits at the left of the bar. ▾ puts the bar down, and ▴ brings it back."
+  ] },
   { "v": "3.1.11", "date": "2026-12-15", "items": [
     "Docs: an arrow on the card bar puts it away (▾) and brings it back (▴ Card bar). Podium remembers your choice, and Doc → Card bar under the doc does the same.",
     "Card search: previews show the highlighted words with their emphasis boxes, bold and underline.",

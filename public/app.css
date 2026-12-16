@@ -1634,8 +1634,8 @@ html[data-theme=dark] #v-flow.fs-excel .fgrid thead th,html[data-theme=dark] #v-
 
 /* A little color (Settings → Look → Color, on unless you pick black and white): each sidebar group gets its own icon
    color, and solid buttons and picked options use your accent color. */
-html.tint .nav .v[data-g="0"]{--gc:var(--c0)}html.tint .nav .v[data-g="1"]{--gc:var(--c2)}html.tint .nav .v[data-g="2"]{--gc:var(--c3)}
-html.tint .nav .v[data-g="3"]{--gc:var(--c1)}html.tint .nav .v[data-g="4"]{--gc:var(--c4)}html.tint .nav .v[data-g="-1"]{--gc:var(--accent)}
+html.tint .nav .v[data-g="0"]{--gc:var(--c1)}html.tint .nav .v[data-g="1"]{--gc:var(--c2)}html.tint .nav .v[data-g="2"]{--gc:var(--c3)}
+html.tint .nav .v[data-g="3"]{--gc:var(--c0)}html.tint .nav .v[data-g="4"]{--gc:var(--c4)}html.tint .nav .v[data-g="-1"]{--gc:var(--accent)}
 html.tint .nav .v .ic{color:var(--gc);stroke:var(--gc)}
 html.tint .nav .v.on{box-shadow:inset 3px 0 0 var(--gc)}
 html.tint .btn.solid{background:var(--accent);border-color:var(--accent);color:#fff}
