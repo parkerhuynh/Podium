@@ -28,7 +28,8 @@ concurrency:
 
 jobs:
   test:
-    name: Tests (${{ matrix.os }}, Node ${{ matrix.node }})
+    # the name is what the "Protect main" ruleset requires: ubuntu Node 20, ubuntu Node 22, windows Node 22
+    name: ${{ startsWith(matrix.os, 'ubuntu') && 'ubuntu' || startsWith(matrix.os, 'windows') && 'windows' || 'macos' }} Node ${{ matrix.node }}
     strategy:
       fail-fast: false
       matrix:

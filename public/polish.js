@@ -345,7 +345,7 @@
     function show(f, stay) {
       if (!box) {
         box = document.createElement('div'); box.id = 'zoomBub'; box.setAttribute('role', 'status');
-        box.addEventListener('mouseenter', () => clearTimeout(hideT)); box.addEventListener('mouseleave', () => { hideT = setTimeout(() => box.classList.add('small'), 2500); });
+        box.addEventListener('mouseenter', () => clearTimeout(hideT)); box.addEventListener('mouseleave', () => { hideT = setTimeout(fade, 2500); });
         document.body.appendChild(box);
       }
       const off = Math.abs(f - 1) > 0.005;
@@ -353,8 +353,11 @@
       box.querySelector('[data-z="0"]').onclick = () => set(1);
       box.querySelector('[data-z="-"]')?.addEventListener('click', step(-1)); box.querySelector('[data-z="+"]')?.addEventListener('click', step(1));
       box.querySelector('.zbpct').onclick = () => box.classList.remove('small');
-      box.hidden = !off && !!stay; box.classList.toggle('small', !!stay && off);
-      clearTimeout(hideT); if (!stay) hideT = setTimeout(() => { if (off) box.classList.add('small'); else box.hidden = true; }, 3000);
+      box.hidden = !off && !!stay; box.classList.toggle('small', !!stay && off); box.classList.remove('fade');
+      clearTimeout(hideT); hideT = setTimeout(fade, 3000); // fades away; ⌘− / ⌘= / ⌘0 bring it back
+    }
+    function fade() {
+      box.classList.add('fade'); hideT = setTimeout(() => { box.hidden = true; box.classList.remove('fade'); }, 600);
     }
     let lastW = win();
     addEventListener('resize', async () => {
