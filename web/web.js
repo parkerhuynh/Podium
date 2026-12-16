@@ -196,12 +196,14 @@ async function route(url, init) {
         if (!/^[a-z0-9]{6,40}$/.test(ws)) return fail('Bad workspace', 400);
         if (m === 'GET') { const st = (await kvGet('ws:' + ws)) || {}; st.settings = ((await kvGet('state')) || {}).settings || {}; return json(st); }
         if (m === 'DELETE') { await idb('kv', 'readwrite', s => s.delete('ws:' + ws)); return json({ ok: true }); }
-        const b = await bodyJSON(init);
+        let b = await bodyJSON(init);
+        if (q('patch') !== null) b = Object.assign((await kvGet('ws:' + ws)) || {}, b); // a closing tab's changed parts only
         if (b.settings) { const st = (await kvGet('state')) || {}; st.settings = b.settings; await kvSet('state', st); }
         delete b.settings; await kvSet('ws:' + ws, b); return json({ ok: true });
       }
       if (m === 'GET') return json((await kvGet('state')) || {});
-      await bkTake('daily'); await kvSet('state', await bodyJSON(init)); return json({ ok: true });
+      const b = await bodyJSON(init);
+      await bkTake('daily'); await kvSet('state', q('patch') !== null ? Object.assign((await kvGet('state')) || {}, b) : b); return json({ ok: true });
     }
     // daily backups, in this browser too (see server.js backupState)
     case '/api/backups': return json({ dir: 'this browser', web: true, items: await bkList() });

@@ -58,25 +58,29 @@ function teamStop() {
   const k = teamKey(); shareSend(k, { t: 'bye' }); SH.codes.delete(k);
   S.settings.teamCode = ''; TM.code = ''; TM.shadow = null; save(); try { localStorage.removeItem('podium-team-shadow'); } catch { } paintTeam();
 }
-// Every second: send what changed here.
+// Every second: send what changed here. Offline, a change is still stamped with when you made it (and a delete with
+// when you deleted), so once you're back your partner's newer edits still beat your older ones, and the other way round.
 setInterval(() => {
   if (teamCode() && TM.code !== teamCode()) teamStart();
-  if (!TM.code || !SH.up || !SH.codes.has(teamKey())) return;
-  const me = shareName(), now = Date.now(); let any = false;
-  S.teamDel = S.teamDel || {};
+  if (!TM.code) return;
+  const online = SH.up && SH.codes.has(teamKey()), me = shareName(), now = Date.now(); let any = false, stamped = false;
+  S.teamDel = S.teamDel || {}; TM.st = TM.st || {};
   for (const c of teamCols()) {
-    const sh = TM.shadow[c.k] = TM.shadow[c.k] || {}, seen = new Set(), send = [];
+    const sh = TM.shadow[c.k] = TM.shadow[c.k] || {}, seen = new Set(), send = [], td = S.teamDel[c.k] = S.teamDel[c.k] || {};
     for (const it of c.get()) {
       if (!c.keep(it)) continue; seen.add(it.id);
       const sig = tmSig(c, it); if (sh[it.id] === sig) continue;
-      tmStamp(it, tmPrev[c.k + it.id], me, now); it.by = me; it.byAt = now; it.u = now;
+      if (TM.st[c.k + it.id] !== sig) { tmStamp(it, tmPrev[c.k + it.id], me, now); it.by = me; it.byAt = now; it.u = now; TM.st[c.k + it.id] = sig; stamped = true; }
+      if (!online) continue;
       sh[it.id] = sig; tmPrev[c.k + it.id] = JSON.parse(JSON.stringify(it)); send.push(tmClean(c, it));
     }
     const gone = Object.keys(sh).filter(id => !seen.has(id));
+    if (!online) { for (const id of gone) if (!td[id]) { td[id] = now; stamped = true; } continue; }
     if (send.length) { shareSend(teamKey(), { t: 'tm', col: c.k, items: send }); any = true; }
-    if (gone.length) { const ids = {}; for (const id of gone) { ids[id] = now; delete sh[id]; (S.teamDel[c.k] = S.teamDel[c.k] || {})[id] = now; } shareSend(teamKey(), { t: 'tdel', col: c.k, ids }); any = true; }
+    if (gone.length) { const ids = {}; for (const id of gone) { ids[id] = td[id] || now; delete sh[id]; td[id] = ids[id]; } shareSend(teamKey(), { t: 'tdel', col: c.k, ids }); any = true; }
   }
-  if (any) { tmSaveShadow(); save(); }
+  if (any) tmSaveShadow();
+  if (any || stamped) save();
 }, 1000);
 
 // From your partner.
