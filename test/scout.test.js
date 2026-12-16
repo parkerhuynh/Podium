@@ -63,18 +63,32 @@ test('scouting: import both sides, stats, done marks and Excel round trip', { sk
   assert.deepEqual(aff, { total: 4, unique: 2, adv: 7, avg: 2.3, shared: [['Single-Payer', 2]], advShared: [['Coverage', 2]] });
 
   // the page: typing in a cell, Done toggles, stats view
-  await page.evaluate(() => { scu.side = "neg"; scu.stats = false; renderScout(); });
+  await page.evaluate(() => { scu.side = "neg"; scu.show = "all"; scu.overall = false; renderScout(); });
   const cell = page.locator('#v-scout tr[data-scr] [data-scf="npos"]').first();
   await cell.click(); await page.keyboard.press('End'); await page.keyboard.type(', Cap K');
   await page.waitForFunction(() => S.scouts[0].teams.some(r => /Cap K$/.test(r.npos)));
   const before = await page.evaluate(() => S.scouts[0].teams.filter(r => r.ndone).length);
   await page.locator('#v-scout .scdone').first().click();
   assert.equal(await page.evaluate(() => S.scouts[0].teams.filter(r => r.ndone).length), before + 1);
-  await page.click('#v-scout [data-sc="stats"]');
+  assert.equal(await page.locator('#v-scout [data-sc="stats"]').count(), 0, 'no Stats button up top any more');
+  assert.doesNotMatch(await page.textContent('#v-scout .tnhead'), /schools/, 'schools are tags, not a stat');
+  assert.ok(await page.locator('#v-scout .sctab td.sch .chip.scsch').count() > 0, 'school shown as a tag');
+  assert.ok(await page.locator('#v-scout .sctab td.sccode [data-sc="prof"]').count() > 0, 'team code is a profile link');
+  await page.click('#v-scout [data-seg="scshow"] [data-v="stats"]');
   assert.ok(await page.isVisible('#v-scout .scstats'));
   assert.match(await page.textContent('#v-scout #scBody'), /Teams reading the same new position/);
   await page.click('#v-scout [data-seg="scside"] [data-v="aff"]');
   assert.match(await page.textContent('#v-scout #scBody'), /Similar advantages/);
+  await page.click('#v-scout [data-seg="scside"] [data-v="all"]');
+  assert.match(await page.textContent('#v-scout #scBody'), /Most-read neg positions[\s\S]*Most-read affs[\s\S]*Schools/);
+  assert.match(await page.textContent('#v-scout #scBody'), /neg scouted/);
+  await page.click('#v-scout [data-seg="scshow"] [data-v="all"]');
+  assert.equal(await page.locator('#v-scout [data-seg="scside"] [data-v="all"]').count(), 0, 'Overall only in Stats');
+  await page.click('#v-scout [data-seg="scside"] [data-v="neg"]');
+  // double-click a code to edit it
+  await page.locator('#v-scout td.sccode').first().dblclick();
+  assert.equal(await page.evaluate(() => document.activeElement.matches('td.sccode[contenteditable]')), true);
+  await page.evaluate(() => document.activeElement.blur());
 
   // Excel out, then back in as a new sheet
   await page.click('#v-scout [data-sc="export"]');
@@ -105,6 +119,7 @@ test('tournaments archive, workspace switcher at the bottom, tracker focus mode'
   await page.click('#v-tourn [data-tn="archpast"]');
   await page.waitForFunction(() => S.tourns.find(x => x.id === 'old1').archived === true && !S.tourns.find(x => x.id === 'new1').archived);
   assert.equal(await page.locator('#v-tourn [data-tnopen="old1"]').count(), 0, 'archived one is hidden');
+  assert.match(await page.textContent('#v-tourn [data-tn="showarch"]'), /^Past \(1\)$/);
   await page.click('#v-tourn [data-tn="showarch"]');
   assert.equal(await page.locator('#v-tourn [data-tnopen="old1"].tnarch').count(), 1, 'shown again, dimmed');
   await page.click('#v-tourn [data-tnopen="old1"]');
@@ -149,6 +164,13 @@ test('tournament Stats: break odds, teams out, Elo match, combined tabs', { skip
   assert.equal(r.odds['Elm AB'], 0);
   assert.deepEqual(r.outs, ['Aspen AB', 'Birch CD', 'Cedar CD', 'Elm AB']);
   assert.ok(r.me && r.team, 'break odds table and team view on the Stats tab');
+  assert.match(await page.textContent('#v-tourn .tntop'), /Top teams here\s*#1 Maple AB/, 'top teams attending listed up top');
+  // remove an added entry
+  await page.click('#v-tourn [data-tn="entries"]');
+  await page.click('#drawer [data-tnent="7"]');
+  assert.equal(await page.evaluate(() => S.tourns[0].teams.some(x => x.code === 'Cedar CD')), false, 'entry removed');
+  assert.equal(await page.locator('#drawer [data-tnent]').count(), 7, 'the list stays open, one shorter');
+  await page.evaluate(() => closeDrawer());
   assert.deepEqual(errs, []);
 });
 
