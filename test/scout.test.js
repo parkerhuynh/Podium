@@ -112,6 +112,10 @@ test('tournaments archive, workspace switcher at the bottom, tracker focus mode'
   assert.equal(await page.evaluate(() => S.tourns.find(x => x.id === 'old1').archived), false, 'unarchive');
 
   assert.equal(await page.evaluate(() => !!document.querySelector('.nav .navfoot #wsBtn')), true, 'switcher sits in the sidebar footer');
+  await page.click('#wsBtn');
+  const menu = await page.evaluate(() => { const m = document.querySelector('#wsMenu'), b = document.querySelector('#wsBtn'); return m && m.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1 && m.getBoundingClientRect().top >= 0; });
+  assert.equal(menu, true, 'clicking it opens the menu above it, on screen');
+  await page.keyboard.press('Escape');
 
   await page.evaluate(() => { go('tracker'); startTimer('Cut cards', cats()[0].id); });
   await page.click('#tFocus');

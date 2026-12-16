@@ -837,7 +837,7 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .tnstat.me{border-color:var(--accent,#0a84ff)}
 .tnhead .grow{flex:1}
 .tnpane{margin-top:12px}
-.tnadd{gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.tnadd{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
 .tnround{border:1px solid color-mix(in srgb,var(--fg) 20%,transparent);padding:10px 12px;margin-bottom:12px}
 .tnrh{display:flex;gap:10px;align-items:center;margin-bottom:6px}
 .tnrh .grow{flex:1}
