@@ -5,13 +5,13 @@
 
 # Podium
 
-A complete workspace for all debate related needs. A to-do list, calendar, debate research map and work tracker in one cohesive app perfect for before, after, and during tournament day.
+A complete workspace for all debate related needs.
 
 It runs on your own computer. Your data stays in the `data/` folder.
 
 ## Download
 
-Get the app from the [latest release](https://github.com/parkerhuynh/Podium/releases/latest). Nothing else to install: no Node.js, no Terminal.
+Get the app from the [latest release](https://github.com/parkerhuynh/Podium/releases/latest).
 
 - **Mac with an Apple chip (M1 or newer):** [Podium-mac-arm64.dmg](https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-arm64.dmg)
 - **Older Intel Mac:** [Podium-mac-x64.dmg](https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-x64.dmg)
