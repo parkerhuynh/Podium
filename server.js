@@ -1441,6 +1441,30 @@ function xggParse(html) {
   }
   return out;
 }
+// One team's season on Extinction.GG (its match history page): each round's side and whether they won.
+function xggRecParse(html, self) {
+  const tx = x => String(x || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').trim(), me = tx(self).toLowerCase();
+  const rounds = [];
+  for (const c of String(html || '').split('class="round-anchor').slice(1)) {
+    const title = tx((c.match(/card-title">([\s\S]*?)<\/h5>/) || [])[1]), sub = (c.match(/card-subtitle">([\s\S]*?)<\/h6>/) || [])[1] || '';
+    const sides = [...sub.matchAll(/>([^<]*)<\/a>\s*\((aff|neg)\)/g)].map(m => [tx(m[1]).toLowerCase(), m[2]]);
+    const mine = sides.find(x => x[0] === me) || null, won = (c.match(/Winner:\s*(Aff|Neg)/i) || [])[1];
+    if (!mine || !won) continue; // byes and rounds without a decision
+    rounds.push({ title, side: mine[1], win: won.toLowerCase() === mine[1], elim: !/Round \d+$/.test(title) });
+  }
+  const rec = f => { const r = rounds.filter(f), w = r.filter(x => x.win).length; return [w, r.length - w]; };
+  return { rounds, all: rec(() => true), aff: rec(x => x.side === 'aff'), neg: rec(x => x.side === 'neg'), elims: rec(x => x.elim) };
+}
+const xggRecCache = new Map();
+async function xggRecord(url) {
+  const m = String(url || '').match(/^https:\/\/extinction\.gg(\/[A-Za-z]+\d{4}\/match_history\/[^?#]+)$/); if (!m) return { error: 'Not an Extinction.GG team page' };
+  const hit = xggRecCache.get(m[1]); if (hit && Date.now() - hit.t < 6 * 3600_000) return hit.v;
+  let r; try { r = await fetch((process.env.XGG_BASE || 'https://extinction.gg') + m[1], { headers: { 'User-Agent': 'Podium (debate app)', Accept: 'text/html' }, signal: AbortSignal.timeout(20000) }); }
+  catch { return { error: 'Couldn’t reach Extinction.GG.' }; }
+  if (!r.ok) return { error: `Extinction.GG answered ${r.status}` };
+  const v = { ...xggRecParse(await r.text(), decodeURIComponent(m[1].split('/').pop())), source: url };
+  xggRecCache.set(m[1], { t: Date.now(), v }); return v;
+}
 async function xggTop(fmt) {
   if (!XGG_FMT[fmt]) return { error: 'Pick a format' };
   const key = fmt + xggSeason(), hit = xggCache.get(key); if (hit && Date.now() - hit.t < 6 * 3600_000) return hit.v;
@@ -1499,6 +1523,7 @@ async function clRoute(p, m, u, req, res) {
   if (p === '/api/caselist/lists' && m === 'GET') { try { return send(res, 200, await clLiveLists()); } catch { return send(res, 200, { error: 'Couldn’t reach openCaselist.' }); } }
   if (p === '/api/caselist/recent' && m === 'GET') return send(res, 200, await clRecent(u.searchParams.get('list')));
   if (p === '/api/caselist/live' && m === 'GET') return send(res, 200, await clLive(u.searchParams.get('q'), u.searchParams.get('shard')));
+  if (p === '/api/caselist/record' && m === 'GET') return send(res, 200, await xggRecord(u.searchParams.get('url')));
   if (p === '/api/caselist/top' && m === 'GET') return send(res, 200, await xggTop(u.searchParams.get('fmt') || 'HSPolicy'));
   if (p === '/api/caselist/schools' && m === 'GET') return send(res, 200, await clSchools(u.searchParams.get('list')));
   if (p === '/api/caselist/teams' && m === 'GET') return send(res, 200, await clTeams(u.searchParams.get('list'), u.searchParams.get('school')));

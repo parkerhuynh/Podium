@@ -164,7 +164,7 @@ test('tournament Stats: break odds, teams out, Elo match, combined tabs', { skip
   assert.equal(r.odds['Elm AB'], 0);
   assert.deepEqual(r.outs, ['Aspen AB', 'Birch CD', 'Cedar CD', 'Elm AB']);
   assert.ok(r.me && r.team, 'break odds table and team view on the Stats tab');
-  assert.match(await page.textContent('#v-tourn .tntop'), /Top teams here\s*#1 Maple AB/, 'top teams attending listed up top');
+  assert.deepEqual(await page.$$eval('#v-tourn .tntop tbody tr', trs => trs.map(tr => [...tr.cells].slice(0, 4).map(td => td.textContent.trim()))), [['#1', 'Maple AB', 'Maple High', '2100']], 'top teams attending, as a table');
   // remove an added entry
   await page.click('#v-tourn [data-tn="entries"]');
   await page.click('#drawer [data-tnent="7"]');
@@ -206,4 +206,56 @@ test('speaking streak bar fills left to right from the streak’s first day', { 
   });
   assert.deepEqual(r.cls, ['on', 'on', 'on', ...Array(11).fill('fut')]);
   assert.deepEqual(r.empty, ['td', ...Array(13).fill('fut')], 'no streak: today is the first square');
+});
+
+test('4.2.8: aff columns, fill-in sheets, partner chat pop-up, tracker rename, event picker', { skip }, async () => {
+  // Aff starts with one aff; #2 can be added and removed
+  await page.evaluate(() => { S.scouts = [{ id: 'a1', name: 'Aff test', teams: [scRow({ school: 'Example High', code: 'Example AB' })] }]; scu.id = 'a1'; scu.tab = 'sheets'; scu.side = 'aff'; scu.show = 'all'; go('scout'); renderScout(); });
+  const heads = () => page.$$eval('#v-scout .sctab thead th', ths => ths.map(t => (t.childNodes[0] || t).textContent.trim()));
+  assert.ok(!(await heads()).includes('Aff #2'), 'one aff to start');
+  await page.click('#v-scout [data-sc="affadd"]');
+  assert.ok((await heads()).includes('Aff #2'), '+ Aff adds #2');
+  await page.click('#v-scout [data-sc="affrm"]');
+  assert.ok(!(await heads()).includes('Aff #2'), '× takes it away');
+
+  // the fill-in sheet in Import: paste two teams' cells, then add them
+  await page.click('#v-scout [data-sc="import"]');
+  await page.selectOption('#scInto', 'a1');
+  await page.click('#drawer [data-seg="scfillside"] [data-v="neg"]');
+  const cell = page.locator('#drawer [data-scfill="neg"] tbody td').first();
+  await cell.click();
+  await page.evaluate(() => { const td = document.activeElement, dt = new DataTransfer(); dt.setData('text/plain', 'Sample Prep\tCho & Diaz\tSample CD\tDegrowth CP, Cap K\nExample High\tAmes & Bell\tExample AB\tHHS DA'); td.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await page.click('#drawer [data-sci="fill"]');
+  const got = await page.evaluate(() => S.scouts[0].teams.map(r => [r.code, r.npos]));
+  assert.deepEqual(got, [['Example AB', 'HHS DA'], ['Sample CD', 'Degrowth CP, Cap K']]);
+
+  // judge prefs: the same kind of sheet
+  assert.equal(await page.evaluate(() => /Fill in a sheet here/.test(pfImportBox()) && /minish/.test(pfImportBox())), true);
+
+  // partner chat: a pop-up on any page, with the count on the sidebar button
+  await page.evaluate(() => { go('flow'); chPop({ by: 'Sam', text: 'Kick the K' }, 1); });
+  assert.match(await page.textContent('#chPop'), /Sam[\s\S]*Kick the K/);
+  await page.click('#chPop .chpopx');
+  await page.waitForFunction(() => !document.querySelector('#chPop'));
+
+  // tracker: rename while the clock runs, in Focus too, and rename a logged session
+  await page.evaluate(() => { go('tracker'); startTimer('Cut cards'); S.sessions.push({ id: 'ss1', label: 'Old name', cat: cats()[0].id, start: Date.now() - 3600000, end: Date.now() - 1800000 }); renderTracker(); tkFocus(); });
+  await page.fill('#tkFocus .tkfname', 'Cut cards for Glenbrooks');
+  assert.equal(await page.evaluate(() => S.timer.label), 'Cut cards for Glenbrooks');
+  await page.keyboard.press('Escape');
+  const lb = page.locator('#log [data-id="ss1"] [data-lb]');
+  await lb.click(); await page.keyboard.press('End'); await page.keyboard.type(' 2');
+  assert.equal(await page.evaluate(() => S.sessions.find(s => s.id === 'ss1').label), 'Old name 2');
+  await page.evaluate(() => stopTimer(true));
+
+  // tournaments: picking another event drops the old event's Tabroom rounds and entries, keeps hand-added ones
+  const r = await page.evaluate(() => {
+    const t = { id: 'ev1', name: 'Ev', date: '2026-12-01', teams: [{ code: 'Old AB' }, { code: 'Mine CD', byHand: true }], rounds: [{ id: 'x', name: 'Round 1', tab: '9', pairs: [{ id: 'p', aff: 'Old AB', neg: 'Old XY', win: 'A', fromTab: true }] }], bracket: { wins: {} }, tabroom: { id: '1', event: 'CX', events: ['CX', 'LD'] } };
+    S.tourns = [t]; ui.tourn.id = 'ev1'; go('tourn');
+    const opts = [...document.querySelectorAll('#tnEvPick option')].map(o => o.value);
+    const sync = window.tSync; window.tSync = () => {}; tSetEvent(t, 'LD'); window.tSync = sync;
+    return { opts, ev: t.tabroom.event, rounds: t.rounds.length, teams: t.teams.map(e => e.code) };
+  });
+  assert.deepEqual(r, { opts: ['CX', 'LD'], ev: 'LD', rounds: 0, teams: ['Mine CD'] });
+  assert.deepEqual(errs, []);
 });
