@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="./judges.css">
 <link rel="stylesheet" href="./mobile.css">
 <link rel="stylesheet" href="./notes.css">
+<link rel="stylesheet" href="./scout.css">
 <link rel="stylesheet" href="./cutter.css">
 <link rel="stylesheet" href="./polish.css">
 <link rel="stylesheet" href="./teamday.css">
@@ -41,6 +42,7 @@
   <button class="v" title="Calendar (2)" data-view="calendar"><i data-ic="calendar"></i><span>Calendar</span><kbd>2</kbd></button>
   <button class="v" title="Tracker (3)" data-view="tracker"><i data-ic="clock"></i><span>Tracker</span><kbd>3</kbd></button>
   <button class="v" title="Notes (4)" data-view="notes"><i data-ic="note"></i><span>Notes</span><kbd>4</kbd></button>
+  <button class="v" title="Scouting" data-view="scout"><i data-ic="scout"></i><span>Scouting</span><kbd></kbd></button>
   <div class="navgrp">Tournaments</div>
   <button class="v" title="Tournaments (5)" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span><kbd>5</kbd></button>
   <button class="v" title="Judge prefs (6)" data-view="prefs"><i data-ic="gavel"></i><span>Judge prefs</span><kbd>6</kbd></button>
@@ -59,7 +61,6 @@
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
-  <div id="gbox" class="gbox"></div>
   <div id="teamBox" class="gbox teambox"></div>
   <div class="ver" id="verLbl"></div>
   <div class="navfoot"><button id="themeBtn" class="iconbtn" title="Light / dark mode" aria-label="Switch light or dark mode"><i data-ic="moon"></i></button><button id="fullNav" class="iconbtn" title="Full view: hide the sidebar (F)" aria-label="Full view: hide the sidebar"><i data-ic="expand"></i></button><button id="appSettings" class="iconbtn" title="Settings" aria-label="Settings"><i data-ic="settings"></i></button></div>
@@ -91,6 +92,7 @@
     <header class="vh">
       <div><div class="lbl" id="calSub">Calendar</div><h1 id="calTitle"></h1></div>
       <div class="tools">
+        <div id="gbox" class="gbox calg"></div>
         <div id="calMode"></div>
         <button class="btn" id="calPrev" title="Back" aria-label="Back">‹</button>
         <button class="btn" id="calToday">Today</button>
@@ -153,6 +155,7 @@
   <section tabindex="-1" class="view" id="v-prefs"></section>
   <section tabindex="-1" class="view" id="v-rfds"></section>
   <section tabindex="-1" class="view notes" id="v-notes"></section>
+  <section tabindex="-1" class="view" id="v-scout"></section>
   <section tabindex="-1" class="view" id="v-judge"></section>
   <section tabindex="-1" class="view" id="v-roundprep"></section>
   <section tabindex="-1" class="view drills" id="v-drills"></section>
@@ -236,6 +239,7 @@
 <script src="./power.js"></script>
 <script src="./phoneday.js"></script>
 <script src="./workspaces.js"></script>
+<script src="./scout.js"></script>
 <script src="./web-after.js"></script>
 </body>
 </html>
