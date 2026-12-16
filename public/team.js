@@ -132,6 +132,7 @@ function teamRepaint() {
   TM.pend = false;
   if (ui.view === 'tasks') renderTasks(); else if (ui.view === 'map') renderMap(); else if (ui.view === 'tourn') renderTourn();
   else if (ui.view === 'rfds' && typeof renderRfds === 'function') renderRfds();
+  else if (ui.view === 'scout' && typeof renderScout === 'function') renderScout();
   else if (ui.view === 'drills' && typeof recTeamRepaint === 'function') recTeamRepaint();
   paintTeam();
 }

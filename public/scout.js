@@ -1,0 +1,462 @@
+/* ---------------- Scouting: what the teams going to a tournament have read, side by side ---------------- */
+// One sheet per tournament, laid out like a team's scouting spreadsheet: a Neg tab (new positions, where they were read)
+// and an Aff tab (up to three affs, their advantages, where they were read), who scouted each team and whether it's done.
+// Teams come from the tournament's Tabroom entries for one event, from a tournament in Tournaments, or a paste; the rest
+// you type in. Stats count new positions and affs, repeats and teams reading the same thing. Import and export Excel,
+// CSV and Google Sheets. Plain code in the app: no AI, no account.
+VIEWS.push('scout');
+ICONS.scout = '<circle cx="7" cy="15" r="4"/><circle cx="17" cy="15" r="4"/><path d="M5 11 7 4h3l1 8M19 11l-2-7h-3l-1 8M11 14h2"/>';
+const scu = ui.scout = ui.scout || { id: '', side: 'neg', stats: false, q: '', show: 'all', who: '' };
+const scouts = () => (S.scouts = S.scouts || []);
+const scCur = () => scouts().find(s => s.id === scu.id);
+const SC_NEG = [['school', 'Institution'], ['entry', 'Entry'], ['code', 'Code'], ['npos', 'New positions', 'wide'], ['nat', 'Read at'], ['nwho', 'Names']];
+const SC_AFF = [['school', 'Institution'], ['entry', 'Entry'], ['code', 'Code'], ...[1, 2, 3].flatMap(i => [['a' + i, 'Aff #' + i, 'mid'], ['a' + i + 'adv', 'Advantages', 'mid'], ['a' + i + 'at', 'Read at']]), ['awho', 'Names']];
+const scCols = side => side === 'aff' ? SC_AFF : SC_NEG;
+const scDoneKey = side => side === 'aff' ? 'adone' : 'ndone';
+const scRow = (o = {}) => ({ id: uid(), school: '', entry: '', code: '', npos: '', nat: '', nwho: '', ndone: false, a1: '', a1adv: '', a1at: '', a2: '', a2adv: '', a2at: '', a3: '', a3adv: '', a3at: '', awho: '', adone: false, ...o });
+
+/* --- reading positions, affs and advantages out of what people type --- */
+// "Cast K, Fact Worship DA, Inshallah CP (with a 1, 2 and 3)" → three items: commas inside brackets don't split.
+function scSplit(text) {
+  const out = []; let cur = '', depth = 0;
+  for (const c of String(text || '')) {
+    if (c === '(' || c === '[') depth++; else if ((c === ')' || c === ']') && depth) depth--;
+    if (!depth && /[,;\n•]/.test(c)) { out.push(cur); cur = ''; } else cur += c;
+  }
+  out.push(cur);
+  return out.map(x => x.replace(/^\s*(and|\+|&)\s+/i, '').trim()).filter(x => x && !scNone(x));
+}
+// "N/A", "none", "no opencaselist", "Nothing for neg", "No New Off", "N/A (No docs/disclo)": nothing to count
+const scNone = x => /^(n\/?a\b.*|none\b.*|nothing\b.*|no\b.*|nil|-+|\?+|tbd|unknown|idk|same\b.*)$/i.test(x.trim()) || /\b(no (files|docs|disclo\w*|rounds|new)|opencaselist|disclosure)\b/i.test(x);
+const SC_TYPES = [['T', 'Topicality'], ['Theory', 'Theory'], ['CP', 'Counterplan'], ['K', 'Kritik'], ['DA', 'Disad'], ['Turn', 'Impact turn'], ['NC', 'NC / framework'], ['Other', 'Other']];
+function scType(pos) {
+  const p = ' ' + String(pos).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+  if (/^ t /.test(p) || / topicality | t (lambertson|subsets|its|should|substantial)/.test(p) || /\(t\)/i.test(pos) || /^\s*t-/i.test(pos)) return 'T';
+  if (/ (a?spec|ospec|theory|condo|vagueness|vague|disclosure theory) /.test(p)) return 'Theory';
+  if (/ (cp|cps|counterplan|counterplans|pic|pics|pik|piks) /.test(p)) return 'CP';
+  if (/ (k|ks|kritik|kritiks|critique) /.test(p)) return 'K';
+  if (/ (da|das|disad|disads|disadvantage) /.test(p)) return 'DA';
+  if (/ (turn|turns|spark|wipeout|dedev|good) /.test(p)) return 'Turn';
+  if (/ (nc|framework|fw) /.test(p)) return 'NC';
+  return 'Other';
+}
+const SC_STOP = new Set(['the', 'a', 'an', 'of', 'and', 'to', 'in', 'on', 'for', 'new', 'w', 'with', 'v', 'vs']);
+const SC_SAME = { disad: 'da', disads: 'da', disadvantage: 'da', das: 'da', counterplan: 'cp', cps: 'cp', kritik: 'k', critique: 'k', ks: 'k', pik: 'pic', piks: 'pic', pics: 'pic', advantage: 'adv', advantages: 'adv' };
+// the words that make a name: lower case, no brackets, "disad" = "DA", no little words
+const scToks = x => String(x || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(w => SC_SAME[w] || w).filter(w => w && !SC_STOP.has(w));
+const scKey = x => scToks(x).join(' ');
+function scClose(a, b) { // two names that share most of their words ("Medicare Part E CP" and "Medicare E CP")
+  const A = new Set(a), B = new Set(b); if (!A.size || !B.size) return false;
+  let n = 0; for (const w of A) if (B.has(w)) n++;
+  return n / (A.size + B.size - n) >= 0.6;
+}
+// Put the same (or nearly the same) names together. items: [{ name, row }] → [{ name, names: Set, rows: [row], n }]
+function scGroup(items, sameType) {
+  const groups = [];
+  for (const it of items) {
+    const w = scToks(it.name), k = w.join(' '); if (!k) continue;
+    const t = sameType ? scType(it.name) : '';
+    let g = groups.find(g => g.key === k) || groups.find(g => g.type === t && scClose(g.words, w));
+    if (!g) groups.push(g = { key: k, words: w, type: t, name: it.name, names: new Set(), rows: [], uses: 0 });
+    g.names.add(it.name); g.uses++; if (!g.rows.includes(it.row)) g.rows.push(it.row);
+  }
+  return groups.sort((a, b) => b.rows.length - a.rows.length || b.uses - a.uses || a.name.localeCompare(b.name));
+}
+const scAffs = r => [1, 2, 3].map(i => ({ i, name: String(r['a' + i] || '').trim(), adv: scSplit(r['a' + i + 'adv']), at: r['a' + i + 'at'] || '' })).filter(a => a.name && !scNone(a.name));
+
+/* --- the numbers --- */
+function scNegStats(rows) {
+  const items = rows.flatMap(r => scSplit(r.npos).map(name => ({ name, row: r })));
+  const groups = scGroup(items, true), shared = groups.filter(g => g.rows.length > 1);
+  const types = {}; for (const it of items) { const t = scType(it.name); types[t] = (types[t] || 0) + 1; }
+  return { total: items.length, unique: groups.length, repeated: shared.length, repeatTeams: new Set(shared.flatMap(g => g.rows)).size,
+    teamsWith: new Set(items.map(i => i.row)).size, types, groups, shared };
+}
+function scAffStats(rows) {
+  const affs = rows.flatMap(r => scAffs(r).map(a => ({ ...a, row: r })));
+  const groups = scGroup(affs.map(a => ({ name: a.name, row: a.row })), false);
+  const advs = affs.flatMap(a => a.adv.map(name => ({ name, row: a.row })));
+  const advGroups = scGroup(advs, false);
+  const counts = {}; for (const a of affs) { const k = a.adv.length >= 4 ? '4+' : String(a.adv.length); counts[k] = (counts[k] || 0) + 1; }
+  const withAdv = affs.filter(a => a.adv.length);
+  return { total: affs.length, unique: groups.length, teamsWith: new Set(affs.map(a => a.row)).size, advTotal: advs.length,
+    advAvg: withAdv.length ? Math.round(10 * withAdv.reduce((n, a) => n + a.adv.length, 0) / withAdv.length) / 10 : 0,
+    counts, groups, shared: groups.filter(g => g.rows.length > 1), advGroups, advShared: advGroups.filter(g => g.rows.length > 1), affs };
+}
+
+/* --- drawing it --- */
+function renderScout() {
+  const v = $('#v-scout'), list = scouts();
+  if (scu.id && !scCur()) scu.id = '';
+  if (!scu.id && list.length) scu.id = list[0].id;
+  const s = scCur();
+  v.innerHTML = `<header class="vh"><div><div class="lbl">What the teams going to a tournament have read</div><h1>Scouting</h1></div>
+      <div class="row">${s ? `<button class="btn ${scu.stats ? 'solid' : ''}" data-sc="stats" aria-pressed="${scu.stats}">Stats</button><button class="btn" data-sc="import">Import</button><button class="btn" data-sc="export">Export</button>` : ''}<button class="btn solid" data-sc="new">New scouting sheet</button></div></header>
+    ${list.length ? `<div class="tnlist" role="tablist">${list.map(x => `<button class="chip ${x.id === scu.id ? 'on' : ''}" data-scopen="${x.id}">${esc(x.name || 'Untitled')}</button>`).join('')}</div>` : ''}
+    <div id="scBody">${s ? scBodyHTML(s) : `<div class="emptyx"><b>No scouting sheets yet.</b><span>Start one for a tournament: Podium fills in the teams from its Tabroom entries, or from Tournaments, and you fill in what they’ve read.</span>
+      <div class="actions"><button class="btn solid" data-sc="new">New scouting sheet</button><button class="btn" data-sc="import">Import a spreadsheet</button></div></div>`}</div>`;
+}
+function scShown(s) {
+  const q = scu.q.trim().toLowerCase(), dk = scDoneKey(scu.side), wk = scu.side === 'aff' ? 'awho' : 'nwho';
+  return s.teams.filter(r => (scu.show === 'all' || (scu.show === 'done') === !!r[dk]) && (!scu.who || String(r[wk] || '').toLowerCase().split(/\s*[,&/]\s*|\s+and\s+/).includes(scu.who.toLowerCase()))
+    && (!q || scCols(scu.side).some(([k]) => String(r[k] || '').toLowerCase().includes(q))));
+}
+function scBodyHTML(s) {
+  const dk = scDoneKey(scu.side), wk = scu.side === 'aff' ? 'awho' : 'nwho', n = s.teams.length;
+  const done = s.teams.filter(r => r[dk]).length, schools = new Set(s.teams.map(r => r.school).filter(Boolean)).size;
+  const whos = [...new Set(s.teams.flatMap(r => String(r[wk] || '').split(/\s*[,&/]\s*|\s+and\s+/)).map(x => x.trim()).filter(Boolean))].sort();
+  const signed = ui.tabAuth && ui.tabAuth.signedIn;
+  return `<div class="tnhead">
+      <div class="tnstat"><b>${n}</b><span>teams</span></div>
+      <div class="tnstat"><b>${schools}</b><span>schools</span></div>
+      <div class="tnstat"><b>${done}/${n}</b><span>${scu.side} done</span></div>
+      <span class="grow"></span>
+      ${s.tabroom ? `<span class="lbl">${s.syncing ? 'Getting entries from Tabroom…' : s.tabroom.at ? 'Tabroom ' + tAgo(s.tabroom.at) : ''}</span><button class="btn" data-sc="sync" ${s.syncing ? 'disabled' : ''}>Sync entries</button>
+        <button class="link" data-sc="tablogin">${signed ? 'Tabroom: signed in' : 'Sign in to Tabroom'}</button>` : ''}
+      <button class="link" data-sc="paste">Paste entries</button><button class="link" data-sc="edit">Details</button>
+    </div>
+    <div class="scbar">${seg('scside', [['neg', 'Neg'], ['aff', 'Aff']], scu.side)}
+      <input id="scQ" class="fsq" type="search" placeholder="Find a team, position or aff" value="${esc(scu.q)}" aria-label="Find in this sheet" autocomplete="off">
+      ${seg('scshow', [['all', 'All'], ['todo', 'To do'], ['done', 'Done']], scu.show)}
+      ${whos.length ? `<select id="scWho" aria-label="Who scouted"><option value="">Everyone</option>${whos.map(w => `<option ${w === scu.who ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>` : ''}
+      <span class="grow"></span><button class="btn" data-sc="add">+ Team</button></div>
+    ${scu.stats ? (scu.side === 'aff' ? scAffStatsHTML(s) : scNegStatsHTML(s)) : scTableHTML(s)}`;
+}
+function scTableHTML(s) {
+  const cols = scCols(scu.side), dk = scDoneKey(scu.side), rows = scShown(s);
+  if (!s.teams.length) return `<div class="emptyx"><b>No teams yet.</b><span>${s.tabroom ? 'Press Sync entries to get them from Tabroom, or paste them.' : 'Paste the entries from Tabroom, link the tournament in Details, or add teams one at a time.'}</span>
+    <div class="actions"><button class="btn solid" data-sc="paste">Paste entries</button><button class="btn" data-sc="add">+ Team</button></div></div>`;
+  return `<p class="note">Click a cell to type in it. Separate positions, affs and advantages with commas so the stats can count them. Enter goes down a row.</p>
+    <div class="scwrap"><table class="tntab sctab ${scu.side}"><thead><tr>${cols.map(([k, l, w]) => `<th class="${w || ''}">${l}</th>`).join('')}<th>Done?</th><th></th></tr></thead><tbody>
+    ${rows.map(r => `<tr data-scr="${r.id}" class="${r[dk] ? 'done' : ''} ${r.gone ? 'gone' : ''}">${cols.map(([k, l, w]) => `<td class="${w || ''} ${k === 'school' ? 'sch' : ''}" contenteditable="plaintext-only" spellcheck="false" data-scf="${k}" aria-label="${esc(l)}">${esc(r[k] || '')}</td>`).join('')}
+      <td><button class="scdone ${r[dk] ? 'on' : ''}" data-sc="done" aria-pressed="${!!r[dk]}" title="Mark ${esc(r.code || 'this team')} ${r[dk] ? 'not done' : 'done'}">${r[dk] ? 'Yes' : 'No'}</button>${r.gone ? '<span class="lbl" title="Not in Tabroom’s entries any more">dropped</span>' : ''}</td>
+      <td><button class="link tnx" data-sc="rm" aria-label="Remove ${esc(r.code || 'team')}">×</button></td></tr>`).join('')}
+    </tbody></table></div>${rows.length ? '' : '<div class="empty">Nothing matches.</div>'}`;
+}
+const scTeams = g => g.rows.map(r => `<span class="tnteam">${esc(r.code || r.school || '?')}</span>`).join(' ');
+const scNames = g => [...g.names].filter(n => n !== g.name).slice(0, 4).map(esc).join(' · ');
+function scNegStatsHTML(s) {
+  const st = scNegStats(scShown(s)), tmax = Math.max(1, ...Object.values(st.types));
+  return `<div class="tnhead scstats">
+      <div class="tnstat"><b>${st.total}</b><span>new positions read</span></div>
+      <div class="tnstat"><b>${st.unique}</b><span>different positions</span></div>
+      <div class="tnstat"><b>${st.repeated}</b><span>read by 2+ teams</span></div>
+      <div class="tnstat"><b>${st.teamsWith}</b><span>teams with new positions</span></div></div>
+    <div class="tngrid">
+      <div class="tncardx"><div class="lbl">What type of position</div>${st.total ? SC_TYPES.filter(([k]) => st.types[k]).map(([k, l]) => tBar(l, st.types[k], tmax)).join('') : '<p class="note">Nothing typed yet.</p>'}</div>
+      <div class="tncardx"><div class="lbl">Teams reading the same new position</div>${st.shared.length ? st.shared.slice(0, 40).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> <span class="chip">${g.type}</span> <span class="lbl">${g.rows.length} teams</span>${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}<div>${scTeams(g)}</div></div>`).join('') : '<p class="note">No two teams have the same new position yet.</p>'}</div>
+      <div class="tncardx wide"><div class="lbl">Every new position (${st.unique})</div>${st.groups.length ? `<table class="tntab"><thead><tr><th>Position</th><th>Type</th><th>Teams</th><th>Who</th></tr></thead><tbody>
+        ${st.groups.map(g => `<tr><td>${esc(g.name)}</td><td>${g.type}</td><td>${g.rows.length}</td><td>${scTeams(g)}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Nothing typed yet.</p>'}</div>
+    </div>${scu.q || scu.show !== 'all' || scu.who ? '<p class="note">These count only the teams your search and filters show.</p>' : ''}`;
+}
+function scAffStatsHTML(s) {
+  const st = scAffStats(scShown(s)), cmax = Math.max(1, ...Object.values(st.counts));
+  return `<div class="tnhead scstats">
+      <div class="tnstat"><b>${st.total}</b><span>new affs total</span></div>
+      <div class="tnstat"><b>${st.unique}</b><span>different affs</span></div>
+      <div class="tnstat"><b>${st.advTotal}</b><span>advantages</span></div>
+      <div class="tnstat"><b>${st.advAvg || '–'}</b><span>advantages per aff</span></div>
+      <div class="tnstat"><b>${st.teamsWith}</b><span>teams with a new aff</span></div></div>
+    <div class="tngrid">
+      <div class="tncardx"><div class="lbl">How many advantages each aff has</div>${st.total ? ['0', '1', '2', '3', '4+'].filter(k => st.counts[k]).map(k => tBar(k === '0' ? 'none listed' : k === '1' ? '1 advantage' : k + ' advantages', st.counts[k], cmax)).join('') : '<p class="note">Nothing typed yet.</p>'}</div>
+      <div class="tncardx"><div class="lbl">Similar affs (2+ teams)</div>${st.shared.length ? st.shared.slice(0, 30).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> <span class="lbl">${g.rows.length} teams</span>${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}<div>${scTeams(g)}</div></div>`).join('') : '<p class="note">No two teams have the same aff yet.</p>'}</div>
+      <div class="tncardx"><div class="lbl">Similar advantages (2+ teams)</div>${st.advShared.length ? st.advShared.slice(0, 30).map(g => `<div class="scgrp"><b>${esc(g.name)}</b> <span class="lbl">${g.rows.length} teams</span>${g.names.size > 1 ? `<div class="note">Also written: ${scNames(g)}</div>` : ''}<div>${scTeams(g)}</div></div>`).join('') : '<p class="note">No two teams share an advantage yet.</p>'}</div>
+      <div class="tncardx wide"><div class="lbl">Every aff (${st.unique})</div>${st.groups.length ? `<table class="tntab"><thead><tr><th>Aff</th><th>Teams</th><th>Advantages</th><th>Who</th></tr></thead><tbody>
+        ${st.groups.map(g => { const adv = [...new Set(st.affs.filter(a => g.rows.includes(a.row) && g.names.has(a.name)).flatMap(a => a.adv))]; return `<tr><td>${esc(g.name)}</td><td>${g.rows.length}</td><td>${esc(adv.join(', ')) || '<span class="lbl">–</span>'}</td><td>${scTeams(g)}</td></tr>`; }).join('')}</tbody></table>` : '<p class="note">Nothing typed yet.</p>'}</div>
+    </div>${scu.q || scu.show !== 'all' || scu.who ? '<p class="note">These count only the teams your search and filters show.</p>' : ''}`;
+}
+function scRepaint(focusSel) { const y = $('#v-scout').scrollTop; renderScout(); $('#v-scout').scrollTop = y; if (focusSel) $(focusSel)?.focus(); }
+
+/* --- teams in: Tabroom, Tournaments, a paste --- */
+// Add teams; ones already on the sheet (same code) only get a missing school or names filled in.
+function scAddTeams(s, list, fromTab) {
+  const key = x => String(x || '').trim().toLowerCase();
+  let added = 0;
+  for (const e of list) {
+    if (!e.code) continue;
+    const have = s.teams.find(r => key(r.code) === key(e.code));
+    if (have) { if (e.school && !have.school) have.school = e.school; if (e.entry && !have.entry) have.entry = e.entry; have.gone = false; continue; }
+    s.teams.push(scRow({ school: e.school || String(e.code).replace(/\s+\S+$/, ''), entry: e.entry || '', code: e.code })); added++;
+  }
+  if (fromTab) { const now = new Set(list.map(e => key(e.code))); for (const r of s.teams) if (r.code) r.gone = !now.has(key(r.code)); }
+  s.teams.sort((a, b) => a.school.localeCompare(b.school) || a.code.localeCompare(b.code));
+  return added;
+}
+async function scSync(s, quiet) {
+  if (!s.tabroom || !s.tabroom.eventId || s.syncing) return;
+  s.syncing = true; scRepaint();
+  const r = await api('POST', '/api/tabroom/entries', { tourn: s.tabroom.id, event: s.tabroom.eventId }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' }));
+  s.syncing = false;
+  if (r.expired && typeof tabExpired === 'function') tabExpired();
+  if (r.login || r.expired) { scRepaint(); if (!quiet) toast('Tabroom shows entries only when you’re signed in. Sign in to Tabroom, or paste the entries.', 7000); return; }
+  if (r.error) { scRepaint(); if (!quiet) toast(r.error, 6000); return; }
+  const n = scAddTeams(s, (r.entries || []).map(e => ({ code: e.code, school: e.school, entry: e.name && e.name !== e.code ? e.name : '' })), true);
+  s.tabroom.at = Date.now(); save(); scRepaint();
+  toast(n ? `Added ${n} team${n === 1 ? '' : 's'} from Tabroom` : 'Entries are up to date');
+}
+function scPaste(s) {
+  openDrawer(`<div class="lbl">${esc(s.name)}</div><h2>Paste entries</h2>
+    <p class="note">On Tabroom, open the tournament’s Entries, pick the event, select the table with its header row (School, Entry, Code), copy and paste it here. Or type one team code per line.</p>
+    <textarea id="scEnt" rows="14" style="width:100%" placeholder="School&#9;Location&#9;Entry&#9;Code"></textarea>
+    <div class="actions"><button class="btn solid" id="scEntGo">Add these teams</button></div>`, 'scout');
+  setTimeout(() => $('#scEnt').focus());
+  $('#scEntGo').onclick = () => {
+    const add = scParseEntries($('#scEnt').value); if (!add.length) return toast('No teams found in that');
+    const n = scAddTeams(s, add); save(); closeDrawer(); scRepaint(); toast(`Added ${n} team${n === 1 ? '' : 's'}${add.length > n ? `, ${add.length - n} already here` : ''}`);
+  };
+}
+function scParseEntries(text) {
+  const rows = tRows(text); if (!rows.length) return [];
+  const h = rows[0].map(c => c.toLowerCase()), col = re => h.findIndex(c => re.test(c));
+  const ci = col(/^(code|entry code|team code)$/), si = col(/school|institution/), ei = col(/^(entry|names?|competitors?|debaters?)$/);
+  if (ci < 0) return tParseEntries(text);
+  return rows.slice(1).map(r => ({ code: r[ci] || '', school: si >= 0 ? r[si] || '' : '', entry: ei >= 0 ? r[ei] || '' : '' })).filter(e => e.code && !/^(code|status|drop|waitlist)$/i.test(e.code));
+}
+
+/* --- a new sheet, and its details --- */
+function scEdit(s) {
+  const isNew = !s, d = s || { name: '', tabroom: null };
+  const ts = (S.tourns || []).filter(t => (t.teams || []).length || t.tabroom);
+  openDrawer(`<div class="lbl">${isNew ? 'New scouting sheet' : 'Scouting sheet'}</div><h2>${isNew ? 'Scout a tournament' : esc(d.name)}</h2>
+    <form id="scForm" autocomplete="off">
+      <label><span class="lbl">Name</span><input name="name" value="${esc(d.name)}" placeholder="e.g. Glenbrooks" required></label>
+      ${ts.length ? `<label><span class="lbl">A tournament in Tournaments (optional)</span><select name="tourn"><option value="">None</option>${ts.map(t => `<option value="${t.id}" ${d.tourn === t.id ? 'selected' : ''}>${esc(t.name)}${(t.teams || []).length ? ` · ${t.teams.length} teams` : ''}</option>`).join('')}</select></label>` : ''}
+      <label><span class="lbl">Tabroom link (optional: the teams come from its entries)</span><input name="tab" value="${esc(d.tabroom ? 'https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=' + d.tabroom.id : '')}" placeholder="Paste the tournament’s Tabroom link"></label>
+      <div id="scEv">${d.tabroom && d.tabroom.events ? scEventPick(d.tabroom.events, d.tabroom.eventId) : ''}</div>
+      <p class="note">Tabroom shows a tournament’s entries only when you’re signed in to it. Without that, paste the entries table instead.</p>
+      <div class="actions"><button class="btn solid">${isNew ? 'Start' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-sc="del">Delete sheet</button>'}</div>
+    </form>`, 'scout');
+  const f = $('#scForm');
+  let look = null;
+  const lookUp = async link => {
+    if (!link) { $('#scEv').innerHTML = ''; return; }
+    $('#scEv').innerHTML = '<p class="note">Looking it up on Tabroom…</p>';
+    const r = await api('POST', '/api/tabroom/events', { link }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' }));
+    if (r.error) { $('#scEv').innerHTML = `<p class="note">${esc(r.error)}</p>`; return; }
+    look = r; if (!f.name.value.trim() && r.name) f.name.value = r.name;
+    const pick = (d.tabroom && d.tabroom.eventId) || (r.events.find(e => /policy|\bcx\b/i.test(e.name) && /varsity|open|champ/i.test(e.name)) || r.events.find(e => /policy|\bcx\b/i.test(e.name)) || r.events[0]).id;
+    $('#scEv').innerHTML = scEventPick(r.events, pick);
+  };
+  f.tab.addEventListener('change', e => lookUp(e.target.value.trim()));
+  f.tourn?.addEventListener('change', e => {
+    const t = (S.tourns || []).find(x => x.id === e.target.value); if (!t) return;
+    if (!f.name.value.trim()) f.name.value = t.name;
+    if (t.tabroom && t.tabroom.id && !f.tab.value.trim()) { f.tab.value = 'https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=' + t.tabroom.id; lookUp(f.tab.value); }
+  });
+  f.onsubmit = e => {
+    e.preventDefault();
+    const name = f.name.value.trim(); if (!name) return;
+    const link = f.tab.value.trim(), tid = (link.match(/tourn_id=(\d+)/) || [])[1], evSel = $('#scEvent'), evId = evSel && evSel.value;
+    const events = (look && look.id === tid ? look.events : d.tabroom && d.tabroom.events) || [];
+    const tabroom = !link || !tid ? null : { ...(d.tabroom && d.tabroom.id === tid ? d.tabroom : {}), id: tid, eventId: evId || (d.tabroom && d.tabroom.eventId) || '', event: (events.find(x => x.id === evId) || {}).name || '', events };
+    const tourn = f.tourn ? f.tourn.value : d.tourn || '';
+    let x = s;
+    if (isNew) { x = { id: uid(), created: Date.now(), teams: [] }; scouts().unshift(x); scu.id = x.id; }
+    Object.assign(x, { name, tabroom, tourn });
+    const t = (S.tourns || []).find(y => y.id === tourn);
+    const n = t ? scAddTeams(x, t.teams || []) : 0;
+    save(); closeDrawer(); scRepaint();
+    if (n) toast(`Added ${n} team${n === 1 ? '' : 's'} from ${t.name}`);
+    if (tabroom && tabroom.eventId) scSync(x, !!n);
+  };
+}
+const scEventPick = (events, sel) => `<label><span class="lbl">Event</span><select id="scEvent">${events.map(e => `<option value="${esc(e.id)}" ${e.id === sel ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>`;
+
+/* --- spreadsheets: import (Excel, CSV, Google Sheets) and export --- */
+// A sheet laid out like the team's: Institution, Entry, Code, then New Positions / Read At (neg) or Aff #1, Advantages,
+// Read At, Aff #2 … (aff), then Names and Done. Which side it is comes from the header.
+function scFromRows(rows) {
+  const hi = rows.findIndex(r => r.some(c => /^(institution|school|code)$/i.test(String(c).trim())));
+  if (hi < 0) return null;
+  const h = rows[hi].map(c => String(c).trim().toLowerCase()), map = []; let aff = 0, side = '';
+  h.forEach((c, i) => {
+    if (/^(institution|school)$/.test(c)) map[i] = 'school';
+    else if (/^(entry|team|debaters?|competitors?)$/.test(c)) map[i] = 'entry';
+    else if (/^(code|entry code|team code)$/.test(c)) map[i] = 'code';
+    else if (/position|^neg\b|^off\b/.test(c)) { map[i] = 'npos'; side = side || 'neg'; }
+    else if (/^aff\b|^1ac/.test(c)) { aff = Math.min(3, (+(c.match(/\d/) || [])[0]) || aff + 1); map[i] = 'a' + aff; side = 'aff'; }
+    else if (/^adv/.test(c) && aff) map[i] = 'a' + aff + 'adv';
+    else if (/^read|^where|^tournament/.test(c)) map[i] = aff ? 'a' + aff + 'at' : 'nat';
+    else if (/^(names?|scout|scouted by|who|assigned)/.test(c)) map[i] = 'who';
+    else if (/^done|^complete|^finished/.test(c)) map[i] = 'done';
+  });
+  if (!side) side = 'neg';
+  const out = [];
+  for (const r of rows.slice(hi + 1)) {
+    const o = {}; map.forEach((k, i) => { if (k && r[i] != null && String(r[i]).trim()) o[k] = String(r[i]).trim(); });
+    if (!o.code && !o.school && !o.entry) continue;
+    if (o.who) { o[side === 'aff' ? 'awho' : 'nwho'] = o.who; delete o.who; }
+    if ('done' in o) { o[scDoneKey(side)] = /^(y|yes|true|x|✓|✔|done|complete)/i.test(o.done); delete o.done; }
+    out.push(o);
+  }
+  return { side, rows: out };
+}
+function scMerge(s, got) {
+  const key = r => String(r.code || '').trim().toLowerCase() || (String(r.school || '') + '|' + String(r.entry || '')).toLowerCase();
+  let added = 0, updated = 0;
+  for (const o of got.rows) {
+    const have = s.teams.find(r => key(r) === key(o));
+    if (have) { for (const [k, v] of Object.entries(o)) if (v !== '' && v != null) have[k] = v; updated++; }
+    else { s.teams.push(scRow(o)); added++; }
+  }
+  return { added, updated };
+}
+// .xlsx in the page itself: it's a zip of XML files (works in the desktop app and in browsers).
+async function scReadXlsx(buf) {
+  const bytes = new Uint8Array(buf), dv = new DataView(buf), files = {};
+  let e = bytes.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip');
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true), td = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), at = dv.getUint32(p + 42, true);
+    const name = td.decode(bytes.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (!/^xl\/(workbook\.xml|sharedStrings\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(name)) continue;
+    const start = at + 30 + dv.getUint16(at + 26, true) + dv.getUint16(at + 28, true), data = bytes.subarray(start, start + size);
+    files[name] = method === 0 ? td.decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  }
+  const xml = s => new DOMParser().parseFromString(s || '<x/>', 'application/xml'), all = (d, t) => [...d.getElementsByTagNameNS('*', t)];
+  const strings = all(xml(files['xl/sharedStrings.xml']), 'si').map(si => all(si, 't').map(t => t.textContent).join(''));
+  const rels = {}; for (const r of all(xml(files['xl/_rels/workbook.xml.rels']), 'Relationship')) rels[r.getAttribute('Id')] = r.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/');
+  const colNo = ref => { let n = 0; for (const c of ref.replace(/\d+$/, '')) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
+  return all(xml(files['xl/workbook.xml']), 'sheet').map(sh => {
+    const d = xml(files[rels[sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]]);
+    const rows = all(d, 'row').map(row => {
+      const out = [];
+      for (const c of all(row, 'c')) {
+        const t = c.getAttribute('t'), v = all(c, 'v')[0]?.textContent ?? '';
+        out[colNo(c.getAttribute('r') || '')] = t === 's' ? strings[+v] ?? '' : t === 'inlineStr' ? all(c, 't').map(x => x.textContent).join('') : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
+      }
+      return Array.from(out, x => x ?? '');
+    });
+    return { name: sh.getAttribute('name') || '', rows };
+  });
+}
+function scImport() {
+  const s = scCur();
+  openDrawer(`<div class="lbl">Scouting</div><h2>Import a scouting sheet</h2>
+    <p class="note">A spreadsheet laid out like your team’s: Institution, Entry, Code, then New Positions and Read At for neg, or Aff #1, Advantages, Read At… for aff, then Names and Done. Podium finds the columns by their headers. Teams already here (same code) get filled in.</p>
+    <label><span class="lbl">Into</span><select id="scInto">${s ? `<option value="${s.id}">${esc(s.name)}</option>` : ''}<option value="">A new sheet</option></select></label>
+    <div class="pfimp"><div class="pfimprow"><input class="pfimplink" type="url" placeholder="Google Sheets link (shared as “Anyone with the link”)" aria-label="Google Sheets link"><button type="button" class="btn" data-sci="link">Load</button></div>
+      <div class="pfimprow"><button type="button" class="btn" data-sci="file">Choose an Excel or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv" hidden></div>
+      <p class="note pfimpmsg" role="status" hidden></p></div>
+    <p class="note">A Google Sheet with a Neg tab and an Aff tab comes in whole in the desktop app. In a browser, load each tab’s link (open the tab, copy the address).</p>`, 'scout');
+  const box = $('.pfimp', drawer), msg = $('.pfimpmsg', box), link = $('.pfimplink', box), file = $('.pfimpfile', box);
+  const say = t => { msg.hidden = !t; msg.textContent = t || ''; };
+  const use = (tabs, name) => {
+    const got = tabs.map(t => ({ t, g: scFromRows(t.rows) })).filter(x => x.g && x.g.rows.length);
+    if (!got.length) return say('No scouting table found: it needs a header row with Institution or Code.');
+    let x = scouts().find(y => y.id === $('#scInto').value);
+    if (!x) { x = { id: uid(), created: Date.now(), name: (name || 'Scouting').replace(/\s*-\s*(neg|aff)\b.*$/i, '').trim() || 'Scouting', teams: [], tabroom: null }; scouts().unshift(x); }
+    let a = 0, u = 0; const sides = new Set();
+    for (const { g } of got) { const r = scMerge(x, g); a += r.added; u += r.updated; sides.add(g.side); }
+    scu.id = x.id; scu.side = sides.has(scu.side) ? scu.side : [...sides][0]; scu.stats = false;
+    save(); closeDrawer(); scRepaint(); toast(`Imported ${[...sides].join(' and ')}: ${a} new team${a === 1 ? '' : 's'}${u ? `, ${u} filled in` : ''}`);
+  };
+  const loadLink = async () => {
+    const l = link.value.trim(); if (!l) return link.focus();
+    say('Loading the sheet…');
+    const first = await api('POST', '/api/prefs/import', { link: l }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' }));
+    if (first.error) return say(first.error);
+    const tabs = [{ name: first.name, rows: pfTable(first.text) }];
+    for (const t of (first.tabs || []).filter(t => t.gid !== first.gid).slice(0, 8)) { // the other tabs: Aff, Neg…
+      const r = await api('POST', '/api/prefs/import', { link: l, gid: t.gid }).catch(() => ({}));
+      if (r.text) tabs.push({ name: t.name, rows: pfTable(r.text) });
+    }
+    use(tabs, first.name);
+  };
+  const read = async f => {
+    if (!f) return; if (f.size > 20e6) return say('That file is too big.');
+    const base = f.name.replace(/\.[^.]+$/, '');
+    if (/\.xlsx$/i.test(f.name)) {
+      if (typeof DecompressionStream === 'undefined') return say('This browser can’t open Excel files. Save it as CSV and add that.');
+      say('Reading the file…');
+      try { return use(await scReadXlsx(await f.arrayBuffer()), base); } catch { return say('Couldn’t read that Excel file. Save it as CSV and add that.'); }
+    }
+    if (/\.xls$/i.test(f.name)) return say('That’s an old Excel file: save it as .xlsx or CSV first.');
+    use([{ name: base, rows: pfTable(await f.text()) }], base);
+  };
+  box.addEventListener('click', e => { const a = e.target.closest('[data-sci]')?.dataset.sci; if (a === 'link') loadLink(); if (a === 'file') file.click(); });
+  link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loadLink(); } });
+  file.addEventListener('change', () => read(file.files[0]));
+  box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('over'); });
+  box.addEventListener('dragleave', () => box.classList.remove('over'));
+  box.addEventListener('drop', e => { e.preventDefault(); box.classList.remove('over'); read(e.dataTransfer.files[0]); });
+}
+// The table as rows of text, laid out like the team's sheet, for Excel, CSV and pasting into Google Sheets.
+function scTable(s, side) {
+  const cols = scCols(side), dk = scDoneKey(side);
+  return [[...cols.map(c => c[1]), 'Done?'], ...s.teams.map(r => [...cols.map(([k]) => r[k] || ''), r[dk] ? 'Yes' : 'No'])];
+}
+function scExport() {
+  const s = scCur(); if (!s) return;
+  openDrawer(`<div class="lbl">${esc(s.name)}</div><h2>Export</h2>
+    <div class="actions" style="flex-direction:column;align-items:stretch">
+      <button class="btn solid" data-scx="xlsx">Download Excel (.xlsx): Neg and Aff tabs</button>
+      <button class="btn" data-scx="copy">Copy the ${scu.side === 'aff' ? 'Aff' : 'Neg'} tab for Google Sheets</button>
+      <button class="btn" data-scx="csv">Download the ${scu.side === 'aff' ? 'Aff' : 'Neg'} tab as CSV</button></div>
+    <p class="note">For Google Sheets: copy, click cell A1 of a sheet and paste. Or in Google Sheets use File → Import and upload the .xlsx, which brings both tabs.</p>`, 'scout');
+  drawer.onclick = async e => {
+    const a = e.target.closest('[data-scx]')?.dataset.scx; if (!a) return;
+    const fname = (s.name || 'Scouting').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ' scouting';
+    const dl = (blob, name) => { const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+    if (a === 'copy') {
+      const tsv = scTable(s, scu.side).map(r => r.map(c => /[\t\n"]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : c).join('\t')).join('\n');
+      try { await navigator.clipboard.writeText(tsv); toast('Copied: paste it into cell A1 in Google Sheets'); } catch { toast('Couldn’t copy. Download the CSV instead.'); }
+    }
+    if (a === 'csv') dl(new Blob(['﻿' + scTable(s, scu.side).map(r => r.map(c => /[",\n]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : c).join(',')).join('\n')], { type: 'text/csv' }), `${fname} ${scu.side}.csv`);
+    if (a === 'xlsx') {
+      const sheet = side => { const [head, ...rows] = scTable(s, side); return { name: side === 'aff' ? 'Aff' : 'Neg', cols: head, rows: rows.map(r => r.map(t => ({ t }))) }; };
+      try {
+        const r = await fetch('/api/flows/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: fname, sheets: [sheet('neg'), sheet('aff')] }) });
+        if (!r.ok) throw 0; dl(await r.blob(), fname + '.xlsx');
+      } catch { toast('Couldn’t make the Excel file'); }
+    }
+  };
+}
+
+/* --- clicks and typing --- */
+document.addEventListener('click', e => {
+  if (ui.view !== 'scout') return;
+  if (e.target.closest('#drawer') && !e.target.closest('[data-sc]')) return;
+  const o = e.target.closest('[data-scopen]'); if (o) { scu.id = o.dataset.scopen; scu.who = ''; return renderScout(); }
+  const sd = e.target.closest('[data-seg="scside"] button'); if (sd) { scu.side = sd.dataset.v; scu.who = ''; return scRepaint(); }
+  const sh = e.target.closest('[data-seg="scshow"] button'); if (sh) { scu.show = sh.dataset.v; return scRepaint(); }
+  const a = e.target.closest('[data-sc]'); if (!a) return;
+  const act = a.dataset.sc, s = scCur();
+  if (act === 'new') return scEdit();
+  if (act === 'import') return scImport();
+  if (!s) return;
+  if (act === 'stats') { scu.stats = !scu.stats; return scRepaint(); }
+  if (act === 'export') return scExport();
+  if (act === 'edit') return scEdit(s);
+  if (act === 'paste') return scPaste(s);
+  if (act === 'sync') return scSync(s);
+  if (act === 'tablogin') return openTabLogin();
+  if (act === 'del') return undoable(`Deleted ${s.name}`, ['scouts'], () => { S.scouts = scouts().filter(x => x !== s); scu.id = ''; closeDrawer(); renderScout(); });
+  if (act === 'add') { scu.stats = false; scu.show = 'all'; scu.q = ''; const r = scRow(); s.teams.push(r); save(); return scRepaint(`[data-scr="${r.id}"] [data-scf="school"]`); }
+  const row = s.teams.find(r => r.id === a.closest('[data-scr]')?.dataset.scr); if (!row) return;
+  if (act === 'done') { const k = scDoneKey(scu.side); row[k] = !row[k]; save(); return scRepaint(); }
+  if (act === 'rm') return undoable(`Removed ${row.code || 'the team'}`, ['scouts'], () => { s.teams = s.teams.filter(r => r !== row); scRepaint(); });
+});
+document.addEventListener('input', e => {
+  if (ui.view !== 'scout') return;
+  if (e.target.id === 'scQ') { scu.q = e.target.value; const at = e.target.selectionStart; scRepaint(); const q = $('#scQ'); if (q) { q.focus(); q.setSelectionRange(at, at); } return; }
+  const c = e.target.closest && e.target.closest('[data-scf]'); if (!c) return;
+  const s = scCur(), row = s && s.teams.find(r => r.id === c.closest('[data-scr]').dataset.scr); if (!row) return;
+  row[c.dataset.scf] = c.innerText.replace(/\n+$/, ''); save();
+});
+document.addEventListener('change', e => { if (ui.view === 'scout' && e.target.id === 'scWho') { scu.who = e.target.value; scRepaint(); } });
+document.addEventListener('keydown', e => {
+  const c = e.target.closest && e.target.closest('#v-scout [data-scf]'); if (!c || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  e.preventDefault(); // Enter: the same column, one row down, like a spreadsheet (Shift+Enter is a new line)
+  const tr = c.closest('tr'), next = (e.altKey ? tr.previousElementSibling : tr.nextElementSibling);
+  const to = next && $(`[data-scf="${c.dataset.scf}"]`, next); if (to) { to.focus(); getSelection().selectAllChildren(to); getSelection().collapseToEnd(); } else c.blur();
+});
+RENDERERS.scout = renderScout;
+// No page key of its own: the other pages keep theirs (⌘K and the sidebar still open it).
+{ const b = $('.nav .v[data-view="scout"]'); if (b) { b.dataset.ord = 98; if (typeof applyPages === 'function') applyPages(); } }
+// Team sync: partners scouting the same tournament share the sheets.
+if (typeof TEAM_COLS !== 'undefined') {
+  TEAM_COLS.push({ k: 'scouts', name: 'Scouting sheets', get: () => scouts(), set: a => S.scouts = a, keep: () => true, local: ['syncing'], label: s => s.name || 'a scouting sheet', group: 'scout' });
+  TEAM_GROUPS.push(['scout', 'Scouting']);
+}
