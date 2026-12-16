@@ -141,6 +141,11 @@ function faddFolder(p) {
   fsetFolders([...list, p]);
 }
 async function fpick() {
+  if (window.PODIUM_WEB && PODIUM_WEB.pickFolder) { // the browser version reads the folder right here, during the click
+    const name = await PODIUM_WEB.pickFolder(); if (!name) return;
+    if ((S.settings.searchFolders || []).includes(name)) { toast('Updated “' + name + '”'); return fstat(); }
+    return faddFolder(name);
+  }
   toast('Choose a folder in the window that opened', 6000);
   try { const r = await api('POST', '/api/search/pick'); if (r.path) faddFolder(r.path); } catch (e) { toast(e.message); }
 }

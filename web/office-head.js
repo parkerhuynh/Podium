@@ -53,6 +53,9 @@ const path = {
 // A Word file's parts, already unzipped in the browser (async), for docxParas to read (it asks synchronously).
 let PRE = {};
 function readZipEntries(buf, want) { const o = {}; for (const w of want) if (PRE[w] != null) o[w] = PRE[w]; return o; }
+// The connected folder's index, kept by web.js in this browser's storage, for the copied runSearch and cardLibrary.
+let SIDX = { v: 2, files: {}, at: 0 };
+function loadSearchIdx() { return SIDX; }
 // drillDoc reads files that aren't Word files with cutFile: text and Markdown only in the browser.
 function cutFile(name, b64) {
   const ext = path.extname(name).toLowerCase(), title = path.basename(name, ext);

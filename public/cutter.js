@@ -504,7 +504,7 @@ function renderCut() {
         ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', ''), '<hr>', item('rehl', 'Rehighlight: old read turns gray', '')])}
         ${menu('Check', [item('check', 'Check this doc…', ''), item('compare', 'Compare with another doc…', '')])}
       </nav>
-      <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
+      <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" multiple hidden>
     </div>
     <div class="cxdocs" role="tablist" aria-label="Docs"><button class="cxoltog ${view.outline ? 'on' : ''}" data-cx="outline" title="${view.outline ? 'Hide' : 'Show'} Headings (Doc → Navigation pane)" aria-pressed="${!!view.outline}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1.5M5.5 11h1.5M5.5 14h1.5"/></svg></button>${cutDocs().map(x => `<div class="cxdocrow ${x.id === d.id ? 'on' : ''}"><button class="cxdoc ${x.id === d.id ? 'on' : ''}" role="tab" aria-selected="${x.id === d.id}" data-cxdoc="${esc(x.id)}" title="${esc(x.name)}">${x.id === S.cutSpeech ? '<span class="cxstar" title="Speech doc">★</span>' : ''}<span>${esc(x.name)}</span></button><button class="cxdocx" data-cxdel="${esc(x.id)}" title="Delete this doc" aria-label="Delete ${esc(x.name)}">×</button></div>`).join('')}
       <button class="cxdoc cxnew" data-cx="new" title="New doc">+ New doc</button></div>
@@ -682,7 +682,8 @@ function cxFromParas(paras) {
   const flush = () => { const shrink = card.some(r => r.some(([f]) => f & 1)); for (const rs of card) h += `<p${rs.list ? ` class="${rs.list === 'ol' ? 'lo' : 'lu'}"` : ''}>${cxRunsHTML(rs.map(([f, t]) => [(f & KEEP) | (shrink && !(f & 1) ? 16 : 0), t]))}</p>`; card = []; };
   for (const p of paras) {
     const runs = (p.runs || []).filter(r => r[1]); const text = runs.map(r => r[1]).join('');
-    if (p.level >= 1 && p.level <= 4) { flush(); h += `<h${p.level}>${esc(text.replace(/\s+/g, ' ').trim()) || '<br>'}</h${p.level}>`; afterTag = p.level === 4; continue; }
+    // Verbatim and CardMirror files: Pocket, Hat, Block, Tag, Analytic (h4.an) and Undertag (h5, between a tag and its cite)
+    if (p.level >= 1 && p.level <= 5) { flush(); h += `<h${p.level}${p.an ? ' class="an"' : ''}>${esc(text.replace(/\s+/g, ' ').trim()) || '<br>'}</h${p.level}>`; afterTag = p.level === 5 ? afterTag : p.level === 4 && !p.an; continue; }
     if (!text.trim()) continue;
     if (afterTag) { flush(); h += `<p>${cxRunsHTML(runs.map(([f, t]) => [f & 2 ? 8 : f & KEEP, t]))}</p>`; afterTag = false; continue; }
     if (p.list) runs.list = p.list; // a Word list item keeps its numbers or bullet
@@ -1168,7 +1169,7 @@ document.addEventListener('paste', e => {
   cxInsertHTML(cxPlainHTML(text), one);
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'cxFileIn') { cxOpenFile(e.target.files[0]); e.target.value = ''; }
+  if (e.target.id === 'cxFileIn') { [...e.target.files].slice(0, 40).forEach(cxOpenFile); e.target.value = ''; } // several at once: each Word file becomes a doc
   if (e.target.id === 'cxImgIn') { cxPicture(e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'cxPart') cx.part = e.target.value;
   if (e.target.id === 'cxWpm') { S.settings.cutWpm = +e.target.value; save(); cxCardStats(); }
