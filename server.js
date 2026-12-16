@@ -250,9 +250,13 @@ function rollBack() {
 function relaunch(open) {
   try { fs.mkdirSync(DATA, { recursive: true, mode: 0o700 }); } catch { }
   const log = fs.openSync(path.join(DATA, 'server.log'), 'a');
+  let going = false;
   const go = () => {
-    spawn(process.execPath, [path.join(ROOT, 'server.js'), '--restarted', ...(open ? ['--open'] : [])], { cwd: ROOT, detached: true, stdio: ['ignore', log, log] }).unref();
-    process.exit(0);
+    if (going) return; going = true;
+    stateMem.chain.finally(() => { // saves on their way finish first
+      spawn(process.execPath, [path.join(ROOT, 'server.js'), '--restarted', ...(open ? ['--open'] : [])], { cwd: ROOT, detached: true, stdio: ['ignore', log, log] }).unref();
+      process.exit(0);
+    });
   };
   if (server.listening) { server.close(go); server.closeAllConnections && server.closeAllConnections(); setTimeout(go, 3000); } else go();
 }
@@ -455,6 +459,22 @@ function writeJSON(f, v) {
   try { fs.writeSync(fd, JSON.stringify(v, null, 2)); try { fs.fsyncSync(fd); } catch { } } finally { fs.closeSync(fd); }
   try { fs.renameSync(tmp, f); } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { } throw e; }
 }
+const wsRevs = new Map(); // each team workspace file's revision, once read
+// Run jobs with the same key one after another (two saves of one file mustn't interleave).
+const locks = new Map();
+function oneAtATime(key, fn) {
+  const run = (locks.get(key) || Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => { }); locks.set(key, tail);
+  tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
+  return run;
+}
+// The same, without holding up other requests while the disk works.
+async function writeFileAtomic(f, str) {
+  const tmp = `${f}.${process.pid}.${++tmpN}.tmp`;
+  const fh = await fs.promises.open(tmp, 'w', 0o600);
+  try { await fh.writeFile(str); try { await fh.sync(); } catch { } } finally { await fh.close(); }
+  try { await fs.promises.rename(tmp, f); } catch (e) { fs.promises.rm(tmp, { force: true }).catch(() => { }); throw e; }
+}
 
 // Other websites may not show Podium inside a frame (click-tricking), guess file types, or see where links came from.
 const SEC_HEADERS = {
@@ -481,6 +501,7 @@ function readBody(req) {
 // instead of starting empty, because an empty start would then be saved over everything.
 const STATE_GOOD = STATE_FILE + '.bak'; // the copy before the last save
 function loadState() {
+  if (stateMem.data) return stateMem.data;
   if (!fs.existsSync(STATE_FILE)) return {};
   const tries = [STATE_FILE, STATE_GOOD];
   try { tries.push(...fs.readdirSync(BACKUPS).filter(f => /^state-.*\.json$/.test(f)).sort().reverse().map(f => path.join(BACKUPS, f))); } catch { }
@@ -492,7 +513,7 @@ function loadState() {
           noteCrash('state.json unreadable', 'using ' + path.basename(f) + ' instead');
           try { fs.copyFileSync(STATE_FILE, STATE_FILE + '.broken-' + Date.now()); } catch { }
         }
-        return v;
+        return (stateMem.data = v);
       }
     } catch { }
   }
@@ -501,14 +522,27 @@ function loadState() {
 // The newest saved data, kept in memory: its settings (read often) and its revision number. Each save names the
 // revision it started from; a save from a window that hasn't seen the newest one is refused (see /api/state), so two
 // windows can't overwrite each other.
-const stateMem = { settings: undefined, rev: undefined };
+// The newest data itself is kept in memory too, so reading it doesn't mean reading the file again, and saves go to
+// disk one after another, off the main path: a big state.json no longer stops other requests while it's written.
+const stateMem = { settings: undefined, rev: undefined, data: undefined, chain: Promise.resolve(), latest: '', whole: null };
 function stateRev() { if (stateMem.rev === undefined) { const r = readJSONSync(STATE_FILE)._rev; stateMem.rev = Number.isFinite(r) ? r : 0; } return stateMem.rev; }
+const stateSettings = () => stateMem.settings !== undefined ? stateMem.settings : (stateMem.settings = loadState().settings || {});
 function saveState(state) {
-  state._rev = stateRev() + 1; stateMem.rev = state._rev; stateMem.settings = state.settings || {};
-  try { if (fs.existsSync(STATE_FILE)) { JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); fs.copyFileSync(STATE_FILE, STATE_GOOD); } } catch { } // keep the old copy only if it was whole
+  state._rev = stateRev() + 1; stateMem.rev = state._rev; stateMem.settings = state.settings || {}; stateMem.data = state;
+  const json = stateMem.latest = JSON.stringify(state, null, 2);
+  const job = stateMem.chain.then(() => writeState(json));
+  stateMem.chain = job.catch(e => noteCrash('state save failed', e && e.message));
+  return job;
+}
+async function writeState(json) {
+  if (json !== stateMem.latest) return; // a newer save is queued behind this one and holds everything this one had
+  // keep the old copy only if it was whole: checked once, then known, because every write after is ours and atomic
+  if (stateMem.whole === null) { try { JSON.parse(await fs.promises.readFile(STATE_FILE, 'utf8')); stateMem.whole = true; } catch { stateMem.whole = false; } }
+  if (stateMem.whole) await fs.promises.copyFile(STATE_FILE, STATE_GOOD).catch(() => { });
   // Once a day, the data as it was before today's first change is kept in data/backups (the last 30 days).
   backupState('daily');
-  writeJSON(STATE_FILE, state);
+  await writeFileAtomic(STATE_FILE, json);
+  stateMem.whole = true;
   backupState('daily'); // the very first save of a new install has nothing before it: keep that one
 }
 /* ---------------- backups: one a day, kept 30 days; restore any of them in one click ---------------- */
@@ -542,13 +576,13 @@ function listBackups() {
     return { name: f, day: m[1], kind: m[2] || 'daily', at: m[3] ? +m[3] : st.mtimeMs, size: st.size, sum };
   }).sort((a, b) => b.at - a.at);
 }
-function restoreBackup(name) {
+async function restoreBackup(name) {
   if (!BACKUP_RE.test(String(name || ''))) return { error: 'Not a backup' };
   const f = path.join(BACKUPS, name);
   let data; try { data = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return { error: 'That backup can’t be read' }; }
+  await stateMem.chain; // saves already on their way go first, so the restore isn't written over
   const before = backupState('before-restore'); // so a restore can be undone
-  data._rev = stateRev() + 1; stateMem.rev = data._rev; stateMem.settings = data.settings || {};
-  writeJSON(STATE_FILE, data);
+  await saveState(data);
   return { ok: true, before };
 }
 
@@ -658,7 +692,7 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/engine/usage' && m === 'GET') return send(res, 200, readJSON(USAGE_FILE, {}));
-  if (p === '/api/engine/status' && m === 'GET') return send(res, 200, engineStatus(readJSON(STATE_FILE, {})));
+  if (p === '/api/engine/status' && m === 'GET') return send(res, 200, await engineStatus({ settings: stateSettings() }));
   if (p === '/api/engine/send' && m === 'POST') return engineSend(req, res);
   if (p === '/api/engine/setup' && m === 'POST') { const { step } = await readBody(req); try { return send(res, 200, engineSetup(String(step || ''))); } catch (e) { return send(res, 200, { error: e.message }); } }
   if (p === '/api/engine/stop' && m === 'POST') {
@@ -718,10 +752,10 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/signout' && m === 'POST') return send(res, 200, tabSignOut());
   if (p.startsWith('/api/rec/')) return recApi(req, res, u, p, m);
   if (p.startsWith('/api/stt/')) return sttApi(req, res, p, m);
-  if (p === '/api/drill/doc' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, drillDoc(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
+  if (p === '/api/drill/doc' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, await drillDoc(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
-  if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
+  if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, await cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/notes/import' && m === 'POST') { const b = await readBody(req); return send(res, 200, await notesImport(b)); }
   if (p === '/api/notes/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, notesDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
   if (p === '/api/cut/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, cutDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
@@ -746,27 +780,33 @@ async function handleApi(req, res, u) {
   if (wsId) {
     if (!/^[a-z0-9]{6,40}$/.test(wsId)) return send(res, 400, { error: 'Bad workspace' });
     const f = path.join(WS_DIR, wsId + '.json');
-    if (m === 'GET') { const st = readJSON(f, {}) || {}; st.settings = loadState().settings || {}; st._rev = st._rev || 0; return send(res, 200, st); }
-    if (m === 'DELETE') { try { fs.unlinkSync(f); } catch { } return send(res, 200, { ok: true }); }
-    const b = await readBody(req), cur = readJSON(f, {}) || {}, rev = cur._rev || 0;
+    if (m === 'GET') { const st = readJSON(f, {}) || {}; st.settings = stateSettings(); st._rev = st._rev || 0; return send(res, 200, st); }
+    if (m === 'DELETE') { try { fs.unlinkSync(f); } catch { } wsRevs.delete(wsId); return send(res, 200, { ok: true }); }
+    let b = await readBody(req);
     if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
-    if (Number.isFinite(b._rev) && b._rev !== rev && !u.searchParams.has('force')) { cur.settings = loadState().settings || {}; cur._rev = rev; return send(res, 409, { error: 'conflict', rev, state: cur }); }
-    if (b.settings) { const st = loadState(); if (JSON.stringify(st.settings || {}) !== JSON.stringify(b.settings)) { st.settings = b.settings; saveState(st); } }
+    return oneAtATime('ws:' + wsId, async () => {
+    const cur = () => readJSON(f, {}) || {}, rev = wsRevs.has(wsId) ? wsRevs.get(wsId) : (cur()._rev || 0);
+    if (u.searchParams.has('patch')) { delete b._rev; b = Object.assign(cur(), b); } // a closing window's last changes, part by part
+    else if (Number.isFinite(b._rev) && b._rev !== rev && !u.searchParams.has('force')) { const c = cur(); c.settings = stateSettings(); c._rev = rev; return send(res, 409, { error: 'conflict', rev, state: c }); }
+    if (b.settings && JSON.stringify(stateSettings()) !== JSON.stringify(b.settings)) { const st = loadState(); st.settings = b.settings; await saveState(st); }
     delete b.settings; b._rev = rev + 1;
-    fs.mkdirSync(WS_DIR, { recursive: true }); if (fs.existsSync(f)) fs.copyFileSync(f, f + '.bak');
-    writeJSON(f, b); return send(res, 200, { ok: true, rev: b._rev });
+    await fs.promises.mkdir(WS_DIR, { recursive: true }); await fs.promises.copyFile(f, f + '.bak').catch(() => { });
+    await writeFileAtomic(f, JSON.stringify(b)); wsRevs.set(wsId, b._rev); return send(res, 200, { ok: true, rev: b._rev });
+    });
   }
   if (p === '/api/state' && m === 'GET') { const st = loadState(); st._rev = stateRev(); return send(res, 200, st); }
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) {
     const b = await readBody(req);
     if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
     // A window saving over a newer save from another window gets the newest data back to merge with, instead.
+    // A closing window sends only the parts it changed, put over the newest data, never its whole (maybe old) copy.
+    if (u.searchParams.has('patch')) { delete b._rev; const st = { ...loadState(), ...b }; await saveState(st); return send(res, 200, { ok: true, rev: st._rev }); }
     if (Number.isFinite(b._rev) && b._rev !== stateRev() && !u.searchParams.has('force')) { const st = loadState(); st._rev = stateRev(); return send(res, 409, { error: 'conflict', rev: stateRev(), state: st }); }
-    saveState(b); return send(res, 200, { ok: true, rev: b._rev });
+    await saveState(b); return send(res, 200, { ok: true, rev: b._rev });
   }
   if (p === '/api/backups' && m === 'GET') return send(res, 200, { dir: BACKUPS, items: listBackups() });
   if (p === '/api/backups/now' && m === 'POST') { const name = backupState('manual'); return send(res, 200, name ? { ok: true, name } : { error: 'Nothing to back up yet' }); }
-  if (p === '/api/backups/restore' && m === 'POST') { const b = await readBody(req); return send(res, 200, restoreBackup(b.name)); }
+  if (p === '/api/backups/restore' && m === 'POST') { const b = await readBody(req); return send(res, 200, await restoreBackup(b.name)); }
   if (p === '/api/backups/file' && m === 'GET') {
     const n = u.searchParams.get('name') || ''; if (!BACKUP_RE.test(n) || !fs.existsSync(path.join(BACKUPS, n))) return send(res, 404, { error: 'Not found' });
     return send(res, 200, fs.readFileSync(path.join(BACKUPS, n)), 'application/json', { 'Content-Disposition': `attachment; filename="Podium backup ${n.replace(/^state-|\.json$/g, '')}.json"` });
@@ -831,7 +871,7 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/quit' && m === 'POST') {
     send(res, 200, { ok: true });
-    setTimeout(() => process.exit(0), 200);
+    stateMem.chain.finally(() => setTimeout(() => process.exit(0), 200)); // saves on their way finish first
     return;
   }
 
@@ -1347,6 +1387,45 @@ async function clLive(q, shard) {
   if (!r.ok || !Array.isArray(j)) return { error: (j && j.message) || 'openCaselist answered ' + r.status };
   return { results: j.slice(0, 200).map(x => ({ type: x.type || '', title: x.title || x.team_display_name || '', caselist: x.caselist_display_name || x.caselist || '', school: x.school_display_name || x.school || '', team: x.team_display_name || x.team || '', path: x.path || '', download: x.download_path || '', year: x.year || '', snippet: String(x.snippet || '').slice(0, 2000) })) };
 }
+// Scouting → Teams: one team's wiki on a caselist, read through the same sign-in as Card search.
+// Schools and teams are cached for an hour, a team's rounds and cites for 5 minutes (openCaselist limits requests).
+const clWikiCache = new Map();
+const clName = s => /^[A-Za-z0-9_.' -]{1,80}$/.test(String(s || '')); // openCaselist school and team names
+async function clWikiGet(route, ttl) {
+  const hit = clWikiCache.get(route); if (hit && Date.now() - hit.t < ttl) return hit.v;
+  let r; try { r = await clApi(route); } catch { return { error: 'Couldn’t reach openCaselist. Check your internet connection.' }; }
+  if (r.status === 401) return { signedOut: true };
+  if (r.status === 404) return { error: 'openCaselist has no page for that.' };
+  if (r.status === 429) return { error: 'openCaselist allows only a few requests a minute. Wait a moment and try again.' };
+  if (!r.ok) return { error: 'openCaselist answered ' + r.status };
+  const j = await r.json().catch(() => null);
+  const v = { items: Array.isArray(j) ? j : [] };
+  if (clWikiCache.size > 300) clWikiCache.clear();
+  clWikiCache.set(route, { t: Date.now(), v });
+  return v;
+}
+async function clSchools(list) {
+  if (!clSafe(list)) return { error: 'Pick a caselist' };
+  const r = await clWikiGet(`/caselists/${encodeURIComponent(list)}/schools`, 3600_000); if (!r.items) return r;
+  return { schools: r.items.map(x => ({ name: String(x.name || ''), display: String(x.display_name || x.name || ''), state: String(x.state || '') })).filter(x => x.name) };
+}
+async function clTeams(list, school) {
+  if (!clSafe(list) || !clName(school)) return { error: 'Pick a school' };
+  const r = await clWikiGet(`/caselists/${encodeURIComponent(list)}/schools/${encodeURIComponent(school)}/teams`, 3600_000); if (!r.items) return r;
+  const who = (x, i) => [x[`debater${i}_first`], x[`debater${i}_last`]].filter(Boolean).join(' ').trim();
+  return { teams: r.items.map(x => ({ name: String(x.name || ''), display: String(x.display_name || x.name || ''), debaters: [1, 2, 3, 4].map(i => who(x, i)).filter(Boolean), notes: String(x.notes || '').slice(0, 4000) })).filter(x => x.name) };
+}
+async function clTeam(list, school, team) {
+  if (!clSafe(list) || !clName(school) || !clName(team)) return { error: 'Pick a team' };
+  const base = `/caselists/${encodeURIComponent(list)}/schools/${encodeURIComponent(school)}/teams/${encodeURIComponent(team)}`;
+  const [rr, cr] = await Promise.all([clWikiGet(base + '/rounds', 300_000), clWikiGet(base + '/cites', 300_000)]);
+  if (rr.signedOut || cr.signedOut) return { signedOut: true };
+  if (!rr.items) return rr;
+  return {
+    rounds: rr.items.slice(0, 500).map(x => ({ id: x.round_id, side: String(x.side || ''), tournament: String(x.tournament || ''), round: String(x.round || ''), opponent: String(x.opponent || ''), judge: String(x.judge || ''), report: String(x.report || '').slice(0, 6000), file: String(x.opensource || ''), video: /^https?:\/\//.test(String(x.video || '')) ? String(x.video) : '' })),
+    cites: (cr.items || []).slice(0, 1000).map(x => ({ id: x.cite_id, round: x.round_id, title: String(x.title || ''), cites: String(x.cites || '').slice(0, 20000) })),
+  };
+}
 // Save an open-source file from a search result in Downloads/Podium caselist and show it.
 async function clDownloadFile(p) {
   p = String(p || '');
@@ -1393,6 +1472,9 @@ async function clRoute(p, m, u, req, res) {
   if (p === '/api/caselist/lists' && m === 'GET') { try { return send(res, 200, await clLiveLists()); } catch { return send(res, 200, { error: 'Couldn’t reach openCaselist.' }); } }
   if (p === '/api/caselist/recent' && m === 'GET') return send(res, 200, await clRecent(u.searchParams.get('list')));
   if (p === '/api/caselist/live' && m === 'GET') return send(res, 200, await clLive(u.searchParams.get('q'), u.searchParams.get('shard')));
+  if (p === '/api/caselist/schools' && m === 'GET') return send(res, 200, await clSchools(u.searchParams.get('list')));
+  if (p === '/api/caselist/teams' && m === 'GET') return send(res, 200, await clTeams(u.searchParams.get('list'), u.searchParams.get('school')));
+  if (p === '/api/caselist/team' && m === 'GET') return send(res, 200, await clTeam(u.searchParams.get('list'), u.searchParams.get('school'), u.searchParams.get('team')));
   if (p === '/api/caselist/file' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clDownloadFile(b.path)); }
   return false;
 }
@@ -1523,11 +1605,15 @@ function extractArticle(html, url) {
 function textParas(text) {
   return String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/-\n(?=[a-z])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()).filter(p => p.length > 1);
 }
-function pdfParas(buf) {
-  const tmp = path.join(os.tmpdir(), 'podium-cut-' + crypto.randomBytes(6).toString('hex') + '.pdf');
-  try { fs.writeFileSync(tmp, buf); return textParas(execFileSync('pdftotext', ['-q', '-l', '80', tmp, '-'], { encoding: 'utf8', timeout: 30000, maxBuffer: 40e6, stdio: ['ignore', 'pipe', 'ignore'] })); }
-  catch { return null; } finally { try { fs.rmSync(tmp, { force: true }); } catch { } }
+// pdftotext runs beside the server, never in its way: a big PDF used to freeze every other request for up to 30 seconds.
+function pdfToText(buf, args, ms = 30000) {
+  const tmp = path.join(os.tmpdir(), 'podium-pdf-' + crypto.randomBytes(6).toString('hex') + '.pdf');
+  return new Promise(ok => fs.writeFile(tmp, buf, err => {
+    if (err) return ok(null);
+    execFile('pdftotext', [...args, tmp, '-'], { encoding: 'utf8', timeout: ms, maxBuffer: 40e6, windowsHide: true }, (e, out) => { fs.rm(tmp, { force: true }, () => { }); ok(e ? null : String(out || '')); });
+  }));
 }
+async function pdfParas(buf) { const t = await pdfToText(buf, ['-q', '-l', '80']); return t === null ? null : textParas(t); }
 const privateHost = h => /^(localhost|.*\.local|.*\.internal|0\.0\.0\.0|\[?::1?\]?)$/i.test(h) || /^(127|10|0)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^\[?(fc|fd|fe80)/i.test(h);
 async function cutFetch(url) {
   let u; try { u = new URL(String(url || '').trim()); } catch { return { error: 'That isn’t a web address.' }; }
@@ -1550,7 +1636,7 @@ async function cutFetch(url) {
     const type = r.headers.get('content-type') || '';
     const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 30e6) return { error: 'That file is too big.' };
     if (/pdf/i.test(type) || buf.slice(0, 5).toString() === '%PDF-') {
-      const paras = pdfParas(buf);
+      const paras = await pdfParas(buf);
       if (!paras) return { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or copy the PDF’s text and paste it here.' };
       return { authors: [], date: '', title: decodeURIComponent(path.basename(u.pathname)).replace(/\.pdf$/i, ''), site: u.hostname.replace(/^www\./, ''), url: final, paras, pdf: true };
     }
@@ -1579,10 +1665,9 @@ async function prefsImport(b) {
   if (b && b.data) {
     const buf = Buffer.from(String(b.data), 'base64'), name = String(b.name || ''), base = path.basename(name).replace(/\.[^.]+$/, '');
     if (/\.pdf$/i.test(name) || buf.slice(0, 5).toString() === '%PDF-') {
-      const tmp = path.join(os.tmpdir(), 'podium-prefs-' + crypto.randomBytes(6).toString('hex') + '.pdf');
-      try { fs.writeFileSync(tmp, buf); return { name: base, text: execFileSync('pdftotext', ['-q', '-layout', '-l', '60', tmp, '-'], { encoding: 'utf8', timeout: 30000, maxBuffer: 40e6, stdio: ['ignore', 'pipe', 'ignore'] }) }; }
-      catch { return { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or open the PDF, select the judge table, copy it and paste it here.' }; }
-      finally { try { fs.rmSync(tmp, { force: true }); } catch { } }
+      const text = await pdfToText(buf, ['-q', '-layout', '-l', '60']);
+      if (text === null) return { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or open the PDF, select the judge table, copy it and paste it here.' };
+      return { name: base, text };
     }
     if (/\.xlsx?$/i.test(name)) return { error: 'Save the spreadsheet as CSV first (File → Save As or Download → CSV), then add that file.' };
     return { name: base, text: buf.toString('utf8').replace(/^\uFEFF/, '') };
@@ -1605,16 +1690,16 @@ async function prefsImport(b) {
   } catch (e) { return { error: e.name === 'AbortError' ? 'Google Sheets took too long to answer.' : 'Couldn’t reach Google Sheets.' }; }
   finally { clearTimeout(t); }
 }
-function cutFile(name, b64) {
+async function cutFile(name, b64) {
   const buf = Buffer.from(String(b64 || ''), 'base64'), ext = path.extname(String(name || '')).toLowerCase(), base = path.basename(String(name || ''), ext);
-  if (ext === '.pdf') { const paras = pdfParas(buf); return paras ? { title: base, paras } : { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or copy the PDF’s text and paste it here.' }; }
+  if (ext === '.pdf') { const paras = await pdfParas(buf); return paras ? { title: base, paras } : { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or copy the PDF’s text and paste it here.' }; }
   if (ext === '.docx') { const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' }; return { title: base, paras: ps.filter(p => !p.level && p.text).map(p => p.text), runs: ps.filter(p => !p.level && p.text).map(p => p.runs) }; }
   if (ext === '.html' || ext === '.htm') return extractArticle(buf.toString('utf8'), '');
   return { title: base, paras: textParas(buf.toString('utf8')) };
 }
 
 // Drills: a file as text to read aloud. A Word file comes in read mode: tags, then only the highlighted words.
-function drillDoc(name, b64) {
+async function drillDoc(name, b64) {
   const buf = Buffer.from(String(b64 || ''), 'base64'), ext = path.extname(String(name || '')).toLowerCase(), title = path.basename(String(name || ''), ext);
   if (ext === '.docx') {
     const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' };
@@ -1630,7 +1715,7 @@ function drillDoc(name, b64) {
     const items = (anyHl ? read : all).slice(0, 5000);
     return { title, items, mode: anyHl ? 'read mode' : 'every word (nothing was highlighted)' };
   }
-  const c = cutFile(name, b64); if (c.error) return c;
+  const c = await cutFile(name, b64); if (c.error) return c;
   return { title: c.title || title, items: (c.paras || []).map(t => ({ k: 'read', t: String(t) })).filter(x => x.t.trim()).slice(0, 5000), mode: '' };
 }
 
@@ -2214,26 +2299,26 @@ function listNewFiles(dir, since) {
   walk(dir, 2);
   return out.slice(0, 30);
 }
-function engineStatus(st) {
+async function engineStatus(st) {
   const s = (st && st.settings) || {};
   const claude = findClaude(), eng = findEngine(s.enginePath || '');
   let dir = null; try { dir = engineDir(s.engineDir || ''); } catch { }
-  return { claude: !!claude, claudePath: claude, engine: eng, dir, python: hasPython(), signedIn: claude ? signedIn(claude) : false, platform: process.platform, git: hasGit(), setup: setupState() };
+  return { claude: !!claude, claudePath: claude, engine: eng, dir, python: await hasPython(), signedIn: claude ? await signedIn(claude) : false, platform: process.platform, git: await hasGit(), setup: setupState() };
 }
 // Whether Claude Code is signed in (true / false), or null if this version of Claude Code can't say.
 let signedCache = null;
-function signedIn(claude) {
+// These checks run other programs: they wait beside the server instead of holding up every other request.
+const runOk = (cmd, args, ms) => new Promise(ok => execFile(cmd, args, { encoding: 'utf8', timeout: ms, windowsHide: true }, (e, out) => ok({ ok: !e, out: String(out || '') })));
+async function signedIn(claude) {
   if (signedCache && Date.now() - signedCache.t < 20000) return signedCache.v;
   let v = null;
-  try { const j = JSON.parse(execFileSync(claude, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 10000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })); if (typeof j.loggedIn === 'boolean') v = j.loggedIn; }
-  catch (e) { try { const j = JSON.parse(String(e.stdout || '')); if (typeof j.loggedIn === 'boolean') v = j.loggedIn; } catch { } }
+  const r = await runOk(claude, ['auth', 'status', '--json'], 10000);
+  try { const j = JSON.parse(r.out); if (typeof j.loggedIn === 'boolean') v = j.loggedIn; } catch { }
   signedCache = { t: Date.now(), v }; return v;
 }
-function hasGit() {
-  try {
-    if (process.platform === 'darwin') execFileSync('xcode-select', ['-p'], { stdio: 'ignore', timeout: 5000 }); // without the Command Line Tools, git only opens Apple's installer
-    execFileSync('git', ['--version'], { stdio: 'ignore', timeout: 8000, windowsHide: true }); return true;
-  } catch { return false; }
+async function hasGit() {
+  if (process.platform === 'darwin' && !(await runOk('xcode-select', ['-p'], 5000)).ok) return false; // without the Command Line Tools, git only opens Apple's installer
+  return (await runOk('git', ['--version'], 8000)).ok;
 }
 
 /* ---------------- Files: search your own folders for files and cards ---------------- */
@@ -3005,13 +3090,10 @@ function engineSetup(step) {
 }
 // The engine builds Word files with Python. On a Mac that comes with Apple's Command Line Tools.
 let pythonOk = null;
-function hasPython() {
+async function hasPython() {
   if (pythonOk) return true;
-  try {
-    if (process.platform === 'darwin') execFileSync('xcode-select', ['-p'], { stdio: 'ignore', timeout: 5000 });
-    else execFileSync(process.platform === 'win32' ? 'where' : 'which', [process.platform === 'win32' ? 'python' : 'python3'], { stdio: 'ignore', timeout: 5000 });
-    return (pythonOk = true);
-  } catch { return false; }
+  const r = process.platform === 'darwin' ? await runOk('xcode-select', ['-p'], 5000) : await runOk(process.platform === 'win32' ? 'where' : 'which', [process.platform === 'win32' ? 'python' : 'python3'], 5000);
+  return r.ok ? (pythonOk = true) : false;
 }
 async function engineSend(req, res) {
   const b = await readBody(req);
