@@ -1455,7 +1455,7 @@ const FONTS = { system: ['System'], serif: ['Serif'], rounded: ['Rounded'], read
 const ACCENTS = { blue: ['Blue', '#1a73e8'], purple: ['Purple', '#7c3aed'], green: ['Green', '#188038'], orange: ['Orange', '#e8710a'], pink: ['Pink', '#d01884'], red: ['Red', '#d93025'], black: ['Black', '#111'] };
 const BGS = { plain: ['White / black', '#ffffff', '#18191c'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
 /* ================= logo (Settings > Look > Logo) ================= */
-// Black (today's) or blue: the sidebar, start screen, tab icon and, in the desktop app, the Dock or taskbar icon.
+// Grey (default) or blue: the sidebar, start screen, tab icon and, in the desktop app, the Dock or taskbar icon.
 // Also kept in localStorage so index.html can show the right one before the app loads.
 const logoKey = () => S.settings.logo === 'blue' ? 'blue' : 'classic';
 const logoUrl = () => logoKey() === 'blue' ? '/icon-blue.svg' : '/icon.svg';
@@ -1527,7 +1527,7 @@ function openAppSettings() {
     <div class="settabs">${seg('settab', [['look', 'Look'], ['pages', 'Pages'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
     <label data-st="look"><span class="lbl">Your name (Home says hello)</span><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
-    <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
+    <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Grey'], ['blue', 'Blue']], logoKey())}</label>
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
     <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
     <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
