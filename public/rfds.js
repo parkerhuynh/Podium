@@ -80,6 +80,8 @@ function rfdGroups(list, oldestFirst) {
   return [...G.entries()].map(([name, rs]) => ({ name, rs: rs.sort((a, b) => (a.date || '').localeCompare(b.date || '') || rfdOrder(a) - rfdOrder(b) || (a.created || 0) - (b.created || 0)) }))
     .sort((a, b) => (last(b.rs).localeCompare(last(a.rs)) || first(b.rs) - first(a.rs)) * (oldestFirst ? -1 : 1));
 }
+// The heading with the opponent as a link to their team profile when the name looks like a team code
+const rfdHeadHTML = r => { const h = esc(rfdHead(r)), o = 'vs ' + esc(r.opp || ''); return r.opp && typeof teamLink === 'function' && sctLooksTeam(r.opp) && h.includes(o) ? h.replace(o, 'vs ' + teamLink(r.opp)) : h; };
 const rfdHead = r => [r.round, /^bye$/i.test(r.opp || '') ? 'Bye' : [rfdSide(r.side), r.opp ? 'vs ' + r.opp : ''].filter(Boolean).join(' '), r.date && !r.round ? r.date.slice(5).split('-').map(Number).join('/') : ''].filter(Boolean).join('---') || 'Round';
 const rfdRes = r => r.result === 'W' ? '<span class="rfdres w">W</span>' : r.result === 'L' ? '<span class="rfdres l">L</span>' : '<span class="rfdres">–</span>';
 function rfdMark(text) {
@@ -120,7 +122,7 @@ function renderRfds() {
     ${ru.word ? `<div class="rfdword">Rounds that mention <b>${esc(ru.word)}</b> (${list.length}) <button class="link" data-rf="clearword">Show every round</button></div>` : ''}
     <div class="rfdlist">${rfdGroups(list).map(g => `<section class="rfdgrp"><div class="rfdgh"><b>${esc(g.name || 'No tournament')}</b><span class="lbl">${g.rs.filter(r => r.result === 'W').length}–${g.rs.filter(r => r.result === 'L').length}</span></div>
       ${g.rs.map(r => `<article class="rfdrow ${r.result === 'W' ? 'w' : r.result === 'L' ? 'l' : ''}" data-rfid="${r.id}" tabindex="0" role="button" aria-label="Edit ${esc(rfdHead(r))}">
-        ${rfdRes(r)}<div class="rfdmain"><div class="rfdtitle"><b>${esc(rfdHead(r))}</b>${r.judge ? `<span class="lbl">${typeof jdLinks === 'function' ? jdLinks(r.judge) : esc(r.judge)}</span>` : ''}${r.date ? `<span class="lbl">${esc(r.date)}</span>` : ''}${typeof teamWho === 'function' ? teamWho(r) : ''}</div>
+        ${rfdRes(r)}<div class="rfdmain"><div class="rfdtitle"><b>${rfdHeadHTML(r)}</b>${r.judge ? `<span class="lbl">${typeof jdLinks === 'function' ? jdLinks(r.judge) : esc(r.judge)}</span>` : ''}${r.date ? `<span class="lbl">${esc(r.date)}</span>` : ''}${typeof teamWho === 'function' ? teamWho(r) : ''}</div>
         <div class="rfdtext">${rfdMark(rfdBody(r).trim()) || '<span class="lbl">No reasons written down.</span>'}</div></div></article>`).join('')}</section>`).join('') || '<p class="lbl">No rounds match.</p>'}</div>`}`;
 }
 function rfdCol(name, cls, list) {

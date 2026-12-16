@@ -78,9 +78,15 @@ test('Teams tab: search a school, open a team, filter, add it to a scouting shee
   await page.waitForSelector('#sctQ', { timeout: 10000 });
   await page.waitForSelector('.scttop tbody tr');
   assert.equal(await page.locator('.scttop tbody tr').count(), 2);
-  await page.click('[data-scttop="1"]');
+  await page.click('.sctact [data-scttop="1"]');
   await page.waitForSelector('.scttab tbody tr');
   assert.match(await page.textContent('.scthead h2'), /Maple High AmBe/);
+  await page.click('[data-sct="back"]'); await page.click('[data-sct="back"]');
+  // the team code opens the same team on its Stats profile
+  await page.click('.sctcode[data-scttop="1"]');
+  await page.waitForSelector('.sctstats');
+  assert.match(await page.textContent('.scthead h2'), /Maple High AmBe/);
+  await page.click('[data-seg="sctview"] button[data-v="wiki"]');
   await page.click('[data-sct="back"]'); await page.click('[data-sct="back"]');
   await page.fill('#sctQ', 'mapl');
   await page.click('[data-sctschool="MapleHigh"]');

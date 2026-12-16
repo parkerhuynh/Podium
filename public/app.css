@@ -1824,17 +1824,10 @@ html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin-bottom:-16px
 @keyframes tkfc{to{transform:translate(20vmax,-30vmax) scale(1.15)}}
 .tkfring{position:relative;width:min(70vmin,520px);aspect-ratio:1;display:grid;place-items:center;animation:tkfbreathe 6s ease-in-out infinite}
 @keyframes tkfbreathe{50%{transform:scale(1.03)}}
-.tkfring svg{position:absolute;inset:0;transform:rotate(-90deg)}
-.tkfring circle{fill:none;stroke-width:2.5}
-.tkftrack{stroke:rgba(255,255,255,.12)}
-.tkfarc{stroke:#fff;stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset 1s linear}
-.tkforbit{position:absolute;inset:5%;animation:tkfspin 12s linear infinite}
-.tkforbit i{position:absolute;left:50%;top:-5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#fff;box-shadow:0 0 18px 4px rgba(255,255,255,.6)}
-@keyframes tkfspin{to{transform:rotate(360deg)}}
 .tkfclock{font-variant-numeric:tabular-nums;font-size:min(10vmin,76px);font-weight:300;letter-spacing:.04em;text-shadow:0 0 30px rgba(255,255,255,.35)}
 .tkfx{position:absolute;top:18px;right:22px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:22px;cursor:pointer;opacity:0;transition:opacity .3s}
 .tkfocus.moved .tkfx,.tkfx:focus-visible{opacity:1}
-@media (prefers-reduced-motion:reduce){.tkfbg i,.tkfring,.tkforbit{animation:none}.tkfarc{transition:none}}
+@media (prefers-reduced-motion:reduce){.tkfbg i,.tkfring{animation:none}}
 /* Tournaments → Stats (tStatsHTML in tourn.js) */
 .tnstatbar{gap:14px;flex-wrap:wrap;align-items:center}
 .tnme{margin:10px 0 4px;padding:10px 14px;border-left:3px solid var(--accent);background:var(--accent-bg);font-size:14px}

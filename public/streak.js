@@ -1,7 +1,7 @@
 /* ================= Practice streaks =================
    A daily drill goal (minutes) and a streak of days you met it. Practice time is time on the Drills page while you're
    actually using it: typing, clicking, a drill timer or speed words running, recording, or a recording playing. A WPM
-   test running counts too. Home shows today's progress, the streak and the last 14 days. No AI. */
+   test running counts too. Home shows today's progress, the streak and a 14-day bar that fills left to right from the streak's first day. No AI. */
 const pkS = () => { const d = drS(); d.days = d.days || {}; if (!d.goal && d.goal !== 0) d.goal = 15; return d; };
 const PK = { act: 0 };
 ['keydown', 'pointerdown', 'wheel'].forEach(t => addEventListener(t, () => { PK.act = Date.now(); }, { capture: true, passive: true }));
@@ -36,12 +36,14 @@ function pkStreak() {
 const pkMin = s => Math.floor(s / 60);
 function pkCard() {
   const td = today(), g = pkGoal(), secs = pkSecs(td), pct = g ? Math.min(1, secs / (g * 60)) : 0, st = pkStreak(), R = 22, C = 2 * Math.PI * R;
-  const last = [...Array(14)].map((_, i) => { const day = addDays(td, i - 13); return { day, met: pkMet(day), s: pkSecs(day) }; });
+  // the bar fills left to right: its first square is the streak's first day (today when there's no streak), each day after moves right
+  const end = pkMet(td) ? td : addDays(td, -1), from = st.cur ? (st.cur > 14 ? addDays(td, -13) : addDays(end, 1 - st.cur)) : td;
+  const last = [...Array(14)].map((_, i) => { const day = addDays(from, i); return { day, met: pkMet(day), s: pkSecs(day), fut: day > td }; });
   return `<div class="pkcard">
       <div class="pkring"><svg class="hring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="${R}"/><circle class="on" cx="27" cy="27" r="${R}" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}"/></svg>
         <span><b>${pkMin(secs)}${g ? ` of ${g}` : ''} min</b><span class="lbl">${g ? (secs >= g * 60 ? 'today’s goal met' : 'drills today') : 'drills today'}</span></span></div>
       <div class="pkstreak"><span class="hbig ${st.cur ? 'fire' : ''}">${st.cur}</span><span><b>day${st.cur === 1 ? '' : 's'}</b><span class="lbl">${st.cur ? 'drill streak' : 'start a streak today'}${st.best > st.cur ? ` · best ${st.best}` : ''}</span></span></div>
-      <div class="pkdays" aria-label="The last 14 days">${last.map(x => `<i class="${x.met ? 'on' : x.s ? 'some' : ''} ${x.day === td ? 'td' : ''}" title="${esc(fmtDate(x.day))}: ${pkMin(x.s)} min"></i>`).join('')}</div>
+      <div class="pkdays" aria-label="Your streak, one square a day">${last.map(x => `<i class="${x.met ? 'on' : x.s ? 'some' : ''} ${x.day === td ? 'td' : ''} ${x.fut ? 'fut' : ''}" title="${esc(fmtDate(x.day))}${x.fut ? '' : `: ${pkMin(x.s)} min`}"></i>`).join('')}</div>
     </div>`;
 }
 // Home: the Speaking card gets the goal, the streak and the last two weeks.
