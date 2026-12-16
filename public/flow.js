@@ -309,6 +309,7 @@ function renderFlow() {
           <button role="menuitem" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">Flow a doc…</button>
           <button role="menuitem" data-fa="xlsx">Download .xlsx</button>
           <button role="menuitem" data-fa="manage" title="Delete rounds and tournaments">Manage rounds…</button>
+          <button role="menuitem" data-fa="live" title="Judges and spectators watch this flow live in a browser, no app needed">Live link…</button>
           <button role="menuitem" data-fa="clearflow" title="Empty every box in this round, keeping its sheets">Clear flow…</button>
           <hr>
           <button role="menuitem" data-fa="fsettings">${ic('settings')} Flow settings…</button>
@@ -1466,6 +1467,7 @@ function bindGridPointer(v) {
     if (fa === 'details') return openRoundForm(curFlow());
     if (fa === 'manage') return openManage('flows');
     if (fa === 'clearflow') return clearFlow(curFlow());
+    if (fa === 'live' && typeof liveOpen === 'function') return liveOpen('flow', curFlow()?.id);
     if (fa === 'xlsx') return downloadXlsx();
     if (fa === 'dropbox') return saveFlowDropbox();
     if (fa === 'sheetmenu' || fa === 'savesheet' || fa === 'delsheet') {

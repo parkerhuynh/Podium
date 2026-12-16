@@ -112,9 +112,19 @@ async function route(url, init) {
   const p = '/' + url.pathname.slice(url.pathname.indexOf('api/'));
   const q = k => url.searchParams.get(k);
   switch (p) {
-    case '/api/state':
+    case '/api/state': {
+      const ws = q('ws') || ''; // a team workspace (workspaces.js): its own data, your settings
+      if (ws) {
+        if (!/^[a-z0-9]{6,40}$/.test(ws)) return fail('Bad workspace', 400);
+        if (m === 'GET') { const st = (await kvGet('ws:' + ws)) || {}; st.settings = ((await kvGet('state')) || {}).settings || {}; return json(st); }
+        if (m === 'DELETE') { await idb('kv', 'readwrite', s => s.delete('ws:' + ws)); return json({ ok: true }); }
+        const b = await bodyJSON(init);
+        if (b.settings) { const st = (await kvGet('state')) || {}; st.settings = b.settings; await kvSet('state', st); }
+        delete b.settings; await kvSet('ws:' + ws, b); return json({ ok: true });
+      }
       if (m === 'GET') return json((await kvGet('state')) || {});
       await bkTake('daily'); await kvSet('state', await bodyJSON(init)); return json({ ok: true });
+    }
     // daily backups, in this browser too (see server.js backupState)
     case '/api/backups': return json({ dir: 'this browser', web: true, items: await bkList() });
     case '/api/backups/now': { const n = await bkTake('manual'); return json(n ? { ok: true, name: n } : { error: 'Nothing to back up yet' }); }
