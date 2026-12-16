@@ -282,7 +282,7 @@ function renderFlow() {
   if (f) ui.flowId = f.id;
   const hadFocus = el.contains(document.activeElement) && document.activeElement.id === 'gridScroll';
   if (!f) {
-    el.innerHTML = `<header class="vh"><div><div class="lbl">Flow</div><h1>Flow</h1></div></header>
+    el.innerHTML = `<header class="vh"><div><div class="lbl">Flow rounds with speech and prep timers, alone or with your partner</div><h1>Flow</h1></div></header>
       <div class="emptyx"><span class="emptyic">${ic('flow')}</span><b>Flow your first round.</b><span>Every speech gets a column; Podium times speeches and prep and catches dropped arguments.</span>
       <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner’s flow</button><button class="btn" data-fa="upload">Flow a doc</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div></div>`;
     return;
@@ -309,6 +309,7 @@ function renderFlow() {
           <button role="menuitem" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">Flow a doc…</button>
           <button role="menuitem" data-fa="xlsx">Download .xlsx</button>
           <button role="menuitem" data-fa="manage" title="Delete rounds and tournaments">Manage rounds…</button>
+          <button role="menuitem" data-fa="live" title="Judges and spectators watch this flow live in a browser, no app needed">Live link…</button>
           <button role="menuitem" data-fa="clearflow" title="Empty every box in this round, keeping its sheets">Clear flow…</button>
           <hr>
           <button role="menuitem" data-fa="fsettings">${ic('settings')} Flow settings…</button>
@@ -1466,6 +1467,7 @@ function bindGridPointer(v) {
     if (fa === 'details') return openRoundForm(curFlow());
     if (fa === 'manage') return openManage('flows');
     if (fa === 'clearflow') return clearFlow(curFlow());
+    if (fa === 'live' && typeof liveOpen === 'function') return liveOpen('flow', curFlow()?.id);
     if (fa === 'xlsx') return downloadXlsx();
     if (fa === 'dropbox') return saveFlowDropbox();
     if (fa === 'sheetmenu' || fa === 'savesheet' || fa === 'delsheet') {

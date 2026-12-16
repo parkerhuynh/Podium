@@ -49,7 +49,7 @@ Google requires every app to have its own "OAuth client". Make yours:
 3. **Google Auth Platform → Branding** (the OAuth consent screen): pick **External**, enter an app name and your email.
    Under **Audience**, add your Google account as a **Test user**.
 4. **Clients → Create client** → type **Desktop app** → **Create** → **Download JSON**.
-5. Rename the downloaded file to `google-credentials.json` and put it in Podium's folder, next to `server.js` (in the app: **Help → Show Podium's folder**).
+5. In Podium, open Calendar → Connect Google and choose the downloaded file. Podium keeps a copy in its data folder (`data/google-credentials.json`). If you run Podium from source, a `google-credentials.json` next to `server.js` still works.
 6. Restart Podium and click **Connect** in the bottom left.
 
 Google will say the app is "unverified". It's your own app, so click **Continue**.

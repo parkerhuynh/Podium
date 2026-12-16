@@ -111,8 +111,17 @@ function tAtFrom(t, st) {
   if (!st || !/^\d\d:\d\d$/.test(st.time || '') || !t.date) return '';
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], want = days.indexOf(st.dow);
   const n = t.end ? Math.min(14, Math.round((parseYmd(t.end) - parseYmd(t.date)) / 86400000)) : 0;
-  for (let i = 0; i <= n; i++) { const d = addDays(t.date, i); if (parseYmd(d).getDay() === want) return d + 'T' + st.time; }
-  return t.date + 'T' + st.time;
+  let day = t.date; for (let i = 0; i <= n; i++) { const d = addDays(t.date, i); if (parseYmd(d).getDay() === want) { day = d; break; } }
+  return tZoned(day, st.time, st.tz);
+}
+// A wall-clock time in a US time zone ("CST") as this computer's local time, for the datetime-local box and reminders.
+// Synced again every few minutes during a tournament, so it follows the computer if it changes zones.
+const T_ZONES = { EST: -300, EDT: -240, CST: -360, CDT: -300, MST: -420, MDT: -360, PST: -480, PDT: -420, AKST: -540, AKDT: -480, HST: -600, HDT: -540 };
+function tZoned(day, time, tz) {
+  if (!(tz in T_ZONES)) return day + 'T' + time;
+  const [y, mo, d] = day.split('-').map(Number), [hh, mm] = time.split(':').map(Number);
+  const at = new Date(Date.UTC(y, mo - 1, d, hh, mm) - T_ZONES[tz] * 60000);
+  return ymd(at) + 'T' + hhmm(at);
 }
 
 /* --- drawing it --- */
@@ -122,7 +131,7 @@ function renderTourn() {
   if (tu.id && tu.id !== 'season' && tu.id !== 'upcoming' && !tcur()) tu.id = '';
   if (!tu.id) tu.id = list.length ? list[0].id : 'upcoming';
   const t = tcur(), season = tu.id === 'season', upc = tu.id === 'upcoming';
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Results, standings, bracket and trends</div><h1>Tournaments</h1></div>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Tabroom pairings, results, standings and trends</div><h1>Tournaments</h1></div>
       <div class="row"><button class="btn" data-tn="manage">Manage</button><button class="btn solid" data-tn="new">New tournament</button></div></header>
     <div class="tnlist" role="tablist"><button class="chip ${upc ? 'on' : ''}" data-tnopen="upcoming">Upcoming</button>${list.map(x => `<button class="chip ${x.id === tu.id ? 'on' : ''}" data-tnopen="${x.id}">${modeIc(tMode(x))}${esc(x.name)}${x.date ? ` <span class="lbl">${esc(x.date.slice(5).replace('-', '/'))}</span>` : ''}</button>`).join('')}
       ${list.length ? `<button class="chip ${season ? 'on' : ''}" data-tnopen="season">Season</button>` : ''}</div>

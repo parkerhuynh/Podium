@@ -11,9 +11,11 @@
   function build() {
     const pins = (typeof S !== 'undefined' && S.settings && Array.isArray(S.settings.pins)) ? S.settings.pins : [];
     const btn = v => document.querySelector(`.nav .v[data-view="${v}"]`);
-    const pick = [...new Set([...pins, ...DEF])].filter(v => btn(v) && !btn(v).hidden).slice(0, 3);
-    TABS = [['home', 'Home'], ...pick.map(v => [v, btn(v).querySelector('span').textContent])];
-    bar.innerHTML = TABS.map(([v, l]) => { const svg = btn(v) && btn(v).querySelector('svg.ic, i[data-ic]'); return `<button type="button" data-mt="${v}">${svg ? svg.outerHTML : ''}<span>${l}</span></button>`; }).join('')
+    // during a tournament, Today (tournament mode, phoneday.js) comes right after Home
+    const live = typeof pdLiveTourn === 'function' && pdLiveTourn();
+    const pick = [...new Set([...pins, ...DEF])].filter(v => btn(v) && !btn(v).hidden).slice(0, live ? 2 : 3);
+    TABS = [['home', 'Home'], ...(live ? [['day', 'Today']] : []), ...pick.map(v => [v, btn(v).querySelector('span').textContent])];
+    bar.innerHTML = TABS.map(([v, l]) => { const svg = btn(v === 'day' ? 'tourn' : v) && btn(v === 'day' ? 'tourn' : v).querySelector('svg.ic, i[data-ic]'); return `<button type="button" data-mt="${v}">${svg ? svg.outerHTML : ''}<span>${l}</span></button>`; }).join('')
       + '<button type="button" data-mt="more" aria-haspopup="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>More</span></button>';
     if (typeof paintIcons === 'function') paintIcons(bar);
     sync();
@@ -33,7 +35,7 @@
     const v = typeof ui !== 'undefined' ? ui.view : '', menu = document.body.classList.contains('navopen');
     bar.querySelectorAll('[data-mt]').forEach(b => b.classList.toggle('on', menu ? b.dataset.mt === 'more' : b.dataset.mt === v || (b.dataset.mt === 'more' && !TABS.some(t => t[0] === v))));
   }
-  if (typeof go === 'function') { const go0 = go; go = function () { const r = go0.apply(this, arguments); sync(); return r; }; }
+  if (typeof go === 'function') { const go0 = go; go = function () { const r = go0.apply(this, arguments); build(); return r; }; }
   const paint = () => { build(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
 })();

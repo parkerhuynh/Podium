@@ -1,0 +1,519 @@
+/* ================= Workspaces: your own Podium, plus one for each team you're on =================
+   Like Notion: the switcher under the logo moves between "Personal" and team workspaces. A team workspace is a whole
+   Podium (flows, docs, notes, tournaments, RFDs…) that every member has, kept the same on all their computers and
+   phones through Podium Cloud (cloud/worker.js), and kept there when nobody is online.
+   - Everything is encrypted here with a key made from the team's invite code before it leaves this computer; Podium
+     Cloud only stores scrambled bytes. Anyone with the invite code can read and change the workspace.
+   - Your settings (look, keys, name…) stay yours: they live in your personal data and follow you into every workspace.
+   - Each window keeps its own copy on disk too (data/ws/<id>.json, see server.js), so a workspace opens offline and
+     what you change there goes up when you're back online.
+   Also here: live links (a flow or a speech doc that judges and spectators watch in a browser, no app) and the squad
+   dashboard (team workspaces only). No AI anywhere. */
+// Where Podium Cloud is: cloud/url.txt on the main branch (read at start, so a new server address reaches every copy of
+// Podium without an update), or S.settings.cloudUrl to use another server.
+const CLOUD_URL_SRC = 'https://raw.githubusercontent.com/parkerhuynh/Podium/main/cloud/url.txt';
+const cloudUrl = () => {
+  const o = ((typeof S !== 'undefined' && S.settings) || {}).cloudUrl; let u = o || '';
+  if (!u) try { u = localStorage.getItem('podium-cloud-url') || ''; } catch { }
+  return /^https?:\/\/[\w.:-]+$/.test(u.trim().replace(/\/+$/, '')) ? u.trim().replace(/\/+$/, '') : '';
+};
+async function cloudFind() {
+  try {
+    const r = await fetch(CLOUD_URL_SRC, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    const u = r.ok ? (await r.text()).trim() : '';
+    if (/^https:\/\/[\w.-]+$/.test(u)) localStorage.setItem('podium-cloud-url', u); else if (r.status === 404 || (r.ok && !u)) localStorage.removeItem('podium-cloud-url');
+  } catch { }
+}
+const cloudWsUrl = () => cloudUrl().replace(/^http/, 'ws');
+
+/* ---------- bytes and keys ---------- */
+const cEnc = new TextEncoder(), cDec = new TextDecoder();
+const cB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const cU8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+const cB64u = u8 => cB64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const cHex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const cSha = async s => cHex(await crypto.subtle.digest('SHA-256', cEnc.encode(s)));
+const cRand = n => crypto.getRandomValues(new Uint8Array(n));
+async function cEncrypt(key, obj) {
+  const iv = cRand(12), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, cEnc.encode(JSON.stringify(obj))));
+  const o = new Uint8Array(12 + ct.length); o.set(iv); o.set(ct, 12); return cB64(o);
+}
+async function cDecrypt(key, v) { const b = cU8(v); return JSON.parse(cDec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)))); }
+// A secret's room: the server lets you write only if sha256(auth) is the room's name.
+async function cRoomOf(auth) { return cSha(auth); }
+const wsHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + s.length.toString(36); };
+
+/* ---------- one connection to one room on Podium Cloud ---------- */
+class CloudRoom {
+  // on: { put(k, v, seq, catchup), ready(m), say(v), peers(m), err(m), up(bool) }
+  constructor(room, auth, on, since) { this.room = room; this.auth = auth || ''; this.on = on; this.seq = since || 0; this.tries = 0; this.chain = Promise.resolve(); this.open(); }
+  open() {
+    if (this.closed) return;
+    let ws; try { ws = new WebSocket(`${cloudWsUrl()}/r/${this.room}?since=${this.seq}${this.auth ? '&auth=' + this.auth : ''}`); } catch { return this.retry(); }
+    this.ws = ws; this.ready = false; this.catchup = true;
+    ws.onopen = () => { this.tries = 0; };
+    ws.onmessage = e => { if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch { return; } this.chain = this.chain.then(() => this.handle(m)).catch(err => console.warn('cloud', err)); };
+    ws.onclose = () => { if (this.ws !== ws) return; this.ready = false; this.ws = null; this.on.up && this.on.up(false); this.retry(); };
+    clearInterval(this.ping); this.ping = setInterval(() => { try { ws.readyState === 1 && ws.send('ping'); } catch { } }, 30000);
+  }
+  retry() { if (this.closed) return; clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), Math.min(30000, 1000 * 2 ** this.tries++) + Math.random() * 500); }
+  async handle(m) {
+    const put = this.on.put || (() => { });
+    if (m.t === 'puts') { for (const [k, v, s] of m.items) { await put(k, v, s, true); this.seq = Math.max(this.seq, s); } }
+    else if (m.t === 'put') { await put(m.k, m.v, m.seq, false); this.seq = Math.max(this.seq, m.seq); }
+    else if (m.t === 'ack') { this.seq = Math.max(this.seq, m.seq); this.on.ack && this.on.ack(m); }
+    else if (m.t === 'ready') { this.ready = true; this.catchup = false; this.rw = !!m.rw; this.seq = Math.max(this.seq, m.seq || 0); this.on.up && this.on.up(true); this.on.ready && await this.on.ready(m); }
+    else if (m.t === 'say') this.on.say && this.on.say(m.v);
+    else if (m.t === 'peers') this.on.peers && this.on.peers(m);
+    else if (m.t === 'err') this.on.err && this.on.err(m);
+  }
+  send(o) { if (!this.ws || this.ws.readyState !== 1 || !this.ready) return false; try { this.ws.send(JSON.stringify(o)); return true; } catch { return false; } }
+  close() { this.closed = true; clearInterval(this.ping); clearTimeout(this.rt); try { this.ws && this.ws.close(); } catch { } this.ws = null; }
+}
+
+/* ---------- the list of workspaces (kept in your settings, so every workspace knows it) ---------- */
+const WS_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const wsList = () => (S.settings.workspaces = Array.isArray(S.settings.workspaces) ? S.settings.workspaces : []);
+const wsRec = id => wsList().find(w => w.id === id) || null;
+const wsInTeam = () => !!wsCur() && !!wsRec(wsCur());
+const wsNewCode = () => [...cRand(20)].map(x => WS_CH[x % WS_CH.length]).join('');
+const wsNormCode = c => String(c || '').toUpperCase().replace(/^\s*PODIUM[-\s]*/, '').replace(/[^A-Z0-9]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
+const wsFmtCode = c => 'PODIUM-' + c.match(/.{1,5}/g).join('-');
+const wsMemberId = () => { if (!S.settings.memberId) { S.settings.memberId = [...cRand(8)].map(x => x.toString(16).padStart(2, '0')).join(''); save(); } return S.settings.memberId; };
+const wsMyName = () => { const n = typeof shareName === 'function' ? shareName() : ((S.settings.shareName || '').trim()); return n && n !== 'Partner' ? n : 'A teammate'; };
+async function wsKeys(code) {
+  const raw = await crypto.subtle.importKey('raw', cEnc.encode(code), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: cEnc.encode('podium-ws-v1'), iterations: 150000, hash: 'SHA-256' }, raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const auth = await cSha('podium-ws-auth:' + code);
+  return { key, auth, room: await cRoomOf(auth), salt: await cSha('podium-ws-k:' + code) };
+}
+async function wsSwitch(id) {
+  try { await settle(); } catch { }
+  try { sessionStorage.setItem(WS_KEY, id); localStorage.setItem(WS_KEY, id); } catch { }
+  location.reload();
+}
+
+/* ---------- syncing the open team workspace ---------- */
+// What stays on this computer: your settings, your work timer and drills, which doc is open, your live links.
+// (Drills are yours, so in a team workspace they stay here; your personal one syncs them to your other devices.)
+const WS_LOCAL0 = new Set(['settings', '_rev', 'version', 'timer', 'cutDocId', 'cutSpeech', 'live', 'deletedEvents']);
+const WS_LOCAL = { has: p => WS_LOCAL0.has(p) || (p === 'drill' && !(WS.rec && WS.rec.personal)) };
+const WS = { rec: null, keys: null, room: null, shadow: {}, kn: {}, pend: {}, up: false, peers: 0, dirty: false, warned: {}, t: 0 };
+const wsMetaKey = () => 'podium-wsync:' + (WS.rec ? WS.rec.id : '');
+function wsLoadMeta() { try { const o = JSON.parse(localStorage.getItem(wsMetaKey()) || 'null'); if (o && o.code === WS.rec.code) return o; } catch { } return { seq: 0, shadow: {} }; }
+let wsMetaT;
+function wsSaveMeta() {
+  clearTimeout(wsMetaT);
+  // only once the data it describes is on disk, so a crash can't skip changes
+  wsMetaT = setTimeout(async () => { try { await settle(); localStorage.setItem(wsMetaKey(), JSON.stringify({ code: WS.rec.code, seq: WS.room ? WS.room.seq : 0, shadow: WS.shadow })); } catch { } }, 1200);
+}
+// The workspace as named pieces: one per item of a list of things with ids ("flows/abc"), one per anything else ("wsMeta").
+function wsItems() {
+  const out = new Map();
+  for (const [p, v] of Object.entries(S)) {
+    if (WS_LOCAL.has(p) || v === undefined || typeof v === 'function') continue;
+    if (Array.isArray(v) && v.every(x => x && typeof x === 'object' && x.id != null)) { for (const x of v) out.set(p + '/' + x.id, x); }
+    else out.set(p, v);
+  }
+  if (WS.rec && WS.rec.personal && S.settings) out.set('settings', wsSetShared(S.settings));
+  return out;
+}
+// Signed in, your settings follow you to your other devices, except what only makes sense on this one (folders, paths).
+const wsDeviceKey = k => /dir|folder|path/i.test(k) || ['account', 'cloudUrl'].includes(k);
+const wsSetShared = st => { const o = {}; for (const [k, v] of Object.entries(st)) if (!wsDeviceKey(k)) o[k] = v; return o; };
+const wsSplit = n => { const i = n.indexOf('/'); return i < 0 ? [n, null] : [n.slice(0, i), n.slice(i + 1)]; };
+function wsGet(n) { if (n === 'settings') return WS.rec && WS.rec.personal ? wsSetShared(S.settings) : undefined; const [p, id] = wsSplit(n); if (id === null) return S[p]; return Array.isArray(S[p]) ? S[p].find(x => x && String(x.id) === id) : undefined; }
+function wsSet(n, v) {
+  if (n === 'settings') {
+    if (!WS.rec || !WS.rec.personal || !v || typeof v !== 'object') return;
+    const keep = {}; for (const [k, x] of Object.entries(S.settings)) if (wsDeviceKey(k)) keep[k] = x;
+    for (const k of Object.keys(S.settings)) delete S.settings[k];
+    Object.assign(S.settings, v, keep);
+    try { applyTheme(); applyHl(); applyA11y(); } catch { }
+    return;
+  }
+  const [p, id] = wsSplit(n);
+  if (WS_LOCAL.has(p)) return;
+  if (id === null) { if (v === undefined) { if (!(Array.isArray(S[p]) && S[p].every(x => x && x.id != null))) delete S[p]; } else S[p] = v; return; }
+  const a = Array.isArray(S[p]) ? S[p] : (S[p] = []), i = a.findIndex(x => x && String(x.id) === id);
+  if (v === undefined) { if (i > -1) a.splice(i, 1); return; }
+  if (i < 0) { a.push(v); return; }
+  // change the object in place: pages keep references to the round or doc they show
+  const o = a[i];
+  if (o && typeof o === 'object' && v && typeof v === 'object' && !Array.isArray(v)) { for (const k of Object.keys(o)) if (!(k in v)) delete o[k]; Object.assign(o, v); }
+  else a[i] = v;
+}
+async function wsK(n) { return (await cSha(WS.keys.salt + ':' + n)).slice(0, 40); }
+let wsPushing = false, wsAgain = false;
+async function wsPush() {
+  if (!WS.room || !WS.room.ready || !WS.room.rw) return;
+  if (wsPushing) { wsAgain = true; return; }
+  wsPushing = true;
+  try {
+    const items = wsItems(), gone = Object.keys(WS.shadow).filter(n => !items.has(n));
+    // Lots of things gone at once looks like lost data here, not a choice: get the team's copy back instead.
+    if (gone.length > 20 && gone.length > Object.keys(WS.shadow).length / 2) { toast('This workspace looked emptied on this computer, so Podium is getting the team’s copy back.', 6000); WS.shadow = {}; WS.room.seq = 0; wsSaveMeta(); WS.room.ws && WS.room.ws.close(); return; }
+    for (const [n, v] of items) {
+      const s = JSON.stringify(v), h = wsHash(s);
+      if (WS.shadow[n] === h) continue;
+      if (s.length > 5.5e6) { if (!WS.warned[n]) { WS.warned[n] = 1; toast(`Something in this workspace is too big to sync (over 5 MB): ${n.split('/')[0]}. Try removing big pictures.`, 7000); } continue; }
+      const k = await wsK(n), prev = WS.shadow[n];
+      WS.shadow[n] = h; WS.kn[k] = n;
+      if (!WS.room.send({ t: 'put', k, v: await cEncrypt(WS.keys.key, { n, d: v, by: wsMyName(), at: Date.now() }) })) { if (prev === undefined) delete WS.shadow[n]; else WS.shadow[n] = prev; return; }
+      WS.pend[k] = n;
+    }
+    for (const n of gone) {
+      const k = await wsK(n), prev = WS.shadow[n];
+      delete WS.shadow[n]; WS.kn[k] = n;
+      if (!WS.room.send({ t: 'put', k, v: await cEncrypt(WS.keys.key, { n, x: 1, by: wsMyName(), at: Date.now() }) })) { WS.shadow[n] = prev; return; }
+      WS.pend[k] = n;
+    }
+    wsSaveMeta();
+  } finally { wsPushing = false; if (wsAgain) { wsAgain = false; setTimeout(wsPush, 50); } }
+}
+const wsSoon = () => { if (!WS.room) return; clearTimeout(WS.t); WS.t = setTimeout(wsPush, 700); };
+async function wsOnPut(k, v, seq, catchup) {
+  if (!v) return;
+  let m; try { m = await cDecrypt(WS.keys.key, v); } catch { return; }
+  const n = m && m.n; if (typeof n !== 'string' || !n) return;
+  WS.kn[k] = n;
+  const [p] = wsSplit(n); if (WS_LOCAL.has(p) && !(n === 'settings' && WS.rec.personal)) return;
+  const cur = wsGet(n), curH = cur === undefined ? undefined : wsHash(JSON.stringify(cur));
+  // Catching up after being away: what you changed here in the meantime wins (it goes up next). Except settings the
+  // first time a device signs in: a new phone's defaults mustn't replace the settings you already have.
+  const mineChanged = catchup && curH !== WS.shadow[n] && !(n === 'settings' && WS.shadow[n] === undefined);
+  if (m.x) {
+    if (cur === undefined) { delete WS.shadow[n]; return; }
+    if (mineChanged) return;
+    wsSet(n, undefined); delete WS.shadow[n]; WS.dirty = true; return;
+  }
+  const h = wsHash(JSON.stringify(m.d));
+  if (h === curH) { WS.shadow[n] = h; return; }
+  if (mineChanged && cur !== undefined) return;
+  wsSet(n, m.d); WS.shadow[n] = h; WS.dirty = true;
+  if (n === 'wsMeta' && m.d && m.d.name && WS.rec.name !== m.d.name) { WS.rec.name = m.d.name; wsPaintBtn(); }
+  if (!catchup && m.by && m.by !== wsMyName()) wsNote(m.by);
+}
+let wsNoteT, wsWho = new Set();
+function wsNote(who) { wsWho.add(who); clearTimeout(wsNoteT); wsNoteT = setTimeout(() => { wsWho.clear(); wsPaintBtn(); }, 8000); wsPaintBtn(); }
+let wsApplyT;
+function wsApplied() {
+  if (!WS.dirty) return;
+  clearTimeout(wsApplyT);
+  wsApplyT = setTimeout(() => {
+    WS.dirty = false; save(); wsSaveMeta();
+    // repaint, unless you're typing somewhere (it repaints after)
+    const busy = document.activeElement?.closest('input,textarea,select,[contenteditable]');
+    if (busy) { WS.dirty = true; return wsApplyLater(); }
+    try { renderView(); } catch { }
+  }, 120);
+}
+function wsApplyLater() { clearTimeout(wsApplyT); wsApplyT = setTimeout(() => { if (WS.dirty) wsApplied(); }, 1500); }
+async function wsOpen(rec) {
+  WS.rec = rec; if (!rec.personal) document.body.classList.add('inws');
+  if (!cloudUrl()) return wsPaintBtn();
+  WS.keys = await wsKeys(rec.code);
+  const meta = wsLoadMeta(), items = wsItems();
+  WS.shadow = meta.shadow || {};
+  // the copy here was lost or reset: start over from the team's copy instead of telling the team to delete it all
+  if (![...items.keys()].some(n => WS.shadow[n]) && Object.keys(WS.shadow).length) { WS.shadow = {}; meta.seq = 0; }
+  WS.room = new CloudRoom(WS.keys.room, WS.keys.auth, {
+    put: async (k, v, s, catchup) => { await wsOnPut(k, v, s, catchup); if (!catchup) wsApplied(); },
+    ready: async () => {
+      for (const n of Object.values(WS.pend)) delete WS.shadow[n]; // sent but never confirmed: send again
+      WS.pend = {};
+      if (!S.wsMeta && !rec.personal) { S.wsMeta = { name: rec.name }; WS.dirty = true; }
+      wsApplied(); await wsPush();
+    },
+    ack: m => { delete WS.pend[m.k]; },
+    up: on => { WS.up = on; wsPaintBtn(); },
+    peers: m => { WS.peers = Math.max(0, (m.rw || 1) - 1); wsPaintBtn(); },
+    err: m => { const n = WS.kn[m.k]; if (n) { delete WS.shadow[n]; delete WS.pend[m.k]; } toast(m.error === 'full' ? 'This team workspace is full on Podium Cloud (about 900 MB). Delete big docs or recordings to make room.' : 'Something was too big to sync. Try removing big pictures from it.', 7000); },
+  }, meta.seq || 0);
+  wsPaintBtn();
+}
+
+/* ---------- the switcher under the logo ---------- */
+function wsPaintBtn() {
+  let b = $('#wsBtn');
+  if (!b) {
+    const brand = $('.nav .brand'); if (!brand) return;
+    b = document.createElement('button'); b.id = 'wsBtn'; b.type = 'button'; b.className = 'wsbtn'; b.setAttribute('aria-haspopup', 'true');
+    brand.after(b); b.addEventListener('click', e => { e.stopPropagation(); wsMenu(); });
+  }
+  const r = WS.rec && !WS.rec.personal ? WS.rec : null, acct = S.settings && S.settings.account;
+  const st = r || acct ? (!cloudUrl() ? 'off' : WS.up ? 'on' : 'wait') : '';
+  const tip0 = acct ? `Your own Podium, synced to your devices as ${acct.email}. ${WS.up ? 'Synced.' : 'Connecting…'}` : 'Your own Podium. Switch to a team workspace or make one.'; !cloudUrl() ? 'off' : WS.up ? 'on' : 'wait';
+  const tip = !r ? tip0 : !cloudUrl() ? 'Podium Cloud isn’t set up, so this workspace only changes on this computer.' : WS.up ? `Synced with your team${WS.peers ? ` · ${WS.peers} other${WS.peers === 1 ? '' : 's'} here now` : ''}` : 'Connecting to Podium Cloud. Changes are saved here and go up when it connects.';
+  b.title = tip;
+  b.innerHTML = `<span class="wsav">${esc(((r ? r.name : 'Personal') || '?').trim().charAt(0).toUpperCase())}</span><span class="wsname">${esc(r ? r.name || 'Team' : 'Personal')}</span>${st ? `<i class="wsdot ${st}" aria-label="${esc(tip)}"></i>` : ''}${wsWho.size ? `<span class="wswho">${esc([...wsWho].join(', '))}</span>` : ''}<span class="wscar">▾</span>`;
+}
+function wsMenu() {
+  const old = $('#wsMenu'); if (old) return old.remove();
+  const cur = wsCur(), m = document.createElement('div'); m.id = 'wsMenu'; m.className = 'wsmenu'; m.setAttribute('role', 'menu');
+  const row = (id, name, sub) => `<button role="menuitem" data-wsgo="${esc(id)}" class="${id === cur || (!id && !wsInTeam()) ? 'on' : ''}"><span class="wsav">${esc((name || '?').charAt(0).toUpperCase())}</span><span><b>${esc(name)}</b><span class="lbl">${esc(sub)}</span></span></button>`;
+  const acct = S.settings.account;
+  m.innerHTML = `${acct ? `<div class="wsacct"><span class="lbl">Signed in as</span><b>${esc(acct.email || acct.name || 'Google account')}</b></div>` : `<button role="menuitem" data-wsa="signin" class="wssign"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="#4285F4" stroke="none" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" stroke="none" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" stroke="none" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" stroke="none" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg><span><b>Sign in with Google</b><span class="lbl">Your Podium on every device</span></span></button><hr>`}<div class="lbl">Workspaces</div>${row('', 'Personal', acct ? 'Yours, on all your devices' : 'Just you, on this device')}${wsList().map(w => row(w.id, w.name || 'Team', 'Team workspace')).join('')}<hr>
+    ${wsInTeam() ? `<button role="menuitem" data-wsa="squad">${ic('users')} Squad dashboard</button><button role="menuitem" data-wsa="manage">${ic('settings')} Invite and manage…</button><hr>` : ''}
+    <button role="menuitem" data-wsa="new">${ic('plus')} New team workspace…</button><button role="menuitem" data-wsa="join">Join with an invite code…</button>${acct ? '<hr><button role="menuitem" data-wsa="signout">Sign out</button>' : ''}`;
+  const b = $('#wsBtn'), r = b.getBoundingClientRect();
+  document.body.append(m);
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = (r.bottom + 4) + 'px';
+  if (r.bottom + 4 + m.offsetHeight > innerHeight) m.style.top = Math.max(8, r.top - m.offsetHeight - 4) + 'px';
+  setTimeout(() => m.querySelector('button')?.focus(), 0);
+}
+document.addEventListener('click', e => {
+  const m = $('#wsMenu');
+  const go2 = e.target.closest('[data-wsgo]'), a = e.target.closest('[data-wsa]')?.dataset.wsa;
+  if (go2) { m && m.remove(); if (go2.dataset.wsgo !== (wsInTeam() ? wsCur() : '')) wsSwitch(go2.dataset.wsgo); return; }
+  if (a) { m && m.remove(); if (a === 'new') return wsNewDlg(); if (a === 'join') return wsJoinDlg(); if (a === 'manage') return wsManage(); if (a === 'squad') return go('squad'); if (a === 'signin') return acctSignIn(); if (a === 'signout') return acctSignOut(); }
+  if (m && !m.contains(e.target)) m.remove();
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#wsMenu')) { $('#wsMenu').remove(); $('#wsBtn')?.focus(); } });
+const wsNoCloud = () => `<p class="note">Podium can’t reach Podium Cloud right now (or it isn’t set up yet), so a team workspace would only live on this computer until it can.</p>`;
+function wsNewDlg() {
+  openDrawer(`<h2>New team workspace</h2>
+    <p class="note">A whole Podium for your team: flows, docs, notes, tournaments, RFDs and the rest. Everyone you invite has it, all the time, kept the same through Podium Cloud. It’s encrypted with the invite code before it leaves your computer.</p>
+    ${cloudUrl() ? '' : wsNoCloud()}
+    <label><span class="lbl">Name</span><input id="wsNewName" placeholder="Lincoln Debate" maxlength="60"></label>
+    <div class="actions"><button class="btn solid" id="wsNewGo">Make it</button></div>`, 'ws');
+  setTimeout(() => $('#wsNewName')?.focus(), 50);
+  $('#wsNewName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#wsNewGo').click(); });
+  $('#wsNewGo').onclick = () => {
+    const name = ($('#wsNewName').value || '').trim() || 'Team';
+    const rec = { id: [...cRand(9)].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''), name, code: wsNewCode(), made: Date.now() };
+    wsList().push(rec); save(); closeDrawer();
+    try { sessionStorage.setItem('podium-ws-new', '1'); } catch { }
+    wsSwitch(rec.id);
+  };
+}
+function wsJoinDlg() {
+  openDrawer(`<h2>Join a team workspace</h2>
+    <p class="note">Paste the invite code a teammate sent you (it starts with PODIUM-). The workspace comes down to this computer and stays in sync.</p>
+    ${cloudUrl() ? '' : wsNoCloud()}
+    <label><span class="lbl">Invite code</span><input id="wsJoinCode" placeholder="PODIUM-XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" spellcheck="false"></label>
+    <div class="actions"><button class="btn solid" id="wsJoinGo">Join</button></div>`, 'ws');
+  setTimeout(() => $('#wsJoinCode')?.focus(), 50);
+  $('#wsJoinCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#wsJoinGo').click(); });
+  $('#wsJoinGo').onclick = () => {
+    const code = wsNormCode($('#wsJoinCode').value);
+    if (code.length !== 20) return toast('That doesn’t look like a whole invite code. It has 20 letters and numbers after PODIUM-.');
+    const have = wsList().find(w => w.code === code); if (have) { closeDrawer(); return wsSwitch(have.id); }
+    const rec = { id: [...cRand(9)].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''), name: 'Team', code, made: Date.now() };
+    wsList().push(rec); save(); closeDrawer(); wsSwitch(rec.id);
+  };
+}
+function wsManage() {
+  const r = WS.rec; if (!r) return;
+  openDrawer(`<h2>${esc(r.name || 'Team')}</h2>
+    <p class="note">${!cloudUrl() ? 'Podium Cloud isn’t set up, so this workspace only changes on this computer.' : WS.up ? `Synced with Podium Cloud.${WS.peers ? ` ${WS.peers} teammate${WS.peers === 1 ? ' is' : 's are'} here now.` : ''}` : 'Connecting to Podium Cloud. What you change is saved here and goes up when it connects.'}</p>
+    <label><span class="lbl">Name</span><input id="wsName" value="${esc(r.name || '')}" maxlength="60"></label>
+    <div class="lbl">Invite code</div>
+    <p class="note">Send this to teammates and your coach. In Podium they pick the workspace menu under the logo, then <b>Join with an invite code</b>. Anyone with the code can see and change everything here, so share it only with your team.</p>
+    <div class="wscode"><code id="wsCode">${esc(wsFmtCode(r.code))}</code><button class="btn" id="wsCopy">Copy</button></div>
+    <div class="actions"><button class="btn" data-wsa="squad">Squad dashboard</button></div>
+    <hr><p class="note">Leaving takes this workspace off this computer. It stays on Podium Cloud for everyone else, and you can join again with the code.</p>
+    <div class="actions"><button class="btn danger" id="wsLeave">Leave this workspace</button></div>`, 'ws');
+  $('#wsCopy').onclick = () => navigator.clipboard.writeText(wsFmtCode(r.code)).then(() => toast('Invite code copied'), () => toast('Couldn’t copy. Select the code and copy it.'));
+  $('#wsName').addEventListener('change', e => { const n = e.target.value.trim(); if (!n) return; r.name = n; S.wsMeta = Object.assign({}, S.wsMeta, { name: n }); save(); wsPaintBtn(); });
+  $('#wsLeave').onclick = async () => {
+    if (!confirm(`Leave ${r.name || 'this workspace'}? It comes off this computer; your team keeps it.`)) return;
+    S.settings.workspaces = wsList().filter(w => w.id !== r.id); save();
+    try { localStorage.removeItem(wsMetaKey()); } catch { }
+    if (WS.room) WS.room.close();
+    try { await settle(); await fetch('/api/state?ws=' + encodeURIComponent(r.id), { method: 'DELETE' }); } catch { }
+    wsSwitch('');
+  };
+}
+
+/* ---------- Sign in with Google: your personal workspace synced like a team one ---------- */
+// The browser signs in on Podium Cloud (cloud/worker.js, /auth/…); this window asks until it's done and gets your
+// account's sync code, kept in S.settings.account on this device only.
+let acctWait = null;
+async function acctSignIn() {
+  if (!cloudUrl()) return toast('Podium Cloud isn’t set up in this copy of Podium yet.');
+  const n = cHex(cRand(24)), w = window.open(`${cloudUrl()}/auth/start?n=${n}`, '_blank');
+  if (!w && !window.podium) toast('Your browser blocked the sign-in window. Allow pop-ups for Podium and try again.');
+  toast('Finish signing in with Google in the window that opened.', 8000);
+  clearInterval(acctWait); const t0 = Date.now();
+  acctWait = setInterval(async () => {
+    if (Date.now() - t0 > 10 * 60 * 1000) return clearInterval(acctWait);
+    let r; try { r = await (await fetch(`${cloudUrl()}/auth/poll?n=${n}`, { cache: 'no-store' })).json(); } catch { return; }
+    if (!r || !r.code) return;
+    clearInterval(acctWait);
+    S.settings.account = { email: r.email || '', name: r.name || '', code: wsNormCode(r.code), at: Date.now() }; save();
+    toast(`Signed in as ${r.email}. Syncing your Podium…`, 5000);
+    wsSwitch('');
+  }, 2000);
+}
+async function acctSignOut() {
+  const a = S.settings.account; if (!a) return;
+  if (!confirm(`Sign out of ${a.email || 'your account'} on this device? Your data stays here; it just stops syncing with your other devices.`)) return;
+  if (WS.rec && WS.rec.personal && WS.room) WS.room.close();
+  try { localStorage.removeItem('podium-wsync:'); } catch { }
+  delete S.settings.account; save(); wsSwitch('');
+}
+
+/* ---------- live links: a flow or a speech doc anyone can watch in a browser ---------- */
+// S.live = [{ id, kind: 'flow'|'doc', ref, a (write secret), k (read key, goes in the link's # part), made }]
+const LV = { rooms: {}, last: {}, keys: {} };
+const liveList = () => (S.live = Array.isArray(S.live) ? S.live : []);
+const liveFor = (kind, ref) => liveList().find(l => l.kind === kind && l.ref === ref);
+async function liveRoomName(l) { return cRoomOf(l.a); }
+async function liveLink(l) { return `${cloudUrl()}/v#${await liveRoomName(l)}.${l.k}`; }
+function liveSnap(l) {
+  if (l.kind === 'doc') {
+    const d = (S.cutDocs || []).find(x => x.id === l.ref); if (!d) return null;
+    if (typeof cx !== 'undefined' && cx.docId === d.id && typeof cxStore === 'function') { try { cxStore(); } catch { } }
+    return { kind: 'doc', title: d.name || 'Speech doc', html: d.html || '' };
+  }
+  const f = (S.flows || []).find(x => x.id === l.ref); if (!f) return null;
+  const F = fmt(f);
+  return {
+    kind: 'flow', title: flowTitle(f),
+    sheets: f.sheets.map(sh0 => {
+      const sh = normSheet(sh0), cols = visCols(f, sh);
+      let rows = 0; for (const k of Object.keys(sh.cells)) if ((sh.cells[k] || '').trim()) rows = Math.max(rows, +k.split(':')[0] + 1);
+      return { name: sh.name, cols: cols.map(c => [F.cols[c][0], F.cols[c][1]]), rows: [...Array(rows)].map((_, r) => cols.map(c => { const k = cellKey(r, c), t = sh.cells[k] || ''; return t ? (sh.ext[k] ? { t, x: 1 } : t) : ''; })) };
+    }),
+  };
+}
+async function livePublish(l, force) {
+  const snap = liveSnap(l);
+  const body = snap ? { ...snap, by: wsMyName(), at: Date.now() } : { stopped: 1 };
+  const h = wsHash(JSON.stringify(snap));
+  if (!force && LV.last[l.id] === h) return;
+  let R = LV.rooms[l.id];
+  if (!R) {
+    const key = LV.keys[l.id] || (LV.keys[l.id] = await crypto.subtle.importKey('raw', cU8(l.k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((l.k.length + 3) % 4)), 'AES-GCM', false, ['encrypt']));
+    R = LV.rooms[l.id] = new CloudRoom(await liveRoomName(l), l.a, { ready: () => { LV.last[l.id] = ''; livePublish(l); }, up: () => livePaint(), peers: m => { l.watching = m.ro; livePaint(); } });
+    R.key = key; return;
+  }
+  if (!R.ready) return;
+  if (R.send({ t: 'put', k: 'live', v: await cEncrypt(R.key, body) })) LV.last[l.id] = h;
+}
+let liveT;
+function liveSoon() { if (!liveList().length || !cloudUrl()) return; clearTimeout(liveT); liveT = setTimeout(() => liveList().forEach(l => livePublish(l)), 900); }
+function liveOpen(kind, ref) {
+  if (!ref) return toast(kind === 'doc' ? 'Open a doc first' : 'Open a round first');
+  if (!cloudUrl()) return openDrawer(`<h2>Live link</h2>${wsNoCloud()}`, 'live');
+  let l = liveFor(kind, ref);
+  const paint = async () => {
+    l = liveFor(kind, ref);
+    const url = l ? await liveLink(l) : '';
+    openDrawer(`<h2>Live link</h2>
+      <p class="note">Judges, coaches and spectators open the link in any browser, on a phone or a laptop, with no app and no account. They see this ${kind === 'doc' ? 'doc' : 'flow'} as you change it, and can’t change anything. It’s encrypted: the key is in the link, so only people with the link can read it.</p>
+      ${l ? `<div class="wscode"><code id="lvUrl">${esc(url)}</code><button class="btn" id="lvCopy">Copy link</button></div>
+        <p class="note" id="lvWatch">${l.watching ? `${l.watching} watching now` : 'Nobody watching yet'}</p>
+        <div class="actions"><button class="btn" id="lvOpen">Open it</button><button class="btn danger" id="lvStop">Stop sharing</button></div>`
+        : `<div class="actions"><button class="btn solid" id="lvMake">Make a live link</button></div>`}`, 'live');
+    $('#lvMake') && ($('#lvMake').onclick = () => { liveList().push({ id: uid(), kind, ref, a: cB64u(cRand(24)), k: cB64u(cRand(32)), made: Date.now() }); save(); livePublish(liveFor(kind, ref), true); paint(); });
+    $('#lvCopy') && ($('#lvCopy').onclick = () => navigator.clipboard.writeText(url).then(() => toast('Link copied. Send it to the judge.'), () => toast('Couldn’t copy. Select the link and copy it.')));
+    $('#lvOpen') && ($('#lvOpen').onclick = () => window.open(url, '_blank', 'noopener'));
+    $('#lvStop') && ($('#lvStop').onclick = async () => {
+      const lid = l.id, R = LV.rooms[lid];
+      S.live = liveList().filter(x => x.id !== lid);
+      if (R && R.ready) R.send({ t: 'put', k: 'live', v: await cEncrypt(R.key, { stopped: 1 }) });
+      setTimeout(() => { R && R.close(); delete LV.rooms[lid]; }, 1500); save(); paint(); toast('Stopped sharing. The link now says so.');
+    });
+  };
+  paint();
+}
+function livePaint() { const w = $('#lvWatch'); if (w && ui.drawer === 'live') { const l = liveList().find(x => LV.rooms[x.id] && x.watching != null); w.textContent = l && l.watching ? `${l.watching} watching now` : 'Nobody watching yet'; } }
+
+/* ---------- squad dashboard (team workspaces): each member's prep at a glance ---------- */
+// Each member's Podium sends a short summary of their own (personal) prep into every team workspace they're in:
+// S.squad = [{ id, name, streak, best, goal, today, week, open, doneWeek, next, w, l, at }].
+function sqStatus() {
+  const wk = Date.now() - 7 * 864e5;
+  let st = { cur: 0, best: 0 }, goal = 0, td = 0, week = 0;
+  try { st = pkStreak(); goal = pkGoal(); td = pkSecs(today()); for (let i = 0; i < 7; i++) week += pkSecs(addDays(today(), -i)); } catch { }
+  const tasks = (S.tasks || []).filter(t => t.cat === 'debate');
+  let next = null;
+  try {
+    const up = tourns().filter(t => (t.end || t.date) >= today()).sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0];
+    if (up) { const nx = typeof tNext4Me === 'function' ? tNext4Me(up) : null; next = { name: up.name, date: up.date, round: nx && !nx.done ? nx.r.name : '', opp: nx && !nx.done ? nx.opp : '' }; }
+  } catch { }
+  const rf = S.rfds || [];
+  return { id: wsMemberId(), name: wsMyName(), streak: st.cur, best: st.best, goal, today: td, week, open: tasks.filter(t => !t.done).length, doneWeek: tasks.filter(t => t.done && (t.doneAt || 0) > wk).length, next, w: rf.filter(r => r.result === 'W').length, l: rf.filter(r => r.result === 'L').length, at: Date.now() };
+}
+// From your personal workspace, about every 10 minutes when something changed: one short connection per team.
+async function sqSend() {
+  if (wsCur() && wsRec(wsCur())) return; // only your own data says how your prep is going
+  if (!wsList().length || !cloudUrl()) return;
+  const s = sqStatus(), h = wsHash(JSON.stringify({ ...s, at: 0 }));
+  let sent = {}; try { sent = JSON.parse(localStorage.getItem('podium-squad-sent') || '{}'); } catch { }
+  for (const w of wsList()) {
+    if (sent[w.id] && sent[w.id].h === h && Date.now() - sent[w.id].at < 6 * 3600e3) continue;
+    const keys = await wsKeys(w.code), n = 'squad/' + s.id, k = (await cSha(keys.salt + ':' + n)).slice(0, 40);
+    await new Promise(done => {
+      const R = new CloudRoom(keys.room, keys.auth, { ready: async () => { R.send({ t: 'put', k, v: await cEncrypt(keys.key, { n, d: s, by: s.name, at: s.at }) }); }, ack: () => { sent[w.id] = { h, at: Date.now() }; R.close(); done(); } }, 1e15);
+      setTimeout(() => { R.close(); done(); }, 15000);
+    });
+  }
+  try { localStorage.setItem('podium-squad-sent', JSON.stringify(sent)); } catch { }
+}
+VIEWS.push('squad');
+function renderSquad() {
+  let v = $('#v-squad');
+  if (!wsInTeam()) { v.innerHTML = `<header class="vh"><div><div class="lbl">Team</div><h1>Squad dashboard</h1></div></header><div class="cobanner"><p><b>The squad dashboard is for team workspaces.</b> Make one for your team, or join yours with its invite code, from the workspace menu under the logo.</p><div class="actions"><button class="btn solid" data-wsa="new">New team workspace</button><button class="btn" data-wsa="join">Join with a code</button></div></div>`; return; }
+  const me = wsMemberId(), ms = (S.squad || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0) || (a.name || '').localeCompare(b.name || ''));
+  const min = s => Math.floor((s || 0) / 60), ago = t => typeof tAgo === 'function' ? tAgo(t) : new Date(t).toLocaleString();
+  const ts = (S.tourns || []).filter(t => (t.end || t.date) >= today()).sort((a, b) => (a.date || '').localeCompare(b.date || '')).slice(0, 6);
+  const tk = (S.tasks || []).filter(t => !t.done), tkd = (S.tasks || []).filter(t => t.done && (t.doneAt || 0) > Date.now() - 7 * 864e5);
+  const fl = (S.flows || []).length, docs = (S.cutDocs || []).length;
+  v.innerHTML = `<header class="vh"><div><div class="lbl">${esc(WS.rec.name || 'Team')}</div><h1>Squad dashboard</h1></div><div class="tools noprint"><button class="btn" data-wsa="manage">Invite</button><button class="btn" data-sq="print">Print</button></div></header>
+    <div class="tnhead">
+      <div class="tnstat"><b>${ms.length}</b><span>member${ms.length === 1 ? '' : 's'} reporting</span></div>
+      <div class="tnstat"><b>${ms.filter(m => m.goal ? m.today >= m.goal * 60 : m.today >= 60).length}</b><span>met today’s drill goal</span></div>
+      <div class="tnstat"><b>${min(ms.reduce((a, m) => a + (m.week || 0), 0))}</b><span>drill minutes this week</span></div>
+      <div class="tnstat"><b>${tk.length}</b><span>open team tasks${tkd.length ? ` · ${tkd.length} done this week` : ''}</span></div>
+      <div class="tnstat"><b>${fl}</b><span>flows · ${docs} docs</span></div>
+    </div>
+    <div class="tngrid">
+      <div class="tncardx wide"><div class="lbl">Members</div>${ms.length ? `<table class="tntab sqtab"><thead><tr><th>Debater</th><th>Streak</th><th>Drills today</th><th>This week</th><th>Their tasks</th><th>Next round</th><th>Record</th><th>Updated</th></tr></thead><tbody>
+        ${ms.map(m => `<tr${m.id === me ? ' class="sqme"' : ''}><td><b>${esc(m.name || 'Teammate')}</b>${m.id === me ? ' <span class="lbl">you</span>' : ''}</td>
+          <td>${m.streak ? `<b>${m.streak}</b> day${m.streak === 1 ? '' : 's'}` : '–'}${m.best > m.streak ? ` <span class="lbl">best ${m.best}</span>` : ''}</td>
+          <td><span class="sqbar"><i style="width:${Math.min(100, Math.round(100 * (m.today || 0) / Math.max(60, (m.goal || 1) * 60)))}%"></i></span> ${min(m.today)}${m.goal ? ` of ${m.goal}` : ''} min</td>
+          <td>${min(m.week)} min</td><td>${m.open || 0} open${m.doneWeek ? ` · ${m.doneWeek} done` : ''}</td>
+          <td>${m.next ? `${esc(m.next.name)}${m.next.round ? ` · ${esc(m.next.round)}${m.next.opp ? ' vs ' + esc(m.next.opp) : ''}` : ''} <span class="lbl">${esc(m.next.date || '')}</span>` : '–'}</td>
+          <td>${m.w + m.l ? `${m.w}–${m.l}` : '–'}</td><td class="lbl">${esc(ago(m.at))}</td></tr>`).join('')}</tbody></table>`
+        : `<p class="note">Nobody has reported yet. Each member’s Podium sends how their own prep is going (drill streak, tasks, next round) from their personal workspace every few minutes. Ask your team to open Podium once after joining.</p>`}
+        <p class="note">From each member’s personal workspace: drill time on the Drills page, their debate tasks, their next round from Tournaments and their RFD record. Nothing else of theirs is shared.</p></div>
+      <div class="tncardx"><div class="lbl">Coming up</div>${ts.length ? ts.map(t => `<div class="corec"><div><b>${esc(t.name)}</b><span class="lbl">${esc([t.date, t.end && t.end !== t.date ? '– ' + t.end : ''].filter(Boolean).join(' '))}</span></div></div>`).join('') : '<p class="note">Add the team’s tournaments on the Tournaments page in this workspace.</p>'}</div>
+      <div class="tncardx"><div class="lbl">Open team tasks</div>${tk.length ? tk.slice(0, 10).map(t => `<div class="corec"><div><b>${esc(t.title || 'A task')}</b><span class="lbl">${esc([t.due, t.by].filter(Boolean).join(' · '))}</span></div></div>`).join('') + (tk.length > 10 ? `<p class="note">and ${tk.length - 10} more on Tasks.</p>` : '') : '<p class="note">No open tasks in this workspace.</p>'}</div>
+    </div>`;
+}
+RENDERERS.squad = renderSquad;
+document.addEventListener('click', e => { if (e.target.closest('[data-sq="print"]')) print(); });
+
+/* ---------- hooks into the rest of the app ---------- */
+{ const save0 = save; save = function () { const r = save0.apply(this, arguments); wsSoon(); liveSoon(); return r; }; }
+if (typeof cutCheckDo === 'function') { const cc0 = cutCheckDo; cutCheckDo = function (a) { if (a === 'live') return liveOpen('doc', typeof cx !== 'undefined' ? cx.docId : ''); return cc0.apply(this, arguments); }; }
+(window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => {
+  add('Go', 'Personal workspace', 'Switch to your own Podium', () => wsSwitch(''), '', 'workspace personal switch mine');
+  for (const w of wsList()) add('Go', w.name || 'Team', 'Switch to this team workspace', () => wsSwitch(w.id), '', 'workspace team switch ' + (w.name || ''));
+  if (S.settings.account) add('Do', 'Sign out', 'Stop syncing this device with your Google account', acctSignOut, '', 'account sign out log out google');
+  else add('Do', 'Sign in with Google', 'Your Podium on your computer and phone', acctSignIn, '', 'account sign in log in google sync devices phone');
+  add('Do', 'New team workspace', 'A whole Podium your team shares, synced through Podium Cloud', wsNewDlg, '', 'workspace team new create notion');
+  add('Do', 'Join a team workspace', 'Paste an invite code', wsJoinDlg, '', 'workspace team join invite code');
+  if (wsInTeam()) { add('Go', 'Squad dashboard', 'Every member’s drills, tasks and next round', () => go('squad'), '', 'squad coach dashboard team'); add('Do', 'Invite to this workspace', 'Copy the invite code', wsManage, '', 'invite team code share'); }
+  add('Do', 'Live link for this flow', 'Judges and spectators watch it in a browser', () => liveOpen('flow', typeof curFlow === 'function' && curFlow() ? curFlow().id : ''), '', 'live link share judge spectator flow watch');
+  add('Do', 'Live link for this doc', 'Judges and spectators watch the speech doc in a browser', () => liveOpen('doc', S.cutDocId || ''), '', 'live link share judge spectator doc speech watch');
+});
+(async function wsBoot() {
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
+  for (let i = 0; i < 400 && !(typeof BASE !== 'undefined' && BASE && S.settings); i++) await new Promise(r => setTimeout(r, 50));
+  const sec = document.createElement('section'); sec.tabIndex = -1; sec.className = 'view'; sec.id = 'v-squad';
+  ($('#v-coach') || $('.view:last-of-type')).after(sec);
+  const id = wsCur();
+  if (id && !wsRec(id)) return wsSwitch('');
+  if (!cloudUrl()) await cloudFind(); else cloudFind(); // a workspace you left: back to your own
+  if (id) await wsOpen(wsRec(id));
+  else if (S.settings.account && S.settings.account.code) await wsOpen({ id: '', name: 'Personal', code: S.settings.account.code, personal: true });
+  wsPaintBtn();
+  if (ui.view === 'squad') renderSquad();
+  if (id) { try { if (sessionStorage.getItem('podium-ws-new')) { sessionStorage.removeItem('podium-ws-new'); setTimeout(wsManage, 400); } } catch { } }
+  liveSoon();
+  setTimeout(sqSend, 20000); setInterval(sqSend, 10 * 60 * 1000);
+})();

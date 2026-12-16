@@ -1,6 +1,6 @@
 /* Podium in the browser: hide what only the desktop app can do. web-after.js says so if you reach one of these pages
    another way (Find anything, a link on Home). */
-html.web .nav .v[data-view=cards],html.web .nav .v[data-view=files],html.web .nav .v[data-view=engine],
+html.web .nav .v[data-view=engine],html.web #cardSrc button:not([data-v=folder]),html.web [data-faddpath],html.web #fsPath,html.web label[for=fsPath],html.web [data-freveal],
 html.web #gbox,html.web #upd,html.web #fullNav,
 html.web [data-fa=dropbox],html.web [data-rec=folder],html.web [data-rec=pick],html.web [data-rec=unpick],html.web [data-rec=reveal]{display:none!important}
 .webonly{display:none}
