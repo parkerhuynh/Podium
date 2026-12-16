@@ -1,0 +1,66 @@
+# Builds the Mac installers for a release that went out without them (GitHub had no free Mac when it was made),
+# and adds them to that release. Run it by hand from the Actions tab. It asks for several kinds of GitHub Mac at
+# once and uses whichever builds first; electron-builder makes both the Apple-chip and Intel .dmg on any of them.
+name: Mac installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release to add them to, like v3.1.12 (empty: the newest release)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.t.outputs.tag }}
+    steps:
+      - id: t
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ inputs.tag }}
+        run: |
+          T="${WANT:-$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')}"
+          echo "tag=$T" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: tag
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      actions: write
+    defaults:
+      run:
+        working-directory: electron
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm pkg set version="${TAG#v}"
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+      - run: npx electron-builder --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # the first Mac to finish adds the installers and stops the others (some may sit queued for hours)
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          gh release upload "$TAG" dist/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --latest --repo "$GITHUB_REPOSITORY"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel" || true
