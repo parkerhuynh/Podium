@@ -276,6 +276,10 @@ function wsNewDlg() {
     <p class="note">A whole Podium for your team: flows, docs, notes, tournaments, RFDs and the rest. Everyone you invite has it, all the time, kept the same through Podium Cloud. It’s encrypted with the invite code before it leaves your computer.</p>
     ${cloudUrl() ? '' : wsNoCloud()}
     <label><span class="lbl">Name</span><input id="wsNewName" placeholder="Lincoln Debate" maxlength="60"></label>
+    <div><span class="lbl">Start with</span>
+      <label class="chk"><input type="radio" name="wsStart" value="starter" checked>A starter set: a sample tournament, doc, flow, note and tasks to show the team around</label>
+      <label class="chk"><input type="radio" name="wsStart" value="copy">A copy of my own Podium: my tournaments, docs, flows, notes and the rest</label>
+      <label class="chk"><input type="radio" name="wsStart" value="empty">Nothing</label></div>
     <div class="actions"><button class="btn solid" id="wsNewGo">Make it</button></div>`, 'ws');
   setTimeout(() => $('#wsNewName')?.focus(), 50);
   $('#wsNewName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#wsNewGo').click(); });
@@ -283,7 +287,8 @@ function wsNewDlg() {
     const name = ($('#wsNewName').value || '').trim() || 'Team';
     const rec = { id: [...cRand(9)].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''), name, code: wsNewCode(), made: Date.now() };
     wsList().push(rec); save(); closeDrawer();
-    try { sessionStorage.setItem('podium-ws-new', '1'); } catch { }
+    const start = ($('input[name=wsStart]:checked') || {}).value || 'empty';
+    try { sessionStorage.setItem('podium-ws-new', start); } catch { }
     wsSwitch(rec.id);
   };
 }
@@ -311,9 +316,10 @@ function wsManage() {
     <div class="lbl">Invite code</div>
     <p class="note">Send this to teammates and your coach. In Podium they pick the workspace menu under the logo, then <b>Join with an invite code</b>. Anyone with the code can see and change everything here, so share it only with your team.</p>
     <div class="wscode"><code id="wsCode">${esc(wsFmtCode(r.code))}</code><button class="btn" id="wsCopy">Copy</button></div>
-    <div class="actions"><button class="btn" data-wsa="squad">Squad dashboard</button></div>
+    <div class="actions"><button class="btn" data-wsa="squad">Squad dashboard</button><button class="btn" id="wsCopyMine" title="Adds your tournaments, docs, flows, notes, RFDs and the rest; nothing here is replaced">Copy my own Podium here</button></div>
     <hr><p class="note">Leaving takes this workspace off this computer. It stays on Podium Cloud for everyone else, and you can join again with the code.</p>
     <div class="actions"><button class="btn danger" id="wsLeave">Leave this workspace</button></div>`, 'ws');
+  $('#wsCopyMine').onclick = () => { if (confirm(`Copy everything from your own Podium into ${r.name || 'this workspace'}? Your teammates will see it. Nothing here gets replaced.`)) wsCopyMine(); };
   $('#wsCopy').onclick = () => navigator.clipboard.writeText(wsFmtCode(r.code)).then(() => toast('Invite code copied'), () => toast('Couldn’t copy. Select the code and copy it.'));
   $('#wsName').addEventListener('change', e => { const n = e.target.value.trim(); if (!n) return; r.name = n; S.wsMeta = Object.assign({}, S.wsMeta, { name: n }); save(); wsPaintBtn(); });
   $('#wsLeave').onclick = async () => {
@@ -324,6 +330,38 @@ function wsManage() {
     try { await settle(); await fetch('/api/state?ws=' + encodeURIComponent(r.id), { method: 'DELETE' }); } catch { }
     wsSwitch('');
   };
+}
+
+// Copy your own (personal) Podium into the open team workspace: every list is added to, item by item, never replaced.
+// Settings, timers, drills and which doc is open stay yours (WS_LOCAL0).
+async function wsCopyMine() {
+  let mine; try { mine = await (await fetch('/api/state', { cache: 'no-store' })).json(); } catch { return toast('Couldn’t read your own Podium'); }
+  let n = 0;
+  for (const [k, v] of Object.entries(mine || {})) {
+    if (WS_LOCAL0.has(k) || k === 'drill' || k === 'wsMeta' || !Array.isArray(v)) continue;
+    const cur = Array.isArray(S[k]) ? S[k] : (S[k] = []), have = new Set(cur.map(x => x && x.id).filter(Boolean));
+    for (const x of v) if (!(x && x.id && have.has(x.id))) { cur.push(x); n++; }
+  }
+  save(); go(ui.view);
+  toast(n ? `Copied ${n} thing${n === 1 ? '' : 's'} from your own Podium` : 'Nothing new to copy');
+}
+// A new team workspace's starter set: made-up samples that show each page, all marked "(sample)" so they're easy to delete
+function wsStarter() {
+  const d = new Date(Date.now() + 21 * 86400000), td = today(), at = ymd(d), id = () => uid();
+  const t = { id: id(), name: 'Sample Invitational (sample)', mode: '', date: at, end: ymd(new Date(d.getTime() + 86400000)), where: '', me: '', teams: [], rounds: [], bracket: { wins: {} } };
+  (S.tourns = S.tourns || []).unshift(t);
+  (S.cutDocs = Array.isArray(S.cutDocs) ? S.cutDocs : []).push({ id: id(), name: 'Team shell (sample)', created: Date.now(), updated: Date.now(),
+    html: '<h1>1AC</h1><h2>Advantage 1: Water</h2><h4>Aquifers are running dry now.</h4><p><b>Rivera 26</b> [Maria Rivera, hydrologist, “Groundwater Outlook,” Sample Journal, 3/2026]</p><p>Across the plains, <u>aquifers <span class="hl">are being drained faster than they refill</span></u>, and <u><span class="hl">wells are going dry</span></u> in farm towns.</p>' +
+      '<h3>AT: Tech solves</h3><h4 class="an">Tech can’t outpace the drawdown: our card says refill takes decades.</h4>' });
+  if (typeof newSheet === 'function') (S.flows = S.flows || []).unshift({ id: id(), created: Date.now(), format: (S.settings || {}).flowFormat || 'hs', layout: 2, cur: 0, prep: {}, tournament: t.name, round: '1', opp: 'Sample Team', judge: '', date: td, side: 'aff', sheets: [newSheet('Advantage 1', 'A'), newSheet('Topicality', 'N')] });
+  (S.notes = S.notes || []).unshift({ id: id(), title: 'How we use this workspace (sample)', created: Date.now(), updated: Date.now(), html: '<h2>How we use this workspace</h2><ul><li>Docs: one shell per side, cards go under the right block.</li><li>Flows: start one from Tournaments so the round fills in.</li><li>RFDs: log every ballot the night of the tournament.</li></ul><p>Delete the samples once you’re set up.</p>' });
+  for (const title of ['Add your team’s real tournaments (sample)', 'Invite your partner and coach with the invite code (sample)']) (S.tasks = S.tasks || []).push({ id: id(), title, date: td, time: '', dur: 30, cat: 'debate', notes: '', done: false, nodeId: '', created: Date.now(), dirty: true });
+  save();
+}
+async function wsFirstOpen(start) {
+  if (start === 'starter') { wsStarter(); toast('Added a starter set. Everything marked (sample) is safe to delete.'); }
+  if (start === 'copy') await wsCopyMine();
+  go(ui.view);
 }
 
 /* ---------- Sign in with Google: your personal workspace synced like a team one ---------- */
@@ -513,7 +551,7 @@ if (typeof cutCheckDo === 'function') { const cc0 = cutCheckDo; cutCheckDo = fun
   else if (S.settings.account && S.settings.account.code) await wsOpen({ id: '', name: 'Personal', code: S.settings.account.code, personal: true });
   wsPaintBtn();
   if (ui.view === 'squad') renderSquad();
-  if (id) { try { if (sessionStorage.getItem('podium-ws-new')) { sessionStorage.removeItem('podium-ws-new'); setTimeout(wsManage, 400); } } catch { } }
+  if (id) { try { const st = sessionStorage.getItem('podium-ws-new'); if (st) { sessionStorage.removeItem('podium-ws-new'); await wsFirstOpen(st); setTimeout(wsManage, 400); } } catch { } }
   liveSoon();
   setTimeout(sqSend, 20000); setInterval(sqSend, 10 * 60 * 1000);
 })();
