@@ -265,7 +265,13 @@ function openKeys() {
       [k('`') + ' ' + k(MODK + '\''), 'Sends the card to your speech doc, at your cursor there or at its end.'],
       [k(MODK + 'N') + ' ' + k(MODK + 'O') + ' ' + k(MODK + 'S'), 'New doc, open a file, save as Word. ' + k(MODK + 'Shift+S') + ' Save as, ' + k(MODK + 'Alt+S') + ' saves the speech doc.'],
       [k('Ctrl+L') + ' ' + k('Ctrl+T'), 'Types “Extend 1NC [ ]:” or “2AC [ ]:”.'], [k(cxMacroKey('R')) + ' ' + k('Ctrl+E') + ' ' + k(cxMacroKey('A')), 'Puts ‘ ’, [ ] or [AT: ] around the selection, or types them.'],
-      [k(MODK + 'B') + ' ' + k(MODK + 'U') + ' ' + k(MODK + 'Z'), 'Bold, underline, undo.']])}
+      [k(MODK + 'B') + ' ' + k(MODK + 'U') + ' ' + k(MODK + 'Z'), 'Bold, underline, undo.'],
+      [k(MODK + 'F') + ' ' + k(MODK + 'H'), 'Find, and find and replace.'], [k(MODK + 'Shift+M'), 'Comment on the selection.'],
+      [k('Alt+R'), 'Read mode: only what you’ll read. ' + k('Space') + ' moves the marker to the next part, ' + k('Tab') + ' drops a MARKED sign where you clicked, ' + k('Esc') + ' leaves.'],
+      [k('Alt+−') + ' ' + k('Alt+=') + ' ' + k('Alt+0'), 'Zoom the doc out, in, back to 100%.']])}
+    ${sec('Docs: Headings pane', [[k('Click'), 'Jump there and pick the heading. ' + k('Enter') + ' puts the cursor in the doc.'],
+      [k(MODK + 'C') + ' ' + k(MODK + 'X') + ' ' + k(MODK + 'V'), 'Copy, cut, or paste below, the picked heading with everything under it. ' + k('Delete') + ' deletes it. Right-click for the same menu.'],
+      [k('Drag'), 'Move a section.']])}
     ${sec('Flow', [['Flow has its own keys for writing and marking.', '<button class="link" data-keysflow>How to flow</button>']])}`, 'keys');
   $('[data-keysflow]', drawer)?.addEventListener('click', () => { go('flow'); openFlowHelp(); });
 }

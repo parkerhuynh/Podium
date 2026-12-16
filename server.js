@@ -435,7 +435,7 @@ const safeFileName = n => (String(n || 'Flow').replace(/[\\\/:*?"<>|\u0000-\u001
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml',
-  '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 
 const readJSON = (f, fb) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fb; } };
@@ -709,6 +709,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/rounds' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRounds(b.link)); }
   if (p === '/api/tabroom/round' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRound(b.tourn, b.round)); }
   if (p === '/api/tabroom/results' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabResults(b.tourn, b.round)); }
+  if (p === '/api/tabroom/events' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabEvents(b.link)); }
   if (p === '/api/tabroom/entries' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabEntries(b.tourn, b.event)); }
   if (p === '/api/tabroom/paradigm' && m === 'GET') return send(res, 200, await tabParadigm(u.searchParams.get('first'), u.searchParams.get('last'), u.searchParams.get('url')));
   if (p === '/api/tabroom/upcoming' && m === 'GET') return send(res, 200, await tabUpcoming(u.searchParams.get('state'), u.searchParams.get('circuit')));
@@ -2113,9 +2114,24 @@ async function tabEntries(tid, eid) {
   if (!tabSignedIn()) return { error: 'Sign in to Tabroom to get entries.', login: true };
   const g = await tabGet(`/index/tourn/fields.mhtml?tourn_id=${tid}&event_id=${eid}`); if (g.error) return g;
   const { head, rows } = tabTable(g.html, hd => hd.some(c => /school|institution/.test(c)));
-  const si = head.findIndex(c => /school|institution/.test(c)), ci = [/^code$/, /code/, /^entry$/].map(re => head.findIndex(c => re.test(c))).find(i => i >= 0) ?? -1, ni = head.findIndex(c => /^name|entry name|competitors?/.test(c));
+  const si = head.findIndex(c => /school|institution/.test(c)), ci = [/^code$/, /code/, /^entry$/].map(re => head.findIndex(c => re.test(c))).find(i => i >= 0) ?? -1;
+  const ni = head.findIndex((c, i) => i !== ci && /^(name|names|entry|entry name|competitors?)$/.test(c)); // Tabroom calls the debaters' names "Entry"
+
   const entries = rows.map(td => { const c = i => i >= 0 && td[i] != null ? stripTags(td[i]) : ''; return { code: c(ci >= 0 ? ci : ni), name: c(ni), school: c(si) }; }).filter(e => e.code);
   return { entries };
+}
+
+// A tournament's events (public, before any round is posted): Scouting picks one, then reads its entries.
+async function tabEvents(link) {
+  const id = tabId(link); if (!id) return { error: 'Paste the tournament’s Tabroom link (it has tourn_id= in it).' };
+  const g = await tabGet(`/index/tourn/events.mhtml?tourn_id=${id}`); if (g.error) return g;
+  const seen = new Set(), events = [];
+  for (const m of g.html.matchAll(/<a\b[^>]*href="[^"]*events\.mhtml\?event_id=(\d+)[^"]*"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const name = stripTags(m[2]); if (!name || seen.has(m[1])) continue; seen.add(m[1]); events.push({ id: m[1], name });
+  }
+  const name = stripTags((g.html.match(/<h2[^>]*>([\s\S]*?)<\/h2>/) || [])[1]) || '';
+  if (!events.length) return { error: 'Tabroom lists no events for that tournament.', id, name };
+  return { id, name, events, signedIn: tabSignedIn() };
 }
 
 /* ---------------- Engine: talk to Claude Code with the debate-engine skill ---------------- */
