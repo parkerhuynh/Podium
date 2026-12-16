@@ -95,13 +95,18 @@ function mergeVal(mine, base, theirs) {
   const js = JSON.stringify;
   if (Array.isArray(mine) && Array.isArray(theirs) && mine.concat(theirs).every(x => x && typeof x === 'object' && x.id != null)) {
     const B = new Map((Array.isArray(base) ? base : []).filter(x => x && x.id != null).map(x => [x.id, js(x)])), M = new Map(mine.map(x => [x.id, x])), T = new Set(theirs.map(x => x.id)), out = [];
-    for (const t of theirs) { const m = M.get(t.id), b = B.get(t.id); if (m === undefined) { if (b === undefined || js(t) !== b) out.push(t); } else out.push(js(m) !== b ? m : t); }
+    for (const t of theirs) {
+      const m = M.get(t.id), b = B.get(t.id); if (m === undefined) { if (b === undefined || js(t) !== b) out.push(t); continue; }
+      const mj = js(m), tj = js(t);
+      // both sides changed the same item: merge it field by field instead of keeping one whole copy
+      out.push(mj === b || mj === tj ? t : tj === b ? m : mergeVal(m, b === undefined ? undefined : JSON.parse(b), t));
+    }
     for (const m of mine) if (!T.has(m.id) && (!B.has(m.id) || js(m) !== B.get(m.id))) out.push(m);
     return out;
   }
   if (mine && theirs && typeof mine === 'object' && typeof theirs === 'object' && !Array.isArray(mine) && !Array.isArray(theirs)) {
     const out = {}, b = base && typeof base === 'object' ? base : {};
-    for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) { const m = js(mine[k]), t = js(theirs[k]), o = js(b[k]); const v = m === o ? theirs[k] : t === o ? mine[k] : mine[k]; if (v !== undefined) out[k] = v; }
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) { const m = js(mine[k]), t = js(theirs[k]), o = js(b[k]); const v = m === o ? theirs[k] : t === o || m === t ? mine[k] : mergeVal(mine[k], b[k], theirs[k]); if (v !== undefined) out[k] = v; }
     return out;
   }
   return mine;
@@ -122,7 +127,13 @@ bc && (bc.onmessage = async () => {
   if (pending || saving || drag) return;
   try { await load(); if (!document.activeElement?.closest('input,textarea,select,[contenteditable]')) renderView(); } catch { }
 });
-window.addEventListener('beforeunload', () => { if (pending) navigator.sendBeacon('./api/state' + wsQ(), new Blob([JSON.stringify(S)], { type: 'application/json' })); });
+// A window closing with changes not yet saved sends only the parts it changed, so it can't put an old copy of
+// everything over what another window saved meanwhile.
+window.addEventListener('beforeunload', () => {
+  if (!pending) return;
+  const strs = stateStrs(S), b = BASE || {}, ch = Object.keys(strs).filter(k => strs[k] !== b[k]);
+  if (ch.length) navigator.sendBeacon('./api/state' + (wsQ() ? wsQ() + '&' : '?') + 'patch=1', new Blob(['{' + ch.map(k => JSON.stringify(k) + ':' + strs[k]).join(',') + '}'], { type: 'application/json' }));
+});
 
 async function load() {
   const d = await api('GET', './api/state' + wsQ());

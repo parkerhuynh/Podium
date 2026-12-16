@@ -98,14 +98,34 @@ async function wsSwitch(id) {
 // (Drills are yours, so in a team workspace they stay here; your personal one syncs them to your other devices.)
 const WS_LOCAL0 = new Set(['settings', '_rev', 'version', 'timer', 'cutDocId', 'cutSpeech', 'live', 'deletedEvents']);
 const WS_LOCAL = { has: p => WS_LOCAL0.has(p) || (p === 'drill' && !(WS.rec && WS.rec.personal)) };
-const WS = { rec: null, keys: null, room: null, shadow: {}, kn: {}, pend: {}, up: false, peers: 0, dirty: false, warned: {}, t: 0 };
+const WS = { rec: null, keys: null, room: null, shadow: {}, base: {}, kn: {}, pend: {}, up: false, peers: 0, dirty: false, warned: {}, t: 0, waiting: 0, merged: 0 };
 const wsMetaKey = () => 'podium-wsync:' + (WS.rec ? WS.rec.id : '');
 function wsLoadMeta() { try { const o = JSON.parse(localStorage.getItem(wsMetaKey()) || 'null'); if (o && o.code === WS.rec.code) return o; } catch { } return { seq: 0, shadow: {} }; }
 let wsMetaT;
+// Offline-safe sync: WS.base holds each piece as it was when it last matched the team's copy. What you change with no
+// internet waits here (on disk, and counted on the workspace button). Back online, a piece both you and a teammate
+// changed is merged field by field against that base (mergeVal in app.js), so neither side's edits are thrown away;
+// only the very same field changed on both sides keeps yours. The bases of pieces waiting to go up are kept with the
+// sync notes, so a restart while offline still merges.
+function wsWaiting() {
+  const items = wsItems(), out = [];
+  for (const [n, v] of items) if (WS.shadow[n] !== wsHash(JSON.stringify(v))) out.push(n);
+  for (const n of Object.keys(WS.shadow)) if (!items.has(n)) out.push(n);
+  return out;
+}
 function wsSaveMeta() {
   clearTimeout(wsMetaT);
   // only once the data it describes is on disk, so a crash can't skip changes
-  wsMetaT = setTimeout(async () => { try { await settle(); localStorage.setItem(wsMetaKey(), JSON.stringify({ code: WS.rec.code, seq: WS.room ? WS.room.seq : 0, shadow: WS.shadow })); } catch { } }, 1200);
+  wsMetaT = setTimeout(async () => {
+    try {
+      await settle();
+      const wait = wsWaiting(), base = {}; let size = 0;
+      for (const n of wait) if (WS.base[n] !== undefined && (size += WS.base[n].length) < 2e6) base[n] = WS.base[n];
+      const was = WS.waiting; WS.waiting = wait.length; if (!was !== !WS.waiting || !WS.up) wsPaintBtn();
+      const o = { code: WS.rec.code, seq: WS.room ? WS.room.seq : 0, shadow: WS.shadow, base };
+      try { localStorage.setItem(wsMetaKey(), JSON.stringify(o)); } catch { o.base = {}; localStorage.setItem(wsMetaKey(), JSON.stringify(o)); } // too big for the browser: plain notes
+    } catch { }
+  }, 1200);
 }
 // The workspace as named pieces: one per item of a list of things with ids ("flows/abc"), one per anything else ("wsMeta").
 function wsItems() {
@@ -160,18 +180,18 @@ async function wsPush() {
       const k = await wsK(n), prev = WS.shadow[n];
       WS.shadow[n] = h; WS.kn[k] = n;
       if (!WS.room.send({ t: 'put', k, v: await cEncrypt(WS.keys.key, { n, d: v, by: wsMyName(), at: Date.now() }) })) { if (prev === undefined) delete WS.shadow[n]; else WS.shadow[n] = prev; return; }
-      WS.pend[k] = n;
+      WS.pend[k] = n; WS.base[n] = s;
     }
     for (const n of gone) {
       const k = await wsK(n), prev = WS.shadow[n];
       delete WS.shadow[n]; WS.kn[k] = n;
       if (!WS.room.send({ t: 'put', k, v: await cEncrypt(WS.keys.key, { n, x: 1, by: wsMyName(), at: Date.now() }) })) { WS.shadow[n] = prev; return; }
-      WS.pend[k] = n;
+      WS.pend[k] = n; delete WS.base[n];
     }
     wsSaveMeta();
   } finally { wsPushing = false; if (wsAgain) { wsAgain = false; setTimeout(wsPush, 50); } }
 }
-const wsSoon = () => { if (!WS.room) return; clearTimeout(WS.t); WS.t = setTimeout(wsPush, 700); };
+const wsSoon = () => { if (!WS.room) return; clearTimeout(WS.t); WS.t = setTimeout(() => WS.room.ready ? wsPush() : wsSaveMeta(), 700); }; // offline: note what's waiting
 async function wsOnPut(k, v, seq, catchup) {
   if (!v) return;
   let m; try { m = await cDecrypt(WS.keys.key, v); } catch { return; }
@@ -183,14 +203,20 @@ async function wsOnPut(k, v, seq, catchup) {
   // first time a device signs in: a new phone's defaults mustn't replace the settings you already have.
   const mineChanged = catchup && curH !== WS.shadow[n] && !(n === 'settings' && WS.shadow[n] === undefined);
   if (m.x) {
-    if (cur === undefined) { delete WS.shadow[n]; return; }
+    if (cur === undefined) { delete WS.shadow[n]; delete WS.base[n]; return; }
     if (mineChanged) return;
-    wsSet(n, undefined); delete WS.shadow[n]; WS.dirty = true; return;
+    wsSet(n, undefined); delete WS.shadow[n]; delete WS.base[n]; WS.dirty = true; return;
   }
-  const h = wsHash(JSON.stringify(m.d));
-  if (h === curH) { WS.shadow[n] = h; return; }
+  const js = JSON.stringify(m.d), h = wsHash(js), base = WS.base[n];
+  if (h === curH) { WS.shadow[n] = h; WS.base[n] = js; return; }
+  // You changed this piece too (offline, or in the second before it went up): merge the two against the copy you
+  // both started from. The merged piece then differs from the team's, so it goes up on the next push.
+  if (cur !== undefined && WS.shadow[n] !== undefined && curH !== WS.shadow[n] && base !== undefined && typeof mergeVal === 'function') {
+    let b; try { b = JSON.parse(base); } catch { }
+    if (b !== undefined) { wsSet(n, mergeVal(cur, b, m.d)); WS.shadow[n] = h; WS.base[n] = js; WS.dirty = true; WS.merged++; if (!catchup && m.by && m.by !== wsMyName()) wsNote(m.by); return; }
+  }
   if (mineChanged && cur !== undefined) return;
-  wsSet(n, m.d); WS.shadow[n] = h; WS.dirty = true;
+  wsSet(n, m.d); WS.shadow[n] = h; WS.base[n] = js; WS.dirty = true;
   if (n === 'wsMeta' && m.d && m.d.name && WS.rec.name !== m.d.name) { WS.rec.name = m.d.name; wsPaintBtn(); }
   if (!catchup && m.by && m.by !== wsMyName()) wsNote(m.by);
 }
@@ -217,13 +243,21 @@ async function wsOpen(rec) {
   WS.shadow = meta.shadow || {};
   // the copy here was lost or reset: start over from the team's copy instead of telling the team to delete it all
   if (![...items.keys()].some(n => WS.shadow[n]) && Object.keys(WS.shadow).length) { WS.shadow = {}; meta.seq = 0; }
+  // what still matches the team's copy is its own base; the pieces changed offline brought theirs along in the notes
+  WS.base = {}; for (const [n, v] of items) { const s = JSON.stringify(v); if (WS.shadow[n] === wsHash(s)) WS.base[n] = s; }
+  for (const [n, s] of Object.entries(meta.base || {})) if (WS.base[n] === undefined && typeof s === 'string') WS.base[n] = s;
+  WS.waiting = wsWaiting().length;
   WS.room = new CloudRoom(WS.keys.room, WS.keys.auth, {
     put: async (k, v, s, catchup) => { await wsOnPut(k, v, s, catchup); if (!catchup) wsApplied(); },
     ready: async () => {
       for (const n of Object.values(WS.pend)) delete WS.shadow[n]; // sent but never confirmed: send again
       WS.pend = {};
       if (!S.wsMeta && !rec.personal) { S.wsMeta = { name: rec.name }; WS.dirty = true; }
+      const had = WS.waiting;
       wsApplied(); await wsPush();
+      if (WS.merged) toast(`Back online: merged your changes with ${WS.merged} your ${rec.personal ? 'other devices' : 'team'} made meanwhile.`, 5000);
+      else if (had) toast(`Back online: ${had} change${had === 1 ? '' : 's'} made offline went up.`, 4000);
+      WS.merged = 0; WS.waiting = 0; wsPaintBtn();
     },
     ack: m => { delete WS.pend[m.k]; },
     up: on => { WS.up = on; wsPaintBtn(); },
@@ -244,9 +278,10 @@ function wsPaintBtn() {
   const r = WS.rec && !WS.rec.personal ? WS.rec : null, acct = S.settings && S.settings.account;
   const st = r || acct ? (!cloudUrl() ? 'off' : WS.up ? 'on' : 'wait') : '';
   const tip0 = acct ? `Your own Podium, synced to your devices as ${acct.email}. ${WS.up ? 'Synced.' : 'Connecting…'}` : 'Your own Podium. Switch to a team workspace or make one.'; !cloudUrl() ? 'off' : WS.up ? 'on' : 'wait';
-  const tip = !r ? tip0 : !cloudUrl() ? 'Podium Cloud isn’t set up, so this workspace only changes on this computer.' : WS.up ? `Synced with your team${WS.peers ? ` · ${WS.peers} other${WS.peers === 1 ? '' : 's'} here now` : ''}` : 'Connecting to Podium Cloud. Changes are saved here and go up when it connects.';
+  const off = navigator.onLine === false, wait = !WS.up && WS.waiting ? ` ${WS.waiting} change${WS.waiting === 1 ? '' : 's'} waiting to go up; they merge with your team’s when you’re back.` : '';
+  const tip = (!r ? tip0 : !cloudUrl() ? 'Podium Cloud isn’t set up, so this workspace only changes on this computer.' : WS.up ? `Synced with your team${WS.peers ? ` · ${WS.peers} other${WS.peers === 1 ? '' : 's'} here now` : ''}` : off ? 'Offline. Keep working: changes are saved here.' : 'Connecting to Podium Cloud. Changes are saved here and go up when it connects.') + (st && !WS.up ? wait : '');
   b.title = tip;
-  b.innerHTML = `<span class="wsav">${esc(((r ? r.name : 'Personal') || '?').trim().charAt(0).toUpperCase())}</span><span class="wsname">${esc(r ? r.name || 'Team' : 'Personal')}</span>${st ? `<i class="wsdot ${st}" aria-label="${esc(tip)}"></i>` : ''}${wsWho.size ? `<span class="wswho">${esc([...wsWho].join(', '))}</span>` : ''}<span class="wscar">▾</span>`;
+  b.innerHTML = `<span class="wsav">${esc(((r ? r.name : 'Personal') || '?').trim().charAt(0).toUpperCase())}</span><span class="wsname">${esc(r ? r.name || 'Team' : 'Personal')}</span>${st ? `<i class="wsdot ${st}" aria-label="${esc(tip)}"></i>` : ''}${st && !WS.up && WS.waiting ? `<span class="wswait" title="${esc(tip)}">${WS.waiting}</span>` : ''}${wsWho.size ? `<span class="wswho">${esc([...wsWho].join(', '))}</span>` : ''}<span class="wscar">▾</span>`;
 }
 function wsMenu() {
   const old = $('#wsMenu'); if (old) return old.remove();
@@ -614,6 +649,9 @@ RENDERERS.squad = renderSquad;
 document.addEventListener('click', e => { if (e.target.closest('[data-sq="print"]')) print(); });
 
 /* ---------- hooks into the rest of the app ---------- */
+// Back online: connect now instead of waiting out the retry timer.
+window.addEventListener('online', () => { const R = WS.room; if (R && !R.ws && !R.closed) { R.tries = 0; clearTimeout(R.rt); R.open(); } wsPaintBtn(); });
+window.addEventListener('offline', () => wsPaintBtn());
 { const save0 = save; save = function () { const r = save0.apply(this, arguments); wsSoon(); liveSoon(); return r; }; }
 if (typeof cutCheckDo === 'function') { const cc0 = cutCheckDo; cutCheckDo = function (a) { if (a === 'live') return liveOpen('doc', typeof cx !== 'undefined' ? cx.docId : ''); return cc0.apply(this, arguments); }; }
 (window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => {

@@ -21,3 +21,30 @@ html:is([data-ui=modern],[data-ui=soft]) .scdone{border-radius:999px}
 .scgrp .note{margin:2px 0}
 .scgrp .tnteam{display:inline-block;margin:2px 4px 0 0}
 .scstats .tnstat{min-width:120px}
+/* Scouting → Teams (openCaselist wikis) */
+.sctgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:8px 0}
+.sctschool{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border:1px solid color-mix(in srgb,var(--fg) 14%,transparent);background:color-mix(in srgb,var(--fg) 3%,transparent);color:var(--fg);cursor:pointer;font:inherit}
+.sctschool:hover,.sctschool:focus-visible{border-color:var(--accent,#0a84ff);background:color-mix(in srgb,var(--accent,#0a84ff) 8%,transparent)}
+html:is([data-ui=modern],[data-ui=soft]) .sctschool{border-radius:10px}
+.scthead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.scthead h2{margin:0}
+.scthead .grow{flex:1}
+.scttab td{vertical-align:top}
+.scttab .sctrep{max-width:420px;white-space:pre-wrap;word-break:break-word;font-size:12.5px}
+.scttab .sctact{white-space:nowrap}
+.scttab .chip.aff{background:color-mix(in srgb,#2a7de1 16%,transparent)}
+.scttab .chip.neg{background:color-mix(in srgb,#d64545 16%,transparent)}
+.sctcites{display:flex;flex-direction:column;gap:6px}
+.sctcite{border:1px solid color-mix(in srgb,var(--fg) 12%,transparent);padding:6px 10px}
+html:is([data-ui=modern],[data-ui=soft]) .sctcite{border-radius:8px}
+.sctcite summary{cursor:pointer}
+.sctctext{white-space:pre-wrap;word-break:break-word;font-size:12.5px;margin-top:6px;max-height:480px;overflow:auto}
+.sctstats{margin-top:8px}
+.sctlist{margin:4px 0 0;padding-left:20px}
+.sctlist li{display:flex;gap:6px;align-items:baseline;padding:2px 0}
+.sctlist li span:first-child{flex:1}
+.sctlist .chip{font-size:10px;padding:0 5px}
+.sctbar{display:grid;grid-template-columns:110px 1fr 28px;gap:6px;align-items:center;font-size:12.5px;margin:3px 0}
+.sctbar i{display:block;height:8px;border-radius:4px;background:var(--accent,#0a84ff);min-width:3px}
+.sctbar b{text-align:right}
+.scwiki td{vertical-align:top;white-space:pre-wrap;word-break:break-word;max-width:300px}

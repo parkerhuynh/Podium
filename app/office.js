@@ -239,7 +239,7 @@ function docxParas(buf) {
   }
   return out;
 }
-function drillDoc(name, b64) {
+async function drillDoc(name, b64) {
   const buf = Buffer.from(String(b64 || ''), 'base64'), ext = path.extname(String(name || '')).toLowerCase(), title = path.basename(String(name || ''), ext);
   if (ext === '.docx') {
     const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' };
@@ -255,7 +255,7 @@ function drillDoc(name, b64) {
     const items = (anyHl ? read : all).slice(0, 5000);
     return { title, items, mode: anyHl ? 'read mode' : 'every word (nothing was highlighted)' };
   }
-  const c = cutFile(name, b64); if (c.error) return c;
+  const c = await cutFile(name, b64); if (c.error) return c;
   return { title: c.title || title, items: (c.paras || []).map(t => ({ k: 'read', t: String(t) })).filter(x => x.t.trim()).slice(0, 5000), mode: '' };
 }
 function textParas(text) {

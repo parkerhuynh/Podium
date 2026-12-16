@@ -6,7 +6,7 @@
 // CSV and Google Sheets. Plain code in the app: no AI, no account.
 VIEWS.push('scout');
 ICONS.scout = '<circle cx="7" cy="15" r="4"/><circle cx="17" cy="15" r="4"/><path d="M5 11 7 4h3l1 8M19 11l-2-7h-3l-1 8M11 14h2"/>';
-const scu = ui.scout = ui.scout || { id: '', side: 'neg', stats: false, q: '', show: 'all', who: '' };
+const scu = ui.scout = ui.scout || { id: '', side: 'neg', stats: false, q: '', show: 'all', who: '', tab: 'sheets' };
 const scouts = () => (S.scouts = S.scouts || []);
 const scCur = () => scouts().find(s => s.id === scu.id);
 const SC_NEG = [['school', 'Institution'], ['entry', 'Entry'], ['code', 'Code'], ['npos', 'New positions', 'wide'], ['nat', 'Read at'], ['nwho', 'Names']];
@@ -87,11 +87,12 @@ function scAffStats(rows) {
 /* --- drawing it --- */
 function renderScout() {
   const v = $('#v-scout'), list = scouts();
+  if (scu.tab === 'teams') return renderScoutTeams(v);
   if (scu.id && !scCur()) scu.id = '';
   if (!scu.id && list.length) scu.id = list[0].id;
   const s = scCur();
   v.innerHTML = `<header class="vh"><div><div class="lbl">What the teams going to a tournament have read</div><h1>Scouting</h1></div>
-      <div class="row">${s ? `<button class="btn ${scu.stats ? 'solid' : ''}" data-sc="stats" aria-pressed="${scu.stats}">Stats</button><button class="btn" data-sc="import">Import</button><button class="btn" data-sc="export">Export</button>` : ''}<button class="btn solid" data-sc="new">New scouting sheet</button></div></header>
+      <div class="row">${scTabSeg()}${s ? `<button class="btn ${scu.stats ? 'solid' : ''}" data-sc="stats" aria-pressed="${scu.stats}">Stats</button><button class="btn" data-sc="import">Import</button><button class="btn" data-sc="export">Export</button>` : ''}<button class="btn solid" data-sc="new">New scouting sheet</button></div></header>
     ${list.length ? `<div class="tnlist" role="tablist">${list.map(x => `<button class="chip ${x.id === scu.id ? 'on' : ''}" data-scopen="${x.id}">${esc(x.name || 'Untitled')}</button>`).join('')}</div>` : ''}
     <div id="scBody">${s ? scBodyHTML(s) : `<div class="emptyx"><b>No scouting sheets yet.</b><span>Start one for a tournament: Podium fills in the teams from its Tabroom entries, or from Tournaments, and you fill in what they’ve read.</span>
       <div class="actions"><button class="btn solid" data-sc="new">New scouting sheet</button><button class="btn" data-sc="import">Import a spreadsheet</button></div></div>`}</div>`;
@@ -109,18 +110,18 @@ function scBodyHTML(s) {
   return `<div class="tnhead">
       <div class="tnstat"><b>${n}</b><span>teams</span></div>
       <div class="tnstat"><b>${schools}</b><span>schools</span></div>
-      <div class="tnstat"><b>${done}/${n}</b><span>${scu.side} done</span></div>
+      ${scu.side === 'wiki' ? `<div class="tnstat"><b>${s.teams.filter(r => r.cl).length}/${n}</b><span>from openCaselist</span></div>` : `<div class="tnstat"><b>${done}/${n}</b><span>${scu.side} done</span></div>`}
       <span class="grow"></span>
       ${s.tabroom ? `<span class="lbl">${s.syncing ? 'Getting entries from Tabroom…' : s.tabroom.at ? 'Tabroom ' + tAgo(s.tabroom.at) : ''}</span><button class="btn" data-sc="sync" ${s.syncing ? 'disabled' : ''}>Sync entries</button>
         <button class="link" data-sc="tablogin">${signed ? 'Tabroom: signed in' : 'Sign in to Tabroom'}</button>` : ''}
       <button class="link" data-sc="paste">Paste entries</button><button class="link" data-sc="edit">Details</button>
     </div>
-    <div class="scbar">${seg('scside', [['neg', 'Neg'], ['aff', 'Aff']], scu.side)}
+    <div class="scbar">${seg('scside', [['neg', 'Neg'], ['aff', 'Aff'], ['wiki', 'From openCaselist']], scu.side)}
       <input id="scQ" class="fsq" type="search" placeholder="Find a team, position or aff" value="${esc(scu.q)}" aria-label="Find in this sheet" autocomplete="off">
       ${seg('scshow', [['all', 'All'], ['todo', 'To do'], ['done', 'Done']], scu.show)}
       ${whos.length ? `<select id="scWho" aria-label="Who scouted"><option value="">Everyone</option>${whos.map(w => `<option ${w === scu.who ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>` : ''}
       <span class="grow"></span><button class="btn" data-sc="add">+ Team</button></div>
-    ${scu.stats ? (scu.side === 'aff' ? scAffStatsHTML(s) : scNegStatsHTML(s)) : scTableHTML(s)}`;
+    ${scu.side === 'wiki' ? scWikiHTML(s) : scu.stats ? (scu.side === 'aff' ? scAffStatsHTML(s) : scNegStatsHTML(s)) : scTableHTML(s)}`;
 }
 function scTableHTML(s) {
   const cols = scCols(scu.side), dk = scDoneKey(scu.side), rows = scShown(s);
@@ -384,16 +385,18 @@ function scImport() {
 }
 // The table as rows of text, laid out like the team's sheet, for Excel, CSV and pasting into Google Sheets.
 function scTable(s, side) {
+  if (side === 'wiki') return [['Institution', 'Code', 'Affs they run', 'Common 2NRs', 'Neg positions', 'Rounds disclosed'], ...s.teams.filter(r => r.cl).map(r => ['school', 'code'].map(k => r[k] || '').concat(scClCells(r.cl)))];
   const cols = scCols(side), dk = scDoneKey(side);
   return [[...cols.map(c => c[1]), 'Done?'], ...s.teams.map(r => [...cols.map(([k]) => r[k] || ''), r[dk] ? 'Yes' : 'No'])];
 }
+const scSideName = () => scu.side === 'aff' ? 'Aff' : scu.side === 'wiki' ? 'openCaselist' : 'Neg';
 function scExport() {
   const s = scCur(); if (!s) return;
   openDrawer(`<div class="lbl">${esc(s.name)}</div><h2>Export</h2>
     <div class="actions" style="flex-direction:column;align-items:stretch">
       <button class="btn solid" data-scx="xlsx">Download Excel (.xlsx): Neg and Aff tabs</button>
-      <button class="btn" data-scx="copy">Copy the ${scu.side === 'aff' ? 'Aff' : 'Neg'} tab for Google Sheets</button>
-      <button class="btn" data-scx="csv">Download the ${scu.side === 'aff' ? 'Aff' : 'Neg'} tab as CSV</button></div>
+      <button class="btn" data-scx="copy">Copy the ${scSideName()} tab for Google Sheets</button>
+      <button class="btn" data-scx="csv">Download the ${scSideName()} tab as CSV</button></div>
     <p class="note">For Google Sheets: copy, click cell A1 of a sheet and paste. Or in Google Sheets use File → Import and upload the .xlsx, which brings both tabs.</p>`, 'scout');
   drawer.onclick = async e => {
     const a = e.target.closest('[data-scx]')?.dataset.scx; if (!a) return;
@@ -405,9 +408,9 @@ function scExport() {
     }
     if (a === 'csv') dl(new Blob(['﻿' + scTable(s, scu.side).map(r => r.map(c => /[",\n]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : c).join(',')).join('\n')], { type: 'text/csv' }), `${fname} ${scu.side}.csv`);
     if (a === 'xlsx') {
-      const sheet = side => { const [head, ...rows] = scTable(s, side); return { name: side === 'aff' ? 'Aff' : 'Neg', cols: head, rows: rows.map(r => r.map(t => ({ t }))) }; };
+      const sheet = side => { const [head, ...rows] = scTable(s, side); return { name: side === 'aff' ? 'Aff' : side === 'wiki' ? 'openCaselist' : 'Neg', cols: head, rows: rows.map(r => r.map(t => ({ t }))) }; };
       try {
-        const r = await fetch('./api/flows/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: fname, sheets: [sheet('neg'), sheet('aff')] }) });
+        const r = await fetch('./api/flows/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: fname, sheets: [sheet('neg'), sheet('aff'), ...(s.teams.some(r => r.cl) ? [sheet('wiki')] : [])] }) });
         if (!r.ok) throw 0; dl(await r.blob(), fname + '.xlsx');
       } catch { toast('Couldn’t make the Excel file'); }
     }
@@ -460,3 +463,271 @@ if (typeof TEAM_COLS !== 'undefined') {
   TEAM_COLS.push({ k: 'scouts', name: 'Scouting sheets', get: () => scouts(), set: a => S.scouts = a, keep: () => true, local: ['syncing'], label: s => s.name || 'a scouting sheet', group: 'scout' });
   TEAM_GROUPS.push(['scout', 'Scouting']);
 }
+
+/* ---------------- Teams: look up any team's openCaselist wiki ---------------- */
+// Apart from the scouting sheets: search a school or team on a caselist and read their disclosed rounds, round reports
+// and cites, with the open-source files a click away. It uses Card search's openCaselist sign-in (one sign-in for both)
+// and talks to openCaselist through the desktop app's server (./api/caselist/schools, /teams, /team). No AI.
+const scTabSeg = () => seg('sctab', [['sheets', 'Sheets'], ['teams', 'Teams']], scu.tab || 'sheets');
+const sct = scu.tm = scu.tm || { list: '', q: '', school: null, team: null, schools: null, teams: null, data: null, busy: '', err: '', side: '', find: '', open: {} };
+const sctRecent = () => { try { return JSON.parse(localStorage.getItem('podium-scout-teams') || '[]'); } catch { return []; } };
+function sctRemember(t) {
+  const k = [t.list, t.school, t.team].join('/'), list = [t, ...sctRecent().filter(x => [x.list, x.school, x.team].join('/') !== k)].slice(0, 12);
+  try { localStorage.setItem('podium-scout-teams', JSON.stringify(list)); } catch { }
+}
+const sctUrl = (...p) => 'https://opencaselist.com/' + p.map(encodeURIComponent).join('/');
+const sctSide = x => /^a/i.test(x) ? 'Aff' : /^n/i.test(x) ? 'Neg' : x || '';
+async function sctStart() {
+  if (typeof CL === 'undefined') return;
+  if (!CL.live) { try { CL.live = await api('GET', './api/caselist/status'); } catch { CL.live = { signedIn: false }; } }
+  if (CL.live.signedIn && !CL.lists) { try { const r = await api('GET', './api/caselist/lists'); if (r.lists) CL.lists = r.lists; else if (r.signedOut) CL.live = { signedIn: false }; } catch { } }
+  if (CL.live.signedIn && CL.lists && CL.lists.length) {
+    if (!sct.list || !CL.lists.some(c => c.name === sct.list)) sct.list = (S.settings.clList && CL.lists.some(c => c.name === S.settings.clList)) ? S.settings.clList : CL.lists[0].name;
+    if (!sct.schools && !sct.busy) await sctLoad('schools');
+  } else if (CL.live.signedIn) sct.err = 'Couldn’t get the list of caselists from openCaselist.';
+  if (ui.view === 'scout' && scu.tab === 'teams') renderScout();
+}
+async function sctLoad(what) {
+  sct.busy = what; sct.err = ''; if (ui.view === 'scout' && scu.tab === 'teams') scRepaint();
+  const q = k => encodeURIComponent(k);
+  try {
+    const r = what === 'schools' ? await api('GET', `./api/caselist/schools?list=${q(sct.list)}`)
+      : what === 'teams' ? await api('GET', `./api/caselist/teams?list=${q(sct.list)}&school=${q(sct.school.name)}`)
+      : await api('GET', `./api/caselist/team?list=${q(sct.list)}&school=${q(sct.school.name)}&team=${q(sct.team.name)}`);
+    if (r.signedOut) { CL.live = { signedIn: false }; CL.lists = null; }
+    else if (r.error) sct.err = r.error;
+    else if (what === 'schools') sct.schools = r.schools;
+    else if (what === 'teams') sct.teams = r.teams;
+    else { sct.data = r; sctRemember({ list: sct.list, school: sct.school.name, schoolD: sct.school.display, team: sct.team.name, teamD: sct.team.display }); }
+  } catch (e) { sct.err = e.message; }
+  sct.busy = '';
+  if (ui.view === 'scout' && scu.tab === 'teams') scRepaint();
+}
+function renderScoutTeams(v) {
+  const live = typeof CL !== 'undefined' && CL.live, lists = (typeof CL !== 'undefined' && CL.lists) || [];
+  let body;
+  if (!live) { body = '<p class="note">Checking openCaselist…</p>'; sctStart(); }
+  else if (live.signedIn && !live.web && (!sct.schools || !lists.length) && !sct.busy && !sct.err) setTimeout(sctStart);
+  else if (live.web) body = `<div class="emptyx"><b>Teams needs the desktop app.</b><span>openCaselist only answers apps on your computer, not web pages. Open Podium on your Mac or PC to look teams up.</span></div>`;
+  else if (!live.signedIn) body = `<div class="emptyx"><b>Sign in to openCaselist to look teams up.</b><span>Teams uses the same openCaselist sign-in as Card search (your Tabroom account). Sign in once there and both work.</span>
+      <div class="actions"><button class="btn solid" data-sct="signin">Sign in in Card search</button><button class="btn" data-sct="recheck">I’ve signed in</button></div></div>`;
+  else body = `<div class="scbar">
+      <select id="sctList" aria-label="Caselist">${lists.map(c => `<option value="${esc(c.name)}" ${c.name === sct.list ? 'selected' : ''}>${esc(c.display)}</option>`).join('')}</select>
+      <input id="sctQ" class="fsq" type="search" placeholder="Find a school or team" value="${esc(sct.q)}" aria-label="Find a school or team" autocomplete="off">
+      <span class="grow"></span><span class="lbl">Live from <a href="https://opencaselist.com" target="_blank" rel="noopener">openCaselist</a> as ${esc(live.user || 'you')}</span></div>
+    ${sct.err ? `<p class="note" role="alert">${esc(sct.err)} <button class="link" data-sct="retry">Try again</button></p>` : ''}
+    ${sct.team ? sctTeamHTML() : sct.school ? sctSchoolHTML() : sctPickHTML()}`;
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Any team’s disclosed rounds and cites, from openCaselist</div><h1>Scouting</h1></div>
+      <div class="row">${scTabSeg()}</div></header><div id="scBody">${body}</div>`;
+}
+function sctPickHTML() {
+  if (sct.busy === 'schools' || !sct.schools) return '<p class="note"><span class="egspin"></span> Getting the schools on this caselist…</p>';
+  const q = sct.q.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  const hits = q ? sct.schools.filter(x => { const t = (x.display + ' ' + x.name + ' ' + x.state).toLowerCase(); return words.every(w => t.includes(w)); }) : [];
+  const rec = sctRecent().filter(x => x.list === sct.list);
+  return `${rec.length && !q ? `<div class="lbl">Recent</div><div class="tnlist">${rec.map(x => `<button class="chip" data-sctrec="${esc(x.school)}/${esc(x.team)}">${esc(x.schoolD || x.school)} ${esc(x.teamD || x.team)}</button>`).join('')}</div>` : ''}
+    ${q ? (hits.length ? `<div class="sctgrid">${hits.slice(0, 80).map(x => `<button class="sctschool" data-sctschool="${esc(x.name)}"><b>${esc(x.display)}</b>${x.state ? `<span class="lbl">${esc(x.state)}</span>` : ''}</button>`).join('')}</div>${hits.length > 80 ? `<p class="note">${hits.length - 80} more: type more of the name.</p>` : ''}`
+      : `<p class="note">No school on this caselist matches “${esc(sct.q)}”. Try another caselist, or fewer letters.</p>`)
+      : `<p class="note">${sct.schools.length.toLocaleString()} schools on this caselist. Type a school’s name to find its teams.</p>`}`;
+}
+function sctSchoolHTML() {
+  const sc = sct.school;
+  const head = `<p><button class="link" data-sct="back">← All schools</button></p><h2>${esc(sc.display)} <a class="lbl" href="${esc(sctUrl(sct.list, sc.name))}" target="_blank" rel="noopener">openCaselist ↗</a></h2>`;
+  if (sct.busy === 'teams' || !sct.teams) return head + '<p class="note"><span class="egspin"></span> Getting the teams…</p>';
+  if (!sct.teams.length) return head + '<p class="note">This school has no teams on this caselist.</p>';
+  return head + `<div class="sctgrid">${sct.teams.map(t => `<button class="sctschool" data-sctteam="${esc(t.name)}"><b>${esc(sc.display)} ${esc(t.display.replace(sc.display, '').trim() || t.name)}</b><span class="lbl">${esc(t.debaters.join(' & ') || t.name)}</span></button>`).join('')}</div>`;
+}
+function sctTeamHTML() {
+  const sc = sct.school, t = sct.team, d = sct.data;
+  const name = `${sc.display} ${t.display.replace(sc.display, '').trim() || t.name}`, cur = scCur() || scouts()[0];
+  const head = `<p><button class="link" data-sct="back">← ${esc(sc.display)}</button></p>
+    <div class="scthead"><div><h2>${esc(name)}</h2>${t.debaters && t.debaters.length ? `<div class="lbl">${esc(t.debaters.join(' & '))}</div>` : ''}</div><span class="grow"></span>
+      ${cur ? `<button class="btn" data-sct="addsheet" title="Put this team and its stats (affs, common 2NRs, neg positions) in the From openCaselist part of “${esc(cur.name)}”">${cur.teams.some(r => r.cl && r.cl.school === sc.name && r.cl.team === t.name) ? 'Update in' : 'Add to'} ${esc(cur.name)}</button>` : ''}
+      <button class="btn" data-sct="refresh">Refresh</button><a class="btn" href="${esc(sctUrl(sct.list, sc.name, t.name))}" target="_blank" rel="noopener">Open on openCaselist ↗</a></div>`;
+  if (sct.busy === 'team' || !d) return head + '<p class="note"><span class="egspin"></span> Getting their wiki…</p>';
+  const view = `<div class="scbar">${seg('sctview', [['wiki', 'Wiki'], ['stats', 'Stats']], sct.view || 'wiki')}</div>`;
+  if (sct.view === 'stats') return head + view + sctStatsHTML(sctStats(d));
+  const f = sct.find.trim().toLowerCase(), has = x => !f || Object.values(x).some(v => String(v).toLowerCase().includes(f));
+  const bySide = r => !sct.side || sctSide(r.side) === sct.side;
+  const rounds = d.rounds.filter(r => bySide(r) && (has(r) || d.cites.some(c => c.round === r.id && has(c))));
+  const ids = new Set(d.rounds.map(r => r.id)), rmap = new Map(d.rounds.map(r => [r.id, r]));
+  const cites = d.cites.filter(c => has(c) && (!sct.side || (rmap.get(c.round) && bySide(rmap.get(c.round)))));
+  const nA = d.rounds.filter(r => sctSide(r.side) === 'Aff').length, nN = d.rounds.filter(r => sctSide(r.side) === 'Neg').length;
+  const tourns = new Set(d.rounds.map(r => r.tournament).filter(Boolean)).size;
+  return head + view + `<div class="tnhead">
+      <div class="tnstat"><b>${d.rounds.length}</b><span>rounds</span></div><div class="tnstat"><b>${nA}</b><span>aff</span></div>
+      <div class="tnstat"><b>${nN}</b><span>neg</span></div><div class="tnstat"><b>${tourns}</b><span>tournaments</span></div><div class="tnstat"><b>${d.cites.length}</b><span>cites</span></div></div>
+    <div class="scbar">${seg('sctside', [['', 'Both'], ['Aff', 'Aff'], ['Neg', 'Neg']], sct.side)}
+      <input id="sctFind" class="fsq" type="search" placeholder="Find an argument, tournament or opponent" value="${esc(sct.find)}" aria-label="Find in this team’s wiki" autocomplete="off"></div>
+    ${!d.rounds.length && !d.cites.length ? '<p class="note">This team hasn’t disclosed anything on this caselist yet.</p>' : ''}
+    ${rounds.length ? `<div class="scwrap"><table class="tntab scttab"><thead><tr><th>Tournament</th><th>Round</th><th>Side</th><th>Opponent</th><th>Judge</th><th>Round report</th><th></th></tr></thead><tbody>
+      ${rounds.map(r => `<tr><td>${esc(r.tournament)}</td><td>${esc(r.round)}</td><td><span class="chip ${sctSide(r.side) === 'Aff' ? 'aff' : 'neg'}">${esc(sctSide(r.side))}</span></td><td>${esc(r.opponent)}</td><td>${esc(r.judge)}</td>
+        <td class="sctrep">${r.report ? (r.report.length > 220 && !sct.open['r' + r.id] ? `${esc(r.report.slice(0, 220))}… <button class="link" data-sctmore="r${r.id}">more</button>` : esc(r.report)) : ''}</td>
+        <td class="sctact">${r.file ? `<button class="link" data-sctfile="${esc(r.file)}" title="Download the open-source file">File</button>` : ''}${r.video ? ` <a class="link" href="${esc(r.video)}" target="_blank" rel="noopener">Video</a>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : d.rounds.length ? '<p class="note">No rounds match.</p>' : ''}
+    ${cites.length ? `<h3>Cites</h3><div class="sctcites">${cites.map(c => { const r = rmap.get(c.round); return `<details class="sctcite" ${sct.open['c' + c.id] || f ? 'open' : ''} data-sctcite="${c.id}"><summary><b>${esc(c.title || 'Cites')}</b>${r ? ` <span class="lbl">${esc([sctSide(r.side), r.tournament, r.round, r.opponent && 'vs ' + r.opponent].filter(Boolean).join(' · '))}</span>` : ids.has(c.round) ? '' : ' <span class="lbl">not tied to a round</span>'}</summary><div class="sctctext">${esc(c.cites)}</div></details>`; }).join('')}</div>` : ''}
+    <p class="note">From openCaselist, as the team disclosed it. Rounds and cites refresh every 5 minutes.</p>`;
+}
+function sctAddToSheet() {
+  const s = scCur() || scouts()[0], sc = sct.school, t = sct.team; if (!s || !sct.data) return;
+  const code = `${sc.display} ${t.display.replace(sc.display, '').trim() || t.name}`;
+  let row = s.teams.find(r => r.cl && r.cl.school === sc.name && r.cl.team === t.name) || s.teams.find(r => (r.code || '').toLowerCase() === code.toLowerCase());
+  const added = !row;
+  if (added) { row = scRow({ school: sc.display, entry: (t.debaters || []).join(' & '), code }); s.teams.push(row); }
+  row.cl = scClOf(sctStats(sct.data), sct.list, sc.name, t.name); save();
+  toast(`${added ? 'Added' : 'Updated'} ${row.code || code} in ${s.name} (From openCaselist)`);
+  scRepaint();
+}
+
+/* --- a team's stats, from what it disclosed: no AI, just counting --- */
+// Affs: the cite titles of its aff rounds (or "1AC: …" in a round report). Neg positions: the cite titles of its neg
+// rounds plus "1NC: a, b, c" in reports. 2NRs: "2NR: …" in round reports. Near-same names are put together (scGroup).
+const sctClean = x => String(x || '').replace(/\b(1ac|2ac|1nc|2nc|1ar|2nr|aff|neg|ac|nc)\b\s*[-:–—]?\s*/gi, ' ').replace(/\s+/g, ' ').trim().replace(/^[-:–—,\s]+|[-:–—,\s]+$/g, '');
+function sctFrom(report, tag) {
+  const out = [], re = new RegExp('\\b' + tag + '\\b\\s*[:\\-–—=]?\\s*([^\\n|]+?)(?=\\s*(?:\\b(?:1ac|2ac|1nc|2nc|1nr|1ar|2nr|2ar|block)\\b|\\n|$))', 'gi');
+  let m; while ((m = re.exec(String(report || '')))) out.push(...scSplit(m[1].replace(/[.;]+$/, '')));
+  return out.map(sctClean).filter(x => x && !scNone(x));
+}
+function sctStats(d) {
+  const cites = new Map(); for (const c of d.cites) { if (!cites.has(c.round)) cites.set(c.round, []); cites.get(c.round).push(c); }
+  const affI = [], negI = [], nrI = [], tourns = new Set();
+  for (const r of d.rounds) {
+    if (r.tournament) tourns.add(r.tournament);
+    const side = sctSide(r.side), titles = (cites.get(r.id) || []).map(c => sctClean(c.title)).filter(x => x && !scNone(x));
+    if (side === 'Aff') { const a = titles.length ? titles : sctFrom(r.report, '1ac'); for (const name of new Set(a)) affI.push({ name, row: r }); }
+    if (side === 'Neg') {
+      for (const name of new Set([...titles, ...sctFrom(r.report, '1nc')])) negI.push({ name, row: r });
+      for (const name of new Set(sctFrom(r.report, '2nr'))) nrI.push({ name, row: r });
+    }
+  }
+  const top = (g, typed) => g.map(x => ({ name: x.name, n: x.rows.length, ...(typed ? { type: scType(x.name) } : {}) }));
+  const neg = top(scGroup(negI, true), true), types = {};
+  for (const x of neg) types[x.type] = (types[x.type] || 0) + x.n;
+  return { rounds: d.rounds.length, nAff: d.rounds.filter(r => sctSide(r.side) === 'Aff').length, nNeg: d.rounds.filter(r => sctSide(r.side) === 'Neg').length,
+    tourns: tourns.size, affs: top(scGroup(affI, false)), neg, twoNR: top(scGroup(nrI, true), true), types, withReports: d.rounds.filter(r => r.report).length };
+}
+const sctList = (xs, n, empty) => xs.length ? `<ol class="sctlist">${xs.slice(0, n).map(x => `<li><span>${esc(x.name)}</span>${x.type ? ` <span class="chip">${esc(x.type)}</span>` : ''}<b>${x.n}</b></li>`).join('')}</ol>${xs.length > n ? `<p class="note">and ${xs.length - n} more</p>` : ''}` : `<p class="note">${empty}</p>`;
+function sctStatsHTML(st) {
+  const tot = Object.values(st.types).reduce((a, b) => a + b, 0);
+  return `<div class="tnhead"><div class="tnstat"><b>${st.rounds}</b><span>rounds</span></div><div class="tnstat"><b>${st.nAff}</b><span>aff</span></div><div class="tnstat"><b>${st.nNeg}</b><span>neg</span></div>
+      <div class="tnstat"><b>${st.affs.length}</b><span>affs</span></div><div class="tnstat"><b>${st.tourns}</b><span>tournaments</span></div></div>
+    <div class="tngrid sctstats">
+      <div class="tncardx"><div class="lbl">Affs they run (rounds)</div>${sctList(st.affs, 8, 'No aff rounds with cites or a 1AC in the report.')}</div>
+      <div class="tncardx"><div class="lbl">Common 2NRs (rounds)</div>${sctList(st.twoNR, 8, st.withReports ? 'No round report names a 2NR.' : 'No round reports to read 2NRs from.')}</div>
+      <div class="tncardx"><div class="lbl">Neg positions (rounds read)</div>${sctList(st.neg, 12, 'No neg rounds with cites or a 1NC in the report.')}</div>
+      <div class="tncardx"><div class="lbl">Neg by type</div>${tot ? SC_TYPES.filter(([k]) => st.types[k]).map(([k, l]) => `<div class="sctbar"><span>${l}</span><i style="width:${Math.round(100 * st.types[k] / tot)}%"></i><b>${st.types[k]}</b></div>`).join('') : '<p class="note">Nothing to count yet.</p>'}</div>
+    </div>
+    <p class="note">Counted from the team’s cite titles and round reports (“1AC: …”, “1NC: …”, “2NR: …”). “Add to” puts the affs, 2NRs and neg positions in the From openCaselist part of your scouting sheet.</p>`;
+}
+// What goes on the scouting sheet: the top few of each, with how many rounds.
+const scClOf = (st, list, school, team) => ({ list, school, team, at: Date.now(), rounds: st.rounds, affs: st.affs.slice(0, 5).map(x => [x.name, x.n]), twoNR: st.twoNR.slice(0, 5).map(x => [x.name, x.n]), neg: st.neg.slice(0, 8).map(x => [x.name, x.n]) });
+const scClTxt = xs => (xs || []).map(([n, c]) => `${n} (${c})`).join(', ');
+const scClCells = cl => [scClTxt(cl.affs), scClTxt(cl.twoNR), scClTxt(cl.neg), String(cl.rounds || 0)];
+
+/* --- the sheet's From openCaselist part --- */
+function scWikiHTML(s) {
+  const rows = scShown(s), busy = scClBusy;
+  const signed = typeof CL !== 'undefined' && CL.live && CL.live.signedIn;
+  return `<p class="note">What each team disclosed on openCaselist: the affs they run, their common 2NRs and the neg positions they read, with how many rounds. It stays apart from your Neg and Aff notes. ${signed ? '' : 'Sign in to openCaselist in Card search to fill it.'}</p>
+    <div class="scbar"><button class="btn solid" data-scw="all" ${busy || !signed ? 'disabled' : ''}>${busy ? esc(busy) : 'Fill from openCaselist'}</button><span class="lbl">Finds each team by school and code on the ${esc(((typeof CL !== 'undefined' && CL.lists) || []).find(c => c.name === sct.list)?.display || 'current')} caselist. Or add teams from Teams.</span></div>
+    ${s.teams.length ? `<div class="scwrap"><table class="tntab sctab scwiki"><thead><tr><th>Institution</th><th>Code</th><th class="mid">Affs they run</th><th class="mid">Common 2NRs</th><th class="wide">Neg positions</th><th>Rounds</th><th></th></tr></thead><tbody>
+      ${rows.map(r => `<tr data-scr="${r.id}"><td class="sch">${esc(r.school || '')}</td><td>${esc(r.code || '')}</td>
+        ${r.cl ? scClCells(r.cl).map(c => `<td>${esc(c)}</td>`).join('') + `<td class="sctact"><button class="link" data-scw="open" title="See this team in Teams">Open</button> <button class="link" data-scw="one" title="Get it again from openCaselist">Refresh</button><div class="lbl">${esc(tAgo(r.cl.at))}</div></td>`
+          : `<td colspan="4" class="lbl">${r.clMiss ? esc(r.clMiss) : 'Not filled yet'}</td><td class="sctact"><button class="link" data-scw="one" ${signed ? '' : 'disabled'}>Find</button></td>`}</tr>`).join('')}
+    </tbody></table></div>` : '<p class="note">No teams yet: add them on the Neg or Aff tab, or from Teams.</p>'}`;
+}
+// Find a sheet's team on openCaselist: the school by name, then the team by the letters of its code or the debaters' names.
+const sctNorm = x => (typeof clNorm === 'function' ? clNorm(x) : String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+function sctFindSchool(name) {
+  const n = sctNorm(name); if (!n || !sct.schools) return null;
+  return sct.schools.find(x => sctNorm(x.display) === n || sctNorm(x.name) === n) || sct.schools.find(x => { const d = sctNorm(x.display); return d.length > 3 && (d.startsWith(n) || n.startsWith(d)); }) || null;
+}
+function sctFindTeam(row, sc, teams) {
+  const rest = String(row.code || '').replace(new RegExp('^\\s*' + (row.school || sc.display).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').trim();
+  const letters = (rest.match(/[A-Za-z]+$/) || [''])[0].toUpperCase();
+  const lasts = String(row.entry || '').split(/\s*(?:&|and|,|\/)\s*/i).map(x => x.trim().split(/\s+/).pop().toLowerCase()).filter(Boolean);
+  return teams.find(t => letters && t.name.replace(/[^A-Z]/g, '') === letters)
+    || teams.find(t => lasts.length && t.debaters.length && lasts.every(l => t.debaters.some(d => d.toLowerCase().endsWith(l))))
+    || teams.find(t => letters && t.name.toUpperCase() === letters) || null;
+}
+let scClBusy = '';
+async function scClFill(s, rows) {
+  if (typeof CL === 'undefined' || !CL.live || !CL.live.signedIn) return toast('Sign in to openCaselist in Card search first');
+  if (!sct.list || !sct.schools) { await sctStart(); if (!sct.schools) return toast(sct.err || 'Couldn’t get the schools from openCaselist'); }
+  try { await scClFillRows(s, rows); } finally { scClBusy = ''; save(); scRepaint(); }
+}
+async function scClFillRows(s, rows) {
+  const q = encodeURIComponent; let got = 0, i = 0;
+  for (const r of rows) {
+    scClBusy = `Filling ${++i} of ${rows.length}…`; scRepaint();
+    let sc = r.cl ? { name: r.cl.school } : sctFindSchool(r.school), team = r.cl ? r.cl.team : '';
+    if (!sc) { r.clMiss = `No school called “${r.school || '?'}” on this caselist`; continue; }
+    if (!team) {
+      const tr = await api('GET', `./api/caselist/teams?list=${q(sct.list)}&school=${q(sc.name)}`).catch(() => ({}));
+      const t = tr.teams && sctFindTeam(r, { ...sc, display: sc.display || r.school }, tr.teams);
+      if (!t) { r.clMiss = tr.error || `Couldn’t tell which ${sc.display || r.school} team is ${r.code || 'this one'}`; continue; }
+      team = t.name;
+    }
+    const d = await api('GET', `./api/caselist/team?list=${q(r.cl ? r.cl.list : sct.list)}&school=${q(sc.name)}&team=${q(team)}`).catch(e => ({ error: e.message }));
+    if (d.signedOut) { CL.live = { signedIn: false }; break; }
+    if (d.error || !d.rounds) { r.clMiss = d.error || 'openCaselist didn’t answer'; continue; }
+    r.cl = scClOf(sctStats(d), r.cl ? r.cl.list : sct.list, sc.name, team); delete r.clMiss; got++;
+  }
+  toast(`Filled ${got} of ${rows.length} team${rows.length === 1 ? '' : 's'} from openCaselist`);
+}
+document.addEventListener('click', e => {
+  if (ui.view !== 'scout') return;
+  const a = e.target.closest('[data-scw]')?.dataset.scw; if (!a) return;
+  const s = scCur(); if (!s || scClBusy) return;
+  if (a === 'all') return scClFill(s, s.teams.filter(r => !r.cl));
+  const row = s.teams.find(r => r.id === e.target.closest('[data-scr]')?.dataset.scr); if (!row) return;
+  if (a === 'one') return scClFill(s, [row]);
+  if (a === 'open' && row.cl) {
+    scu.tab = 'teams'; sct.list = row.cl.list; sct.school = (sct.schools || []).find(x => x.name === row.cl.school) || { name: row.cl.school, display: row.school || row.cl.school };
+    sct.team = { name: row.cl.team, display: row.cl.team, debaters: String(row.entry || '').split(/\s*&\s*/).filter(Boolean) }; sct.teams = null; sct.data = null; sct.view = 'stats'; sct.find = ''; sct.side = '';
+    renderScout(); sctLoad('team');
+  }
+});
+document.addEventListener('click', async e => {
+  if (ui.view !== 'scout') return;
+  const tb = e.target.closest('[data-seg="sctab"] button'); if (tb) { scu.tab = tb.dataset.v; return renderScout(); }
+  if (scu.tab !== 'teams') return;
+  const sd = e.target.closest('[data-seg="sctside"] button'); if (sd) { sct.side = sd.dataset.v; return scRepaint(); }
+  const sv = e.target.closest('[data-seg="sctview"] button'); if (sv) { sct.view = sv.dataset.v; return scRepaint(); }
+  const sch = e.target.closest('[data-sctschool]');
+  if (sch) { sct.school = sct.schools.find(x => x.name === sch.dataset.sctschool); sct.teams = null; sct.team = null; return sctLoad('teams'); }
+  const tm = e.target.closest('[data-sctteam]');
+  if (tm) { sct.team = sct.teams.find(x => x.name === tm.dataset.sctteam); sct.data = null; sct.side = ''; sct.find = ''; sct.open = {}; return sctLoad('team'); }
+  const rc = e.target.closest('[data-sctrec]');
+  if (rc) {
+    const x = sctRecent().find(x => x.list === sct.list && x.school + '/' + x.team === rc.dataset.sctrec); if (!x) return;
+    sct.school = (sct.schools || []).find(s => s.name === x.school) || { name: x.school, display: x.schoolD || x.school };
+    sct.team = { name: x.team, display: x.teamD || x.team, debaters: [] }; sct.teams = null; sct.data = null; sct.side = ''; sct.find = ''; sct.open = {};
+    sctLoad('team'); api('GET', `./api/caselist/teams?list=${encodeURIComponent(sct.list)}&school=${encodeURIComponent(x.school)}`).then(r => { if (r.teams) { sct.teams = r.teams; const t = r.teams.find(t => t.name === x.team); if (t && sct.team && sct.team.name === t.name) { sct.team = t; scRepaint(); } } }).catch(() => { });
+    return;
+  }
+  const more = e.target.closest('[data-sctmore]'); if (more) { sct.open[more.dataset.sctmore] = 1; return scRepaint(); }
+  const fl = e.target.closest('[data-sctfile]');
+  if (fl) { toast('Downloading…'); try { const r = await api('POST', './api/caselist/file', { path: fl.dataset.sctfile }); toast(r.ok ? 'Saved in Downloads/Podium caselist' : r.signedOut ? 'Sign in to openCaselist again in Card search' : r.error || 'Couldn’t download it'); } catch (err) { toast(err.message); } return; }
+  const a = e.target.closest('[data-sct]')?.dataset.sct; if (!a) return;
+  if (a === 'signin') { ui.cardSrc = 'live'; go('cards'); return; }
+  if (a === 'recheck') { CL.live = null; CL.lists = null; return sctStart(); }
+  if (a === 'back') { if (sct.team) { sct.team = null; sct.data = null; if (!sct.teams) sctLoad('teams'); } else { sct.school = null; sct.teams = null; } return scRepaint(); }
+  if (a === 'retry' && (typeof CL === 'undefined' || !CL.lists || !CL.lists.length)) { sct.err = ''; return sctStart(); }
+  if (a === 'retry') return sctLoad(sct.team ? 'team' : sct.school ? 'teams' : 'schools');
+  if (a === 'refresh') return sctLoad('team');
+  if (a === 'addsheet') return sctAddToSheet();
+});
+document.addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('[data-sctcite]'); if (d) sct.open['c' + d.dataset.sctcite] = d.open ? 1 : 0; }, true);
+document.addEventListener('input', e => {
+  if (ui.view !== 'scout' || scu.tab !== 'teams') return;
+  const id = e.target.id; if (id !== 'sctQ' && id !== 'sctFind') return;
+  if (id === 'sctQ') { sct.q = e.target.value; if (sct.school) { sct.school = null; sct.team = null; } } else sct.find = e.target.value;
+  const at = e.target.selectionStart; scRepaint(); const q = $('#' + id); if (q) { q.focus(); q.setSelectionRange(at, at); }
+});
+document.addEventListener('change', e => {
+  if (ui.view !== 'scout' || e.target.id !== 'sctList') return;
+  sct.list = e.target.value; sct.schools = null; sct.school = null; sct.team = null; sct.teams = null; sct.data = null; sctLoad('schools');
+});
+// Signed in on openCaselist's website in another window: check again when Podium gets focus back.
+window.addEventListener('focus', () => { if (ui.view === 'scout' && scu.tab === 'teams' && typeof CL !== 'undefined' && CL.live && !CL.live.signedIn && !CL.live.web) { CL.live = null; sctStart(); } });
