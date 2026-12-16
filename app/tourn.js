@@ -174,7 +174,7 @@ function tFlowFor(t, r, p) {
 }
 function tRoundsHTML(t) {
   const rs = t.rounds || [];
-  return `<div class="row tnadd"><button class="btn" data-tn="paste">Paste pairings</button><button class="btn" data-tn="addround">Add a round by hand</button>
+  return `<div class="row tnadd"><button class="btn" data-tn="paste">Paste pairings</button><button class="btn" data-tn="addround">Add rounds manually</button>
       <span class="note">${t.tabroom ? 'Pairings come from Tabroom as they’re posted (every 5 minutes while this page is open, or press Sync from Tabroom). ' + (ui.tabAuth && ui.tabAuth.signedIn ? 'You’re signed in to Tabroom, so winners, ballots and schools come in too.' : 'Tabroom keeps results behind a login: sign in to Tabroom to get them, or click who won here.') : 'On Tabroom: open the round’s pairings, select the table (headers too), copy, and paste here. Or link the tournament in Details to pull pairings on their own.'}</span></div>
     <label class="tnrem"><input type="checkbox" data-trrem ${tRemindOn() ? 'checked' : ''}> Remind me ${tRemindMin()} minutes before each round starts${t.tabroom ? ' (start times come from Tabroom; you can change them)' : ' (set each round’s start time)'}</label>
     ${rs.length ? '' : '<div class="empty">No rounds yet.</div>'}

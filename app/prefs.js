@@ -440,8 +440,18 @@ function pfModeFields(d) {
 function pfImportBox() {
   return `<div class="pfimp"><div class="pfimprow"><input class="pfimplink" type="url" placeholder="Google Sheets link" aria-label="Google Sheets link"><button type="button" class="btn" data-pfi="link">Load</button></div>
     <div class="pfimprow"><select class="pfimptab" hidden aria-label="Tab"></select></div>
-    <div class="pfimprow"><button type="button" class="btn" data-pfi="file">Choose a PDF or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".pdf,.csv,.tsv,.txt,text/csv,application/pdf" hidden></div>
+    <div class="pfimprow"><button type="button" class="btn" data-pfi="file">Choose a PDF, Excel or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".pdf,.xlsx,.csv,.tsv,.txt,text/csv,application/pdf" hidden></div>
+    <div class="pfimprow"><span class="lbl">Templates:</span><button type="button" class="link" data-pfi="tplsheet" title="An .xlsx for Excel or Google Sheets (File → Import)">Sheet</button><button type="button" class="link" data-pfi="tpldoc" title="A .docx for Word or Google Docs">Doc</button></div>
     <p class="note pfimpmsg" role="status" hidden></p></div>`;
+}
+// Templates laid out the way the importer reads them (made-up judges): a sheet, and a doc with one comma-separated line per judge.
+const PF_TPL = [['First', 'Last', 'School', 'Rounds', 'Pref', 'Notes'], ['Jane', 'Doe', 'Example High', '4', '1', 'Likes clear impact calculus'], ['Sam', 'Lee', 'Sample Prep', '6', '3', '']];
+async function pfTemplate(kind) {
+  if (kind === 'tplsheet') return tplXlsx('Judge prefs template', [['Prefs', ...PF_TPL]]);
+  const paras = [{ runs: [[0, 'Fill in one judge per line, keeping the commas. Pref is a tier number (1 is best) or S to strike. Then copy every line from First down and paste it into Podium (Judge prefs → Add the judge list → Or paste it), or download this as a PDF and choose that file.']] },
+    ...PF_TPL.map((r, i) => ({ runs: [[i ? 0 : 2, r.join(', ')]] }))];
+  try { const r = await fetch('./api/notes/docx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Judge prefs template', paras }) }); if (!r.ok) throw 0; tplSave(await r.blob(), 'Judge prefs template.docx'); }
+  catch { toast('Couldn’t make the template'); }
 }
 function pfBindImport(root, use) {
   const box = $('.pfimp', root), msg = $('.pfimpmsg', box), link = $('.pfimplink', box), tab = $('.pfimptab', box), file = $('.pfimpfile', box);
@@ -455,11 +465,12 @@ function pfBindImport(root, use) {
   const read = async f => {
     if (!f) return; if (f.size > 20e6) return say('That file is too big.');
     if (/\.(csv|tsv|txt)$/i.test(f.name) || /^text\//.test(f.type)) return got({ name: f.name.replace(/\.[^.]+$/, ''), text: await f.text() });
+    if (/\.xlsx$/i.test(f.name) && typeof scReadXlsx === 'function') { try { const tabs = await scReadXlsx(await f.arrayBuffer()); return got({ name: f.name.replace(/\.[^.]+$/, ''), text: (tabs[0] ? tabs[0].rows : []).map(r => r.join('\t')).join('\n') }); } catch { return say('Couldn’t read that Excel file.'); } }
     say('Reading the file…');
     const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(f); });
     got(await api('POST', './api/prefs/import', { name: f.name, data: b64 }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' })));
   };
-  box.addEventListener('click', e => { const a = e.target.closest('[data-pfi]')?.dataset.pfi; if (a === 'link') load(); if (a === 'file') file.click(); });
+  box.addEventListener('click', e => { const a = e.target.closest('[data-pfi]')?.dataset.pfi; if (a === 'link') load(); if (a === 'file') file.click(); if (a && a.startsWith('tpl')) pfTemplate(a); });
   link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
   tab.addEventListener('change', () => load(tab.value));
   file.addEventListener('change', () => read(file.files[0]));

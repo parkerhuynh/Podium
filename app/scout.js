@@ -333,6 +333,16 @@ async function scReadXlsx(buf) {
     return { name: sh.getAttribute('name') || '', rows };
   });
 }
+// Ready-to-fill templates (made-up example rows): an .xlsx opens in Excel or Google Sheets (File → Import).
+function tplSave(blob, name) { const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); }
+async function tplXlsx(name, sheets) {
+  try { const r = await fetch('./api/flows/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, sheets: sheets.map(([n, head, ...rows]) => ({ name: n, cols: head, rows: rows.map(x => x.map(t => ({ t }))) })) }) });
+    if (!r.ok) throw 0; tplSave(await r.blob(), name + '.xlsx'); } catch { toast('Couldn’t make the template'); }
+}
+function scTemplate() {
+  const ex = { teams: [scRow({ school: 'Example High', entry: 'Ames & Bell', code: 'Example AB', npos: 'Degrowth CP, Cap K, HHS DA', nat: 'Fall Classic', a1: 'Medicare Part E', a1adv: 'Coverage, Rural Hospitals', a1at: 'Fall Classic' }), scRow({ school: 'Sample Prep', entry: 'Cho & Diaz', code: 'Sample CD' })] };
+  tplXlsx('Scouting template', [['Neg', ...scTable(ex, 'neg')], ['Aff', ...scTable(ex, 'aff')]]);
+}
 function scImport() {
   const s = scCur();
   openDrawer(`<div class="lbl">Scouting</div><h2>Import a scouting sheet</h2>
@@ -341,6 +351,7 @@ function scImport() {
     <div class="pfimp"><div class="pfimprow"><input class="pfimplink" type="url" placeholder="Google Sheets link (shared as “Anyone with the link”)" aria-label="Google Sheets link"><button type="button" class="btn" data-sci="link">Load</button></div>
       <div class="pfimprow"><button type="button" class="btn" data-sci="file">Choose an Excel or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv" hidden></div>
       <p class="note pfimpmsg" role="status" hidden></p></div>
+    <p class="note">Starting fresh? <button class="link" data-sc="template">Download a template</button> with a Neg and an Aff tab laid out the way Podium reads them. Open it in Excel, or in Google Sheets with File → Import.</p>
     <p class="note">A Google Sheet with a Neg tab and an Aff tab comes in whole in the desktop app. In a browser, load each tab’s link (open the tab, copy the address).</p>`, 'scout');
   const box = $('.pfimp', drawer), msg = $('.pfimpmsg', box), link = $('.pfimplink', box), file = $('.pfimpfile', box);
   const say = t => { msg.hidden = !t; msg.textContent = t || ''; };
@@ -429,6 +440,7 @@ document.addEventListener('click', e => {
   const act = a.dataset.sc, s = scCur();
   if (act === 'new') return scEdit();
   if (act === 'import') return scImport();
+  if (act === 'template') return scTemplate();
   if (!s) return;
   if (act === 'stats') { scu.stats = !scu.stats; return scRepaint(); }
   if (act === 'export') return scExport();
@@ -746,7 +758,7 @@ function sctTopHTML() {
       <span class="grow"></span><span class="lbl">Elo ranking by <a href="${esc(t && t.source || 'https://extinction.gg')}" target="_blank" rel="noopener">Extinction.GG</a>${t && t.season ? `, ${esc('20' + t.season.slice(0, 2) + '–' + t.season.slice(2))}` : ''}</span></div>
     ${!t ? (sct.topErr ? `<p class="note" role="alert">${esc(sct.topErr)} <button class="link" data-sct="topretry">Try again</button></p>` : '<p class="note"><span class="egspin"></span> Getting the rankings…</p>')
       : `<div class="scwrap"><table class="tntab scttop"><thead><tr><th>#</th><th>Team</th><th>Debaters</th><th>State</th><th>TOC bids</th><th>Elo</th><th></th></tr></thead><tbody>
-      ${rows.map(x => `<tr><td>${x.rank}</td><td><b>${esc(x.team)}</b></td><td>${esc(x.names)}</td><td>${esc(x.state)}</td><td>${x.bids || ''}</td><td>${x.elo || ''}</td>
+      ${rows.map(x => `<tr><td>${x.rank}</td><td><button class="link sctcode" data-scttop="${x.rank}" data-sctview="stats" title="Open ${esc(x.team)}’s profile: their stats and openCaselist wiki"><b>${esc(x.team)}</b></button></td><td>${esc(x.names)}</td><td>${esc(x.state)}</td><td>${x.bids || ''}</td><td>${x.elo || ''}</td>
         <td class="sctact"><button class="link" data-scttop="${x.rank}" title="Find this team’s openCaselist wiki">Wiki</button>${x.url ? ` · <a class="link" href="${esc(x.url)}" target="_blank" rel="noopener">Record ↗</a>` : ''}</td></tr>`).join('')}
       </tbody></table></div>${rows.length ? '' : '<p class="note">No ranked team matches.</p>'}<p class="note">The top ${t.teams.length} by Extinction.GG’s Elo over this season’s TOC bid tournaments. Updated every few hours.</p>`}`;
 }
@@ -758,23 +770,32 @@ async function sctTopLoad() {
   if (ui.view === 'scout' && scu.tab === 'teams') scRepaint();
 }
 // A ranked team → its openCaselist wiki: "Whitney Young BM" = school + the debaters' initials, matched like a sheet row.
-async function sctOpenRanked(x) {
+async function sctOpenRanked(x, view) {
   if (typeof CL === 'undefined' || !CL.live || !CL.live.signedIn) return toast('Sign in to openCaselist in Card search to see their wiki');
   if (!sct.schools) { await sctStart(); if (!sct.schools) return toast(sct.err || 'Couldn’t get the schools from openCaselist'); }
   const school = x.team.replace(/\s+\S+$/, ''), row = { school, code: x.team, entry: x.names.replace(/\s+and\s+/, ' & ') };
   const sc = sctFindSchool(school); if (!sc) return toast(`No school called “${school}” on this caselist`);
   const tr = await api('GET', `./api/caselist/teams?list=${encodeURIComponent(sct.list)}&school=${encodeURIComponent(sc.name)}`).catch(e => ({ error: e.message }));
   const t = tr.teams && sctFindTeam(row, sc, tr.teams); if (!t) return toast(tr.error || `Couldn’t find ${x.team} among ${sc.display}’s teams`);
-  Object.assign(sct, { school: sc, teams: tr.teams, team: t, data: null, side: '', find: '', open: {}, view: 'wiki' });
+  Object.assign(sct, { school: sc, teams: tr.teams, team: t, data: null, side: '', find: '', open: {}, view: view || 'wiki' });
   scRepaint(); sctLoad('team');
 }
 document.addEventListener('click', e => {
   if (ui.view !== 'scout' || scu.tab !== 'teams') return;
   const f = e.target.closest('[data-seg="sctfmt"] button'); if (f) { sct.topFmt = f.dataset.v; sct.topErr = ''; return scRepaint(); }
   if (e.target.closest('[data-sct="topretry"]')) { sct.topErr = ''; sct.top = null; return scRepaint(); }
-  const o = e.target.closest('[data-scttop]'); if (o) { const x = sct.top && sct.top.teams.find(t => String(t.rank) === o.dataset.scttop); if (x) sctOpenRanked(x); }
+  const o = e.target.closest('[data-scttop]'); if (o) { const x = sct.top && sct.top.teams.find(t => String(t.rank) === o.dataset.scttop); if (x) sctOpenRanked(x, o.dataset.sctview); }
 });
 document.addEventListener('input', e => {
   if (ui.view !== 'scout' || e.target.id !== 'sctTopQ') return;
   sct.topQ = e.target.value; const at = e.target.selectionStart; scRepaint(); const q = $('#sctTopQ'); if (q) { q.focus(); q.setSelectionRange(at, at); }
 });
+
+// A team's name anywhere (RFDs first) opens its profile in Scouting → Teams: openCaselist stats, with the wiki one tab over.
+const sctLooksTeam = s => /\S\s+(?:[A-Z]{2,4}|[A-Z][a-z][A-Z][a-z])$/.test(String(s || '').trim());
+const teamLink = name => sctLooksTeam(name) ? `<button class="link sctprof" data-teamprof="${esc(name)}" title="Team profile">${esc(name)}</button>` : esc(name);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-teamprof]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); if (e.target.closest('#drawer')) closeDrawer();
+  scu.tab = 'teams'; go('scout'); sctOpenRanked({ team: b.dataset.teamprof.trim(), names: '' }, 'stats');
+}, true);
