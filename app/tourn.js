@@ -139,8 +139,8 @@ function renderTourn() {
       <div class="row"><button class="btn" data-tn="manage">Manage</button><button class="btn solid" data-tn="new">New tournament</button></div></header>
     <div class="tnlist" role="tablist"><button class="chip ${upc ? 'on' : ''}" data-tnopen="upcoming">Upcoming</button>${shown.map(x => `<button class="chip ${x.id === tu.id ? 'on' : ''}${x.archived ? ' tnarch' : ''}" data-tnopen="${x.id}">${modeIc(tMode(x))}${esc(x.name)}${x.date ? ` <span class="lbl">${esc(x.date.slice(5).replace('-', '/'))}</span>` : ''}</button>`).join('')}
       ${list.length ? `<button class="chip ${season ? 'on' : ''}" data-tnopen="season">Season</button>` : ''}
-      ${arch ? `<button class="chip" data-tn="showarch" aria-pressed="${!!tu.showArch}">${tu.showArch ? 'Hide archived' : `Archived (${arch})`}</button>` : ''}
-      ${past ? `<button class="link" data-tn="archpast" title="Hide tournaments that have ended (Season stats still count them)">Archive past (${past})</button>` : ''}</div>
+      ${arch ? `<button class="chip" data-tn="showarch" aria-pressed="${!!tu.showArch}">${tu.showArch ? 'Hide past' : `Past (${arch})`}</button>` : ''}
+      ${past ? `<button class="link" data-tn="archpast" title="Move tournaments that have ended to Past (Season stats still count them)">Move ended to Past (${past})</button>` : ''}</div>
     <div id="tnBody">${upc ? tUpHTML() : season ? tSeasonHTML() : t ? tBodyHTML(t) : `<div class="emptyx"><b>No tournaments yet.</b><span>Find yours on Tabroom’s list, or add one by hand.</span>
       <div class="actions"><button class="btn solid" data-tnopen="upcoming">Find one on Tabroom</button><button class="btn" data-tn="new">Add one by hand</button></div></div>`}</div>`;
 }
@@ -158,11 +158,19 @@ function tBodyHTML(t) {
       <button class="link" data-tn="entries">Entries (${(t.teams || []).length})</button>
       ${typeof rpGo === 'function' && t.me ? (() => { const nx = tNext4Me(t); return `<button class="link" ${rpGo(nx && !nx.done ? { tourn: t.name, round: nx.r.name, side: nx.side === 'A' ? 'aff' : 'neg', opp: nx.opp, judge: nx.p.judge || '' } : { tourn: t.name })}>Prep sheet</button>`; })() : ''}
       <button class="link" data-tn="edit">Details</button>
-      <button class="link" data-tn="archive">${t.archived ? 'Unarchive' : 'Archive'}</button>
+      <button class="link" data-tn="archive">${t.archived ? 'Take out of Past' : 'Move to Past'}</button>
     </div>
-    ${tDayHTML(t)}${tPrepHTML(t)}
+    ${tTopHereHTML(t, st)}${tDayHTML(t)}${tPrepHTML(t)}
     ${seg('tntab', TTABS, tu.tab)}
     <div class="tnpane">${tu.tab === 'standings' ? tStandHTML(t, st) : tu.tab === 'bracket' ? tBracketHTML(t, st) : tu.tab === 'stats' ? tStatsHTML(t, st) : tRoundsHTML(t)}</div>`;
+}
+// The ranked teams entered here (Extinction.GG), best first; each opens its team profile.
+function tTopHereHTML(t, st) {
+  if (!st.length) return '';
+  const RT = tRatings(t, st), top = st.filter(x => RT.ranked[x.code]).sort((a, b) => RT.ranked[a.code].rank - RT.ranked[b.code].rank);
+  if (!top.length) return '';
+  const tl = typeof teamLink === 'function' ? teamLink : esc;
+  return `<div class="tntop"><span class="lbl">Top teams here</span>${top.slice(0, 10).map(x => `<span class="tnteam ${x.code === t.me ? 'me' : ''}"><b>#${RT.ranked[x.code].rank}</b> ${tl(x.code)}</span>`).join('')}${top.length > 10 ? `<button class="link" data-tn="topmore">+${top.length - 10} more</button>` : ''}</div>`;
 }
 const tAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
@@ -283,7 +291,7 @@ function tXgg(fmt) {
   if (TXG[fmt]) return TXG[fmt] === 'busy' ? null : TXG[fmt];
   TXG[fmt] = 'busy';
   api('GET', './api/caselist/top?fmt=' + fmt).then(r => { TXG[fmt] = r || { error: 'No answer' }; }).catch(e => { TXG[fmt] = { error: e.message }; })
-    .finally(() => { if (ui.view === 'tourn' && tu.tab === 'stats') tRepaint(); });
+    .finally(() => { if (ui.view === 'tourn') tRepaint(); }); // the top-teams strip shows on every tab
   return null;
 }
 const tNorm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -481,7 +489,11 @@ function tPasteEntries(t) {
     <p class="note">On Tabroom, open the event’s entries (Fields), select the table with its header row, copy and paste it here. Or type one team code per line.</p>
     <textarea id="tnEnt" rows="14" style="width:100%" placeholder="School&#9;Location&#9;Entry&#9;Code"></textarea>
     <div class="actions"><button class="btn solid" id="tnEntGo">Add these teams</button></div>
-    <div class="lbl">${(t.teams || []).length} teams</div><p class="note tnents">${(t.teams || []).map(e => esc(e.code)).join(' · ')}</p>`, 'tourn');
+    <div class="lbl">${(t.teams || []).length} teams</div><div class="tnents">${(t.teams || []).map((e, i) => `<span class="chip">${esc(e.code)}<button class="link tnx" data-tnent="${i}" aria-label="Remove ${esc(e.code)}" title="Remove">×</button></span>`).join(' ')}</div>`, 'tourn');
+  $('#drawer .tnents')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-tnent]'); if (!b) return; const x = t.teams[+b.dataset.tnent]; if (!x) return;
+    closeDrawer(); undoable(`Removed ${x.code}`, ['tourns'], () => { t.teams = t.teams.filter(y => y !== x); if (t.me === x.code) t.me = ''; renderTourn(); tPasteEntries(t); });
+  });
   $('#tnEntGo').onclick = () => {
     const add = tParseEntries($('#tnEnt').value); if (!add.length) return toast('No teams found in that');
     let n = 0; for (const e of add) { const x = t.teams.find(y => y.code === e.code); if (x) { if (e.school) x.school = e.school; } else { t.teams.push(e); n++; } }
@@ -823,15 +835,16 @@ document.addEventListener('click', e => {
   if (act === 'new') return tEdit();
   if (act === 'manage') return openManage('tourns');
   if (act === 'toscout') return go('scout');
+  if (act === 'topmore') { tu.tab = 'stats'; return renderTourn(); }
   if (act === 'showarch') { tu.showArch = !tu.showArch; return renderTourn(); }
   if (act === 'archpast') { const today = ymd(new Date()), old = tourns().filter(x => !x.archived && (x.end || x.date) && (x.end || x.date) < today);
-    return undoable(`Archived ${old.length} past tournament${old.length === 1 ? '' : 's'}`, ['tourns'], () => { old.forEach(x => { x.archived = true; }); if (old.some(x => x.id === tu.id)) tu.id = ''; renderTourn(); }); }
+    return undoable(`Moved ${old.length} tournament${old.length === 1 ? '' : 's'} to Past`, ['tourns'], () => { old.forEach(x => { x.archived = true; }); if (old.some(x => x.id === tu.id)) tu.id = ''; renderTourn(); }); }
   if (a.dataset.tid) { const x = tourns().find(y => y.id === a.dataset.tid); if (x && act === 'dayflow') return tDayFlow(x); if (x && act === 'edit') { tu.id = x.id; return tEdit(x); } }
   if (!t) return;
   if (act === 'prepadd') { tPrep(t); (t.prep = t.prep || []).push({ id: uid(), text: '', due: t.date ? tAddDays(t.date, -1) : '', done: false }); save(); tRepaint(); const ins = $$('.tnpt'); if (ins.length) ins[ins.length - 1].focus(); return; }
   if (act === 'preprm') { const id = a.closest('[data-tpi]').dataset.tpi; return undoable('Removed the step', ['tourns'], () => { t.prep = t.prep.filter(p => p.id !== id); tRepaint(); }); }
   if (act === 'edit') return tEdit(t);
-  if (act === 'archive') { t.archived = !t.archived; save(); toast(t.archived ? `Archived ${t.name}. Show it again with “Archived” at the end of the list.` : `${t.name} is back in the list`); if (t.archived && !tu.showArch) tu.id = ''; return renderTourn(); }
+  if (act === 'archive') { t.archived = !t.archived; save(); toast(t.archived ? `Moved ${t.name} to Past. Show it again with “Past” at the end of the list.` : `${t.name} is back in the list`); if (t.archived && !tu.showArch) tu.id = ''; return renderTourn(); }
   if (act === 'tabsync') return tSync(t);
   if (act === 'tablogin') return openTabLogin(t);
   if (act === 'deltourn') return undoable(`Deleted ${t.name}`, ['tourns'], () => { S.tourns = tourns().filter(x => x !== t); tu.id = ''; closeDrawer(); renderTourn(); });

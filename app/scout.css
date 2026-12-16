@@ -56,3 +56,10 @@ html:is([data-ui=modern],[data-ui=soft]) .sctcite{border-radius:8px}
 .scttoph{margin:18px 0 4px}
 .scttop td{vertical-align:top}
 .scttop td:first-child{font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--fg) 60%,transparent)}
+#v-scout .chip.scsch{font-size:11.5px;line-height:1.5;padding:0 8px;min-height:0;height:auto;font-weight:500;border-radius:999px;display:inline-block}
+.sctab td.sch{font-weight:400}
+.sctab td.sccode{white-space:nowrap}
+.scschs{display:flex;flex-wrap:wrap;gap:6px}
+.tnteam .chip.scsch{margin-left:2px}
+.sccl .scmiss{display:block;animation:scmiss .8s ease 4.5s forwards}
+@keyframes scmiss{to{opacity:0;height:0;overflow:hidden;margin:0}}
