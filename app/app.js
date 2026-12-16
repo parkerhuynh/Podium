@@ -199,7 +199,7 @@ const themeMode = () => localStorage.getItem('dd-theme') || 'system';
 const isDark = () => themeMode() === 'dark' || (themeMode() === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 function applyTheme() {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
-  $('meta[name=theme-color]').content = isDark() ? '#111112' : '#ffffff';
+  $('meta[name=theme-color]').content = isDark() ? '#18191c' : '#ffffff';
   $('#themeBtn').innerHTML = ic(isDark() ? 'sun' : 'moon');
 }
 // empty date and time boxes fade like placeholders until they have a value
@@ -1405,7 +1405,7 @@ async function doUpdate() {
 /* ================= look: font, accent color, background ================= */
 const FONTS = { system: ['System'], serif: ['Serif'], rounded: ['Rounded'], readable: ['Readable'], mono: ['Mono'] };
 const ACCENTS = { blue: ['Blue', '#1a73e8'], purple: ['Purple', '#7c3aed'], green: ['Green', '#188038'], orange: ['Orange', '#e8710a'], pink: ['Pink', '#d01884'], red: ['Red', '#d93025'], black: ['Black', '#111'] };
-const BGS = { plain: ['White / black', '#ffffff', '#111112'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
+const BGS = { plain: ['White / black', '#ffffff', '#18191c'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
 /* ================= logo (Settings > Look > Logo) ================= */
 // Black (today's) or blue: the sidebar, start screen, tab icon and, in the desktop app, the Dock or taskbar icon.
 // Also kept in localStorage so index.html can show the right one before the app loads.

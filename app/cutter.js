@@ -307,6 +307,9 @@ function renderCut() {
         <button class="cxsty cxsty-c" data-cxk="c" title="Cite (F1)">Cite</button><button class="cxsty cxsty-e" data-cxk="e" title="Emphasis (F10)">Emphasis</button>
         <button class="cxsty cxsty-u" data-cxk="u" title="Underline (F9)">Underline</button><button class="cxsty cxsty-x" data-cxk="x" title="Clear (F12)">Clear</button></div>
       <button class="cxhlbtn" data-cxk="h" title="Highlight (F8)"><span class="cxhlA">ab</span><span class="cxhlbar"></span></button>
+      <details class="cxmenu cxhlpick"><summary title="Highlight color" aria-label="Highlight color"></summary><div class="cxmenuin" role="menu">${Object.entries(HL_COLORS).filter(([, v]) => v[0]).map(([k, v]) => `<button class="cxmi" role="menuitem" data-cxhl="${k}"><span><span class="cxhlsw" style="background:${v[0]}"></span>${hlName() === k ? '✓ ' : ''}${v[2]}</span></button>`).join('')}</div></details>
+      <div class="cxstack">${sk('fbig', 'A▲', 'Bigger card text')}${sk('fsmall', 'A▼', 'Smaller card text')}</div>
+      <button class="cxsk cxmarks ${S.settings.cutMarks ? 'on' : ''}" data-cx="marks" title="Show paragraph marks (¶)" aria-pressed="${!!S.settings.cutMarks}">¶</button>
       <button class="cxreadbtn ${view.read ? 'on' : ''}" data-cx="read" title="Read mode: only tags, cites and highlighted words (${CX_MAC ? '⌥' : 'Alt+'}R; Esc to edit again)" aria-pressed="${!!view.read}"><span class="cxreadic">◉</span>${view.read ? 'Exit read' : 'Read mode'}</button>
       <div class="cxstack c2">${sk('plain', 'Paste', 'Paste plain text (F2)', 'data-cxk')}${sk('cond', 'Condense', 'Condense (F3)', 'data-cxk')}${sk('shrink', 'Shrink', 'Shrink what isn’t underlined (' + K('/') + ')', 'data-cxk')}${sk('find', 'Find', 'Find (' + K('F') + ')')}</div>
       <nav class="cxmenus" aria-label="Doc menus">
@@ -316,17 +319,17 @@ function renderCut() {
       </nav>
       <input id="cxFileIn" type="file" accept=".docx,.pdf,.txt,.md,.html,.htm" hidden>
     </div>
+    <div class="cxdocs" role="tablist" aria-label="Docs">${cutDocs().map(x => `<div class="cxdocrow ${x.id === d.id ? 'on' : ''}"><button class="cxdoc ${x.id === d.id ? 'on' : ''}" role="tab" aria-selected="${x.id === d.id}" data-cxdoc="${esc(x.id)}" title="${esc(x.name)}">${x.id === S.cutSpeech ? '<span class="cxstar" title="Speech doc">★</span>' : ''}<span>${esc(x.name)}</span></button><button class="cxdocx" data-cxdel="${esc(x.id)}" title="Delete this doc" aria-label="Delete ${esc(x.name)}">×</button></div>`).join('')}
+      <button class="cxdoc cxnew" data-cx="new" title="New doc">+ New doc</button></div>
     <div class="cxbody">
       <aside class="cxside" aria-label="Docs and outline" style="width:${Math.min(520, Math.max(160, +(S.settings || {}).cutSideW || 240))}px">
         <input id="cxName" class="cxname" value="${esc(d.name)}" aria-label="Doc name" spellcheck="false">
       <div class="cxfetch"><input id="cxUrl" class="cxurl" type="url" placeholder="Paste a link to cut an article" autocomplete="off" spellcheck="false" aria-label="Link to an article">
       <button class="btn solid cxget" data-cx="fetch" ${cx.busy ? 'disabled' : ''}>${cx.busy ? 'Getting…' : 'Get'}</button></div>
-        <div class="lbl cxolh">Docs</div>
-        <div class="cxdocs">${cutDocs().map(x => `<div class="cxdocrow"><button class="cxdoc ${x.id === d.id ? 'on' : ''}" data-cxdoc="${esc(x.id)}" title="${esc(x.name)}">${x.id === S.cutSpeech ? '<span class="cxstar" title="Speech doc">★</span>' : ''}<span>${esc(x.name)}</span></button><button class="cxdocx" data-cxdel="${esc(x.id)}" title="Delete this doc" aria-label="Delete ${esc(x.name)}">×</button></div>`).join('')}
-          <button class="cxdoc cxnew" data-cx="new">+ New doc</button></div>
-        <div class="lbl cxolh">Outline</div><nav class="cxol" id="cxOl"></nav>
+        <div class="cxolbar"><span class="lbl cxolh">Headings</span><button class="cxolall" data-cxfold="all" title="Collapse everything to pockets">⊟</button><button class="cxolall" data-cxfold="none" title="Expand everything">⊞</button></div>
+        <nav class="cxol" id="cxOl"></nav>
       </aside><div class="cxgrip" role="separator" aria-orientation="vertical" aria-label="Resize the side pane" title="Drag to resize. Double-click to reset."></div>
-      <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''}" style="${cxDocVars()}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
+      <div class="cxcanvas ${view.page ? 'page' : ''}" id="cxCanvas"><div class="cxpage" style="zoom:${view.zoom}"><div id="cxEd" class="cxed cmcard ${view.read ? 'read' : ''} ${S.settings.cutMarks ? 'marks' : ''}" style="${cxDocVars()}" contenteditable="${view.read ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Cut file. F1 cite, F4 to F7 Block, Hat, Pocket and Tag, F8 highlight, F9 underline, F10 emphasis, F12 clear."></div></div></div>
     </div>
     <footer class="cxstatus"><div class="cxzoom" role="group" aria-label="Zoom"><button data-cx="zout" title="Zoom out (${CX_MAC ? '⌥' : 'Alt+'}−)" aria-label="Zoom out">−</button><button data-cx="zreset" id="cxZoomV" title="Back to 100% (${CX_MAC ? '⌥' : 'Alt+'}0)">${Math.round(view.zoom * 100)}%</button><button data-cx="zin" title="Zoom in (${CX_MAC ? '⌥' : 'Alt+'}+)" aria-label="Zoom in">+</button></div><span id="cxStat" class="lbl"></span><span class="cxsaved lbl" id="cxSaved">Saved</span><span class="grow"></span><div class="cxcardbar" id="cxBar"></div></footer>
   </div>`;
@@ -376,7 +379,16 @@ function cxCardStats() {
 function cxOutline() {
   const ol = $('#cxOl'), ed = cxEd(); if (!ol || !ed) return;
   const items = [...ed.children].map((b, i) => [b, i]).filter(([b]) => CX_BLOCK[b.tagName] && CX_BLOCK[b.tagName] < 5);
-  ol.innerHTML = items.length ? items.slice(0, 1500).map(([b, i]) => `<button class="cxoli l${CX_BLOCK[b.tagName]}${b.classList.contains('an') ? ' an' : ''}" data-cxgo="${i}">${esc(b.textContent.trim() || '(empty ' + CX_NAMES[CX_BLOCK[b.tagName]].toLowerCase() + ')')}</button>`).join('')
+  const list = items.slice(0, 1500), closed = cx.olShut = cx.olShut || new Set();
+  let hideBelow = 9; // level of the folded heading we're inside: anything deeper is hidden until a heading at that level or above
+  ol.innerHTML = list.length ? list.map(([b, i], k) => {
+    const lv = CX_BLOCK[b.tagName], next = list[k + 1], kids = next && CX_BLOCK[next[0].tagName] > lv;
+    if (lv > hideBelow) return '';
+    hideBelow = 9;
+    const key = lv + ':' + b.textContent.trim().slice(0, 60), shut = kids && closed.has(key);
+    if (shut) hideBelow = lv;
+    return `<div class="cxolrow l${lv}">${kids ? `<button class="cxolfold" data-cxfold="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show' : 'Hide'} what’s under this">${shut ? '▸' : '▾'}</button>` : '<span class="cxolfold"></span>'}<button class="cxoli l${lv}${b.classList.contains('an') ? ' an' : ''}" data-cxgo="${i}">${esc(b.textContent.trim() || '(empty ' + CX_NAMES[lv].toLowerCase() + ')')}</button></div>`;
+  }).join('')
     : '<p class="note">Headings and tags show here. F6 Pocket, F5 Hat, F4 Block, F7 Tag.</p>';
 }
 // The bar under the doc: what you can do with the card under the cursor.
@@ -829,6 +841,14 @@ document.addEventListener('click', e => {
   if (!cxLive()) return;
   const dx = e.target.closest('[data-cxdel]'); if (dx) return cxDelDoc(cutDocs().find(x => x.id === dx.dataset.cxdel));
   const dk = e.target.closest('[data-cxdoc]'); if (dk) { S.cutDocId = dk.dataset.cxdoc; save(); return renderCut(); }
+  const of = e.target.closest('[data-cxfold]');
+  if (of) {
+    const set = cx.olShut = cx.olShut || new Set(), k = of.dataset.cxfold;
+    if (k === 'none') set.clear();
+    else if (k === 'all') [...cxEd().children].forEach(b => { if (CX_BLOCK[b.tagName] === 1) set.add('1:' + b.textContent.trim().slice(0, 60)); });
+    else set.has(k) ? set.delete(k) : set.add(k);
+    return cxOutline();
+  }
   const og = e.target.closest('[data-cxgo]');
   if (og) { const b = cxEd().children[+og.dataset.cxgo]; if (b) { b.scrollIntoView({ block: 'start', behavior: 'smooth' }); const r = document.createRange(); r.selectNodeContents(b); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); cxEd().focus({ preventScroll: true }); } return; }
   const k = e.target.closest('[data-cxk]');
@@ -846,6 +866,8 @@ document.addEventListener('click', e => {
     if (a === 'shrink') return cxShrink();
     return cxMark(a);
   }
+  const hp = e.target.closest('[data-cxhl]');
+  if (hp) { S.settings.hl = hp.dataset.cxhl; save(); applyHl(); hp.closest('details')?.removeAttribute('open'); cx.docId = ''; return renderCut(); }
   const t = e.target.closest('[data-cx]'); if (!t) return;
   t.closest('details')?.removeAttribute('open');
   const a = t.dataset.cx;
@@ -856,6 +878,12 @@ document.addEventListener('click', e => {
   if (a === 'find') return typeof openFind === 'function' && openFind();
   if (a === 'outline' || a === 'read' || a === 'page') return cxView(a);
   if (a === 'cardbar') { S.settings.cutBarHide = !S.settings.cutBarHide; save(); if (!e || !e.target || !e.target.closest('#cxBar')) { cx.docId = ''; return renderCut(); } cxBar(); return typeof cxCardStats === 'function' && cxCardStats(); }
+  if (a === 'fbig' || a === 'fsmall') { // card text size, the same setting as Doc settings → Card text size
+    const sizes = [9, 10, 10.5, 11, 12, 13, 14, 16, 18], cur = +cxDocSet().size || 11, i = sizes.findIndex(n => n >= cur);
+    const nx = sizes[Math.max(0, Math.min(sizes.length - 1, (i < 0 ? sizes.length - 1 : i) + (a === 'fbig' ? (sizes[i] === cur ? 1 : 0) : -1)))];
+    S.settings.cutDoc = { ...cxDocSet(), size: nx }; save(); const ed = cxEd(); if (ed) ed.style.cssText = cxDocVars(); return toast('Card text ' + nx + ' pt');
+  }
+  if (a === 'marks') { S.settings.cutMarks = !S.settings.cutMarks; save(); cxEd()?.classList.toggle('marks', S.settings.cutMarks); t.classList.toggle('on', S.settings.cutMarks); return t.setAttribute('aria-pressed', S.settings.cutMarks); }
   if (/^zoom/.test(a)) return cxZoom(+a.slice(4));
   if (a === 'zin') return cxZoomBy(0.1);
   if (a === 'zout') return cxZoomBy(-0.1);
