@@ -706,6 +706,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/round' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRound(b.tourn, b.round)); }
   if (p === '/api/tabroom/results' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabResults(b.tourn, b.round)); }
   if (p === '/api/tabroom/entries' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabEntries(b.tourn, b.event)); }
+  if (p === '/api/tabroom/paradigm' && m === 'GET') return send(res, 200, await tabParadigm(u.searchParams.get('first'), u.searchParams.get('last'), u.searchParams.get('url')));
   if (p === '/api/tabroom/upcoming' && m === 'GET') return send(res, 200, await tabUpcoming(u.searchParams.get('state'), u.searchParams.get('circuit')));
   if (p === '/api/tabroom/status' && m === 'GET') return send(res, 200, tabStatus());
   if (p === '/api/tabroom/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabSignIn(b.user, b.pass)); }
@@ -1892,6 +1893,31 @@ async function tabGet(p, opt = {}) {
     return { html: await r.text(), url: at.href, jar };
   } catch (e) { return { error: e.name === 'AbortError' ? 'Tabroom took too long to answer.' : 'Couldn’t reach Tabroom.' }; }
   finally { clearTimeout(t); }
+}
+// A judge's paradigm as text, from Tabroom's public paradigm page (no sign-in), so it can be read on a phone between rounds.
+// The paradigm sits in a block whose class mentions "paradigm"; failing that, the text after a "Paradigm" heading up to
+// the judging record.
+function paradigmText(h) {
+  h = String(h || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ');
+  let body = '';
+  const m = h.match(/<div[^>]*class="[^"]*paradigm[^"]*"[^>]*>([\s\S]*)/i);
+  if (m) body = m[1].split(/<h\d[^>]*>\s*(?:Full\s+)?Judging Record|<div[^>]*class="[^"]*(?:judgingrecord|record)[^"]*"|<table/i)[0];
+  if (!body.replace(/<[^>]+>/g, '').trim()) { const i = h.search(/Paradigm Statement|<h\d[^>]*>\s*Paradigm/i); if (i >= 0) body = h.slice(i, i + 80000).split(/(?:Full\s+)?Judging Record|<table/i)[0].replace(/^[^>]*>/, ''); }
+  return decodeEnt(body.replace(/<br\s*\/?>|<\/p>|<\/li>|<\/h\d>|<\/div>/gi, '\n').replace(/<li[^>]*>/gi, '• ').replace(/<[^>]+>/g, ''))
+    .replace(/^\s*Paradigm Statement\s*/i, '').replace(/[ \t ]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 20000);
+}
+async function tabParadigm(first, last, link) {
+  const own = /^https:\/\/(www\.)?tabroom\.com\/index\/paradigm\.html\?judge_person_id=\d+$/.test(String(link || ''));
+  if (!own && !String(last || '').trim()) return { error: 'Add the judge’s name first.' };
+  let r = await tabGet(own ? link : `/index/paradigm.html?search_first=${encodeURIComponent(first || '')}&search_last=${encodeURIComponent(last || '')}`, { jar: {} });
+  if (r.error) return r;
+  let text = paradigmText(r.html);
+  if (!own) {
+    const ids = [...new Set([...r.html.matchAll(/paradigm\.html\?judge_person_id=(\d+)/g)].map(x => x[1]))];
+    if (ids.length > 1 && !/judge_person_id=\d+/.test(r.url)) return { error: `Tabroom has ${ids.length} judges by that name. Open the paradigm on Tabroom and paste its link into the judge’s paradigm link (Judge prefs).`, many: ids.length };
+    if (ids.length === 1 && !/judge_person_id=\d+/.test(r.url)) { r = await tabGet('/index/paradigm.html?judge_person_id=' + ids[0], { jar: {} }); if (r.error) return r; text = paradigmText(r.html); }
+  }
+  return text ? { text, url: r.url } : { error: 'Tabroom has no paradigm written for that judge.', url: r.url };
 }
 // Sign in with the same form tabroom.com uses. The password goes to Tabroom and nowhere else.
 async function tabSignIn(user, pass) {

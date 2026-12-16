@@ -108,3 +108,36 @@ test('the folder in Card search, Docs, Flow and the Card library', { skip: !chro
   } finally { await browser.close(); }
   assert.deepEqual(errs, []);
 });
+
+test('tournament mode on a phone: timer on top, tabs, the paradigm as text, Today in the tab bar', { skip: !chromium && 'Playwright isn’t installed' }, async () => {
+  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'T' },
+    tourns: [{ id: 't1', name: 'Glenbrooks', date: today, me: 'Podium AB', teams: [], rounds: [{ name: 'Round 3', pairs: [{ aff: 'Podium AB', neg: 'Lincoln CD', judge: 'Jane Doe', room: '204' }] }] }],
+    paradigms: { 'jane doe': { name: 'Jane Doe', text: 'Tech over truth.\nNo new 2AR arguments.', at: Date.now() } } });
+  const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}), errs = [];
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await ctx.route(url => !url.href.startsWith(P.base), r => r.abort());
+    const page = await ctx.newPage(); page.on('pageerror', e => errs.push(String(e && e.stack || e)));
+    await page.goto(P.home());
+    await page.waitForFunction(() => typeof go === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    assert.deepEqual(await page.$$eval('.mtabs [data-mt]', x => x.map(b => b.dataset.mt)).then(t => t.slice(0, 2)), ['home', 'day']);
+    await page.evaluate(() => go('day'));
+    await page.waitForSelector('#v-day.dyphone .pdtabs');
+    await page.$eval('[data-pdtab="judge"]', b => b.click());
+    assert.match(await page.textContent('#v-day .dyjudge'), /Tech over truth/);
+    assert.equal(await page.isVisible('#v-day .dyround'), false);
+    await ctx.close();
+  } finally { await browser.close(); }
+  assert.deepEqual(errs, []);
+});
+
+test('a paradigm page from Tabroom becomes plain text', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' }; // eslint-disable-line no-unused-vars
+  const decodeEnt = eval('(' + src.match(/const decodeEnt = ([^\n]*);/)[1] + ')'); // eslint-disable-line no-unused-vars
+  const paradigmText = eval('(' + src.match(/function paradigmText[\s\S]*?\n}\n/)[0] + ')');
+  assert.equal(paradigmText('<h4>Jane Doe</h4><div class="paradigm ltborderbottom"><h5>Paradigm Statement</h5><p>Tech over truth.</p><p>Condo is fine &amp; good.<br>No new 2AR args.</p></div><h5>Full Judging Record</h5><table><tr><td>x</td></tr></table>'),
+    'Tech over truth.\nCondo is fine & good.\nNo new 2AR args.');
+});

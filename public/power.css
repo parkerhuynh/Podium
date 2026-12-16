@@ -37,3 +37,20 @@
 .pwlist{flex:1;min-width:0}
 @media (max-width:760px){.pwlib{flex-direction:column}.pwfacets{width:100%;position:static;max-height:none}.pwchips{flex-wrap:nowrap;overflow-x:auto;max-height:none}}
 #v-cards[data-src=folder] #cardSide{display:none}
+/* Tournament mode on a phone (phoneday.js) */
+.pdwrap{margin-top:8px}
+.pdpar summary{cursor:pointer;font-weight:600;padding:4px 0}
+.pdtext{white-space:pre-wrap;font-size:13.5px;line-height:1.5;max-height:50vh;overflow:auto;padding:8px 10px;border:1px solid color-mix(in srgb,var(--fg) 15%,transparent);border-radius:8px;margin-top:4px}
+.pdtabs{display:flex;width:100%;margin:10px 0}
+.pdtabs button{flex:1;padding:8px 2px}
+#v-day.dyphone .dygrid{display:block}
+#v-day.dyphone .dycol{display:contents}
+#v-day.dyphone .dygrid .dyp{display:none}
+#v-day.dyphone .dygrid .dyp.pdon{display:block}
+#v-day.dyphone .dytimer{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 12px}
+#v-day.dyphone .dytimer .note{display:none}
+#v-day.dyphone .dyclock{font-size:56px;cursor:pointer;text-align:center;margin:0 0 6px;user-select:none}
+#v-day.dyphone .dytimer .actions{justify-content:center}
+#v-day.dyphone .dyhead .tools{flex-wrap:wrap;gap:6px}
+#v-day.dyphone .dyhead h1{font-size:22px}
+#v-day.dyphone .dyvs{font-size:18px}#v-day.dyphone .dyvs b{font-size:22px}
