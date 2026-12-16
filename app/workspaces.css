@@ -1,5 +1,5 @@
 /* Workspaces switcher, live links and the squad dashboard (workspaces.js) */
-.wsbtn{display:flex;align-items:center;gap:8px;margin:-22px 14px 18px;padding:6px 8px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer;min-width:0;position:relative}
+.wsbtn{display:flex;align-items:center;gap:8px;flex:1 0 100%;margin:0 0 4px;padding:6px 8px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer;min-width:0;position:relative}
 .wsbtn:hover,.wsbtn:focus-visible{background:var(--accent-bg)}
 .wsav{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:var(--accent);color:#fff;font-weight:700;font-size:12px}
 .wsname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
@@ -7,7 +7,7 @@
 .wsdot{flex:none;width:7px;height:7px;border-radius:50%;background:#999}
 .wsdot.on{background:var(--ext,#188038)}
 .wsdot.wait{background:var(--star,#e8a100)}
-.wswho{position:absolute;left:8px;right:8px;top:100%;margin-top:2px;font-size:11px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wswho{position:absolute;left:8px;right:8px;bottom:100%;margin-bottom:2px;font-size:11px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wswho::before{content:"✎ "}
 body.inws .nav .brand .blogo{filter:saturate(1.4)}
 .wsmenu{position:fixed;z-index:60;min-width:240px;max-width:min(320px,94vw);background:var(--bg);color:var(--fg);border:1px solid var(--line,rgba(127,127,127,.3));border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column;gap:2px}
@@ -26,7 +26,11 @@ body.inws .nav .brand .blogo{filter:saturate(1.4)}
 .sqbar{display:inline-block;width:54px;height:6px;border-radius:3px;background:rgba(127,127,127,.2);vertical-align:middle;overflow:hidden}
 .sqbar i{display:block;height:100%;background:var(--ext,#188038)}
 .btn.danger{color:var(--drop,#d93025);border-color:currentColor}
-@media (max-width:700px){.wsbtn{margin:0 14px 12px}}
+@media (max-width:700px){.wsbtn{margin:0 0 6px}}
+.nav .navfoot{flex-wrap:wrap}
+html.slimnav .wsbtn{flex:none;width:auto;padding:5px}
+html.slimnav .wsbtn .wsname,html.slimnav .wsbtn .wscar,html.slimnav .wsbtn .wswho{display:none}
+html.navtop .wsbtn{flex:0 1 auto;margin:0;max-width:200px}
 @media print{.wsbtn,.wsmenu{display:none}}
 .wsacct{display:flex;flex-direction:column;padding:6px 8px 4px;font-size:13px;min-width:0}
 .wsacct b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
