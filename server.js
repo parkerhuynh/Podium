@@ -1450,7 +1450,8 @@ function xggRecParse(html, self) {
     const sides = [...sub.matchAll(/>([^<]*)<\/a>\s*\((aff|neg)\)/g)].map(m => [tx(m[1]).toLowerCase(), m[2]]);
     const mine = sides.find(x => x[0] === me) || null, won = (c.match(/Winner:\s*(Aff|Neg)/i) || [])[1];
     if (!mine || !won) continue; // byes and rounds without a decision
-    rounds.push({ title, side: mine[1], win: won.toLowerCase() === mine[1], elim: !/Round \d+$/.test(title) });
+    const opp = sides.find(x => x !== mine), name = (sub.match(new RegExp('>([^<]*)</a>\\s*\\(' + (mine[1] === 'aff' ? 'neg' : 'aff') + '\\)')) || [])[1];
+    rounds.push({ title, side: mine[1], win: won.toLowerCase() === mine[1], elim: !/Round \d+$/.test(title), opp: tx(name || (opp && opp[0]) || '') });
   }
   const rec = f => { const r = rounds.filter(f), w = r.filter(x => x.win).length; return [w, r.length - w]; };
   return { rounds, all: rec(() => true), aff: rec(x => x.side === 'aff'), neg: rec(x => x.side === 'neg'), elims: rec(x => x.elim) };
