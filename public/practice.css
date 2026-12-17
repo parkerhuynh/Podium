@@ -109,3 +109,10 @@ body.pxguest .mtabs,body.pxguest #navEdge{display:none}body.pxguest main{padding
 .pxchat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;min-height:120px}.pxcm p{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}.pxcm.me b{color:var(--accent,#0a84ff)}
 .pxchatf{display:flex;gap:8px}.pxchatf input{flex:1}
 .pxplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.pxplist li{display:flex;align-items:center;gap:8px}
+
+/* full screen sits at the top right of the call; the recording countdown fills the middle */
+.pxfull{position:absolute;top:10px;right:10px;z-index:3;width:40px;height:40px;border-radius:50%;background:rgba(32,33,36,.8);color:var(--mfg);display:grid;place-items:center;border:0;cursor:pointer}
+.pxfull:hover{background:var(--mbtn)}
+.pxfull svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pxcount{position:absolute;inset:0;z-index:4;background:rgba(0,0,0,.35);border-radius:12px;display:grid;place-items:center;font:700 140px var(--sans);color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.6);pointer-events:none;animation:pxcount 1s ease-out infinite}
+@keyframes pxcount{0%{transform:scale(1.25);opacity:0}25%{opacity:1}100%{transform:scale(.9);opacity:.85}}

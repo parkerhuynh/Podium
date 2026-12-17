@@ -367,3 +367,40 @@
     get().then(f => { last = f; if (Math.abs(f - 1) > 0.005) show(f, true); });
   })();
 })();
+
+/* Segmented pills slide: pick another option and the highlight glides over from the old one (Aff → Judge, Bars → Circle…).
+   Works with pills that redraw on click too: it finds the new highlighted button where you clicked. Off with Calm or
+   reduced motion. */
+(() => {
+  const calm = () => document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // drawn frame by frame, finding the pill again each time (by its data-seg name, else under the click), so it
+  // survives the pill being redrawn or moved
+  const slide = (from, key, x, y) => {
+    const g = document.createElement('span'), t0 = performance.now(), D = 260;
+    g.className = 'segghost'; let s = null;
+    const step = now => {
+      const ns = key ? document.querySelector(`.seg[data-seg="${CSS.escape(key)}"]`) : document.elementFromPoint(x, y)?.closest('.seg');
+      const nb = ns && ns.querySelector(':scope > button.on'), k = Math.min(1, (now - t0) / D);
+      if (nb) {
+        if (ns !== s) {
+          if (s) s.classList.remove('segslide');
+          s = ns; const cs = getComputedStyle(nb);
+          Object.assign(g.style, { background: cs.backgroundColor, borderRadius: cs.borderRadius, boxShadow: cs.boxShadow });
+          if (getComputedStyle(s).position === 'static') s.style.position = 'relative';
+          s.classList.add('segslide'); s.appendChild(g);
+        }
+        const sr = s.getBoundingClientRect(), nr = nb.getBoundingClientRect(), e = 1 - Math.pow(1 - k, 3), m = (a, b) => a + (b - a) * e;
+        Object.assign(g.style, { left: m(from.left, nr.left - sr.left) - s.clientLeft + 'px', top: m(from.top, nr.top - sr.top) - s.clientTop + 'px', width: m(from.width, nr.width) + 'px', height: m(from.height, nr.height) + 'px' });
+      }
+      if (k < 1 && (nb || now - t0 < 150)) requestAnimationFrame(step); else { g.remove(); s && s.classList.remove('segslide'); }
+    };
+    requestAnimationFrame(step);
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('.seg button'); if (!b || calm()) return;
+    const sg = b.closest('.seg'), old = sg.querySelector(':scope > button.on'); if (!old || old === b) return;
+    const o = old.getBoundingClientRect(), r = sg.getBoundingClientRect(), to = b.getBoundingClientRect();
+    // where the highlight starts, measured from the pill's corner
+    slide({ left: o.left - r.left, top: o.top - r.top, width: o.width, height: o.height }, sg.dataset.seg, to.left + to.width / 2, to.top + to.height / 2);
+  }, true);
+})();
