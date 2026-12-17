@@ -2115,24 +2115,33 @@ const tabId = s => { const m = String(s || '').match(/tourn_id=(\d+)/) || String
 async function tabRounds(link) {
   const id = tabId(link); if (!id) return { error: 'Paste the tournament’s Tabroom link (it has tourn_id= in it).' };
   const g = await tabGet(`/index/tourn/postings/index.mhtml?tourn_id=${id}`); if (g.error) return g;
-  const h = g.html, seen = new Set(), rounds = [];
+  const { name, rounds, eventIds } = tabRoundsParse(g.html);
+  if (!rounds.length) return { error: 'No rounds are posted on Tabroom for that tournament yet.', id, name };
+  return { id, name, rounds, events: [...new Set(rounds.map(r => r.event))], eventIds, signedIn: tabSignedIn() };
+}
+// The postings page's rounds and event ids. Podium Cloud (cloud/tabroom.js) has a copy for phone alerts: keep them the same.
+function tabRoundsParse(h) {
+  const seen = new Set(), rounds = [];
   for (const m of h.matchAll(/<a\b[^>]*round_id=(\d+)[^>]*>([\s\S]*?)<\/a>/g)) {
     const label = stripTags(m[2]); if (!label || seen.has(m[1])) continue; seen.add(m[1]);
     rounds.push({ id: m[1], label, event: label.split(' ')[0] });
   }
   const name = stripTags((h.match(/<h2[^>]*>([\s\S]*?)<\/h2>/) || [])[1]) || '';
-  if (!rounds.length) return { error: 'No rounds are posted on Tabroom for that tournament yet.', id, name };
   // Each event's links sit in a block whose id is the event's id: entries pages need it.
   const eventIds = {};
   for (const m of h.matchAll(/<div\b[^>]*\beventListing\b[^>]*\bid="(\d+)"[^>]*>([\s\S]*?)<\/div>/g)) {
     const r = m[2].match(/round_id=\d+[^>]*>([\s\S]*?)<\/a>/); if (r) eventIds[stripTags(r[1]).split(' ')[0]] = m[1];
   }
-  return { id, name, rounds, events: [...new Set(rounds.map(r => r.event))], eventIds, signedIn: tabSignedIn() };
+  return { name, rounds, eventIds };
 }
 async function tabRound(tid, rid) {
   if (!/^\d+$/.test(String(tid)) || !/^\d+$/.test(String(rid))) return { error: 'Bad round.' };
   const g = await tabGet(`/index/tourn/postings/round.mhtml?tourn_id=${tid}&round_id=${rid}`); if (g.error) return g;
-  const h = g.html, tb = (h.match(/<table\b[\s\S]*?<\/table>/) || [''])[0];
+  return tabRoundParse(g.html);
+}
+// One round's pairings page. Podium Cloud (cloud/tabroom.js) has a copy for phone alerts: keep them the same.
+function tabRoundParse(h) {
+  const tb = (h.match(/<table\b[\s\S]*?<\/table>/) || [''])[0];
   const head = [...tb.matchAll(/<th\b[\s\S]*?<\/th>/g)].map(m => stripTags(m[0]).toLowerCase());
   const col = re => head.findIndex(c => re.test(c));
   let ai = col(/^(aff|pro|gov|prop)/), ni = col(/^(neg|con|opp)/); const ri = col(/^room/), ji = col(/judg/);

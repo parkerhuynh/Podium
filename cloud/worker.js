@@ -9,6 +9,9 @@
    Used by public/workspaces.js (team workspaces, live links, squad dashboard) and share.js (Team sync, shared flows). */
 import { DurableObject } from 'cloudflare:workers';
 import VIEWER from './viewer.html';
+import { Pushes } from './push.js';
+import { tabRoundsParse, tabRoundParse } from './tabroom.js';
+export { Pushes };
 
 const MAX_VAL = 6 * 1024 * 1024;       // one value (SQLite rows stop at 8 MB)
 const MAX_ROOM = 900 * 1024 * 1024;    // one room (the free plan stops a room at 1 GB)
@@ -30,6 +33,8 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(req);
     }
     if (u.pathname.startsWith('/auth/')) return auth(req, env, u);
+    if (u.pathname.startsWith('/push/')) return push(req, env, u);
+    if (u.pathname.startsWith('/tab/')) return tab(u);
     if (u.pathname === '/') return new Response('Podium Cloud is running.', { headers: { 'content-type': 'text/plain' } });
     return new Response('Not found', { status: 404 });
   },
@@ -69,6 +74,40 @@ async function auth(req, env, u) {
   }
   return page('Not found', '', 404);
 }
+/* ---------- Phone alerts (push.js) and Tabroom for the browser version ----------
+   GET /push/key = this server's push key; POST /push/watch {sub, watches, lead, tz, test} starts or updates what a
+   phone is told about; POST /push/stop {endpoint} ends it. GET /tab/rounds?tid= and /tab/round?tid=&rid= read
+   Tabroom's public pairings pages for the browser version (browsers can't read tabroom.com themselves). */
+const GCORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
+const gjson = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...GCORS, ...extra } });
+async function push(req, env, u) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: GCORS });
+  const box = env.PUSHES.get(env.PUSHES.idFromName('push'));
+  if (u.pathname === '/push/key') return gjson({ key: await box.publicKey() });
+  if (req.method !== 'POST') return gjson({ error: 'POST only' }, 405);
+  const b = await req.text().then(t => t.length < 20000 ? JSON.parse(t) : null).catch(() => null);
+  if (!b) return gjson({ error: 'Bad request' }, 400);
+  if (u.pathname === '/push/watch') { const r = await box.watch(b); return gjson(r, r.error ? 400 : 200); }
+  if (u.pathname === '/push/stop') return gjson(await box.stop(b.endpoint));
+  return gjson({ error: 'Not found' }, 404);
+}
+async function tab(u) {
+  const tid = u.searchParams.get('tid') || '', rid = u.searchParams.get('rid') || '';
+  if (!/^\d{1,9}$/.test(tid) || (u.pathname === '/tab/round' && !/^\d{1,9}$/.test(rid))) return gjson({ error: 'Bad tournament' }, 400);
+  const path = u.pathname === '/tab/round' ? `/index/tourn/postings/round.mhtml?tourn_id=${tid}&round_id=${rid}` : u.pathname === '/tab/rounds' ? `/index/tourn/postings/index.mhtml?tourn_id=${tid}` : '';
+  if (!path) return gjson({ error: 'Not found' }, 404);
+  let h = '';
+  try {
+    const r = await fetch('https://www.tabroom.com' + path, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36 Podium', Accept: 'text/html' }, signal: AbortSignal.timeout(15000), cf: { cacheTtl: 60 } });
+    if (!r.ok) return gjson({ error: `Tabroom answered ${r.status}.` }, 502);
+    h = await r.text();
+  } catch { return gjson({ error: 'Couldn’t reach Tabroom.' }, 502); }
+  if (u.pathname === '/tab/round') return gjson(tabRoundParse(h), 200, { 'cache-control': 'public, max-age=60' });
+  const { name, rounds, eventIds } = tabRoundsParse(h);
+  if (!rounds.length) return gjson({ error: 'No rounds are posted on Tabroom for that tournament yet.', id: tid, name });
+  return gjson({ id: tid, name, rounds, events: [...new Set(rounds.map(r => r.event))], eventIds, signedIn: false }, 200, { 'cache-control': 'public, max-age=60' });
+}
+
 /* ---------- Email + password accounts ----------
    POST /auth/password {mode: 'signup'|'signin', email, password, name} answers {email, name, code} or {error}.
    Passwords are kept only as a salted PBKDF2 hash (100,000 rounds, the most Workers allow). Ten wrong passwords
