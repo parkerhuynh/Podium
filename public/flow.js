@@ -298,7 +298,7 @@ function renderFlow() {
       <span class="lbl fevent">${esc(F.name.split(' (')[0])}</span>
       <span class="grow"></span>
       <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')} Share<span class="shstat"></span></button>
-      <button class="btn solid" data-fa="dropbox" title="Save this round to your Dropbox folder">${ic('cloud')} Save</button>
+      <button class="btn solid" data-fa="dropbox" title="Save this round to your Flows folder (Documents › Podium › Flows, or the folder you chose)">${ic('cloud')} Save</button>
       <details class="fmenu"><summary class="btn" title="Round details, Flow a doc, download, manage and settings">More ▾</summary>
         <div class="fmenul" role="menu">
           <button role="menuitem" data-fa="details">Round details…</button>
@@ -308,6 +308,7 @@ function renderFlow() {
           <button role="menuitem" data-fa="beside">Show another sheet beside this one…</button>
           <button role="menuitem" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">Flow a doc…</button>
           <button role="menuitem" data-fa="xlsx">Download .xlsx</button>
+          <button role="menuitem" data-fa="savefolder">Where flows save…</button>
           <button role="menuitem" data-fa="manage" title="Delete rounds and tournaments">Manage rounds…</button>
           <button role="menuitem" data-fa="live" title="Judges and spectators watch this flow live in a browser, no app needed">Live link…</button>
           <button role="menuitem" data-fa="clearflow" title="Empty every box in this round, keeping its sheets">Clear flow…</button>
@@ -1066,11 +1067,12 @@ async function downloadXlsx() {
 }
 async function openFolderSettings(msg) {
   let info = {}; try { info = await api('GET', '/api/flows/folder'); } catch { }
-  openDrawer(`<div class="lbl">Saving flows</div><h2>Dropbox</h2>
+  openDrawer(`<div class="lbl">Saving flows</div><h2>Flows folder</h2>
     ${msg ? `<p class="err">${esc(msg)}.</p>` : ''}
-    <p class="note">Podium saves each round as an Excel file into your Dropbox folder, so it syncs like any other Dropbox file. This needs the Dropbox app on this computer (dropbox.com/install). Podium never sees your Dropbox password.</p>
-    <div><div class="lbl h">Saving to</div><p class="mono">${info.ok ? esc(info.dir) : 'No Dropbox folder found yet'}</p></div>
-    <label><span class="lbl">Use a different folder (paste its full path; leave empty to use Dropbox)</span><input id="flowFolderIn" value="${esc(S.settings.flowFolder || '')}" placeholder="${navigator.platform.startsWith('Win') ? 'C:\\Users\\you\\Dropbox\\Debate' : '/Users/you/Dropbox/Debate'}"></label>
+    <p class="note">Podium saves each round as an Excel file into the Flows folder of your Podium folder (Documents › Podium › Flows). Choose another folder to save them anywhere, like Dropbox or Google Drive, so they sync.</p>
+    <div><div class="lbl h">Saving to</div><p class="mono">${info.ok ? esc(info.dir) : 'That folder isn’t there any more'}</p></div>
+    <div class="actions"><button class="btn" data-a="pickfolder">Choose a folder…</button>${S.settings.flowFolder ? '<button class="btn" data-a="resetfolder">Use Podium’s Flows folder</button>' : ''}</div>
+    <label><span class="lbl">Or paste a folder’s full path</span><input id="flowFolderIn" value="${esc(S.settings.flowFolder || '')}" placeholder="${navigator.platform.startsWith('Win') ? 'C:\\Users\\you\\Dropbox\\Debate' : '/Users/you/Dropbox/Debate'}"></label>
     <label><span class="lbl">Save automatically while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], S.settings.flowAutoSave === false ? 'off' : 'on')}</label>
     <div class="actions"><button class="btn solid" data-a="savefolder">Save setting</button><button class="btn" data-a="retry">Save this round now</button></div>`, 'flowfolder');
   $('[data-seg=fauto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.settings.flowAutoSave = b.dataset.v === 'on'; save(); } });
@@ -1078,6 +1080,8 @@ async function openFolderSettings(msg) {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'savefolder') { S.settings.flowFolder = $('#flowFolderIn').value.trim(); await settle(); openFolderSettings(); toast('Saved'); }
     if (a === 'retry') { await settle(); closeDrawer(); saveFlowDropbox(); }
+    if (a === 'pickfolder') { const r = await api('POST', '/api/flows/pick').catch(() => ({})); if (r.dir) { S.settings.flowFolder = r.dir; await settle(); openFolderSettings(); toast('Flows save to ' + r.dir); } }
+    if (a === 'resetfolder') { S.settings.flowFolder = ''; await settle(); openFolderSettings(); toast('Flows save to Documents › Podium › Flows'); }
   };
 }
 
@@ -1469,6 +1473,7 @@ function bindGridPointer(v) {
     if (fa === 'clearflow') return clearFlow(curFlow());
     if (fa === 'live' && typeof liveOpen === 'function') return liveOpen('flow', curFlow()?.id);
     if (fa === 'xlsx') return downloadXlsx();
+    if (fa === 'savefolder') return openFolderSettings();
     if (fa === 'dropbox') return saveFlowDropbox();
     if (fa === 'sheetmenu' || fa === 'savesheet' || fa === 'delsheet') {
       e.target.closest('details') && (e.target.closest('details').open = false);
