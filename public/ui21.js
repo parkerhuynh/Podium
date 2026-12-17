@@ -41,7 +41,7 @@ function renderHome() {
         <div class="actions"><button class="btn" data-h="cut">Cut a card</button><button class="btn" data-h="cards">Card search</button><button class="btn" data-h="files">Files</button><button class="btn" data-h="map">Research map</button></div></section>
     </div>`;
   paintIcons(v);
-  if (!S.settings.userName && !S.settings.nameAsked && !document.querySelector('.terms-gate') && !document.body.classList.contains('touring')) setTimeout(() => askName(), 400);
+  if (!window.PX_GUEST && !S.settings.userName && !S.settings.nameAsked && !document.querySelector('.terms-gate') && !document.body.classList.contains('touring')) setTimeout(() => askName(), 400);
 }
 RENDERERS.home = renderHome;
 const HOME_TIPS = [
@@ -90,6 +90,7 @@ function homeSpeak() {
 // Once, the first time Home opens: what to call you.
 // A brand-new user: terms first (app.js), then their name, then the tour of every page.
 function onboardNext() {
+  if (window.PX_GUEST) return;
   const tour = () => { if (!S.settings.tourDone && typeof startTour === 'function') setTimeout(startTour, 350); };
   if (!S.settings.userName && !S.settings.nameAsked) { if (ui.view !== 'home') go('home'); return askName(tour); }
   tour();

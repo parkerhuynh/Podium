@@ -17,6 +17,17 @@ const BUNDLED = app.isPackaged ? path.join(process.resourcesPath, 'app-code') : 
 const HOME_DIR = process.env.PODIUM_HOME || path.join(app.getPath('appData'), 'Podium');
 const APP_DIR = path.join(HOME_DIR, 'app');
 let win = null, server = null, quitting = false;
+// podium://practice/ABC123 links (calendar invites for practice rounds, the website's join page) open that room
+let pendingLink = '';
+const linkHash = u => { const m = /^podium:\/\/practice\/([A-Za-z0-9-]{3,12})/.exec(String(u || '')); return m ? 'practice=' + m[1].replace(/-/g, '').toUpperCase() : ''; };
+function openLink(u) {
+  const h = linkHash(u); if (!h) return;
+  if (win && !win.isDestroyed() && !win.webContents.isLoading()) { win.webContents.executeJavaScript(`location.hash=${JSON.stringify(h)}`).catch(() => { }); if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  else pendingLink = h;
+}
+if (process.defaultApp) app.setAsDefaultProtocolClient('podium', process.execPath, [path.resolve(process.argv[1] || '.')]); else app.setAsDefaultProtocolClient('podium');
+app.on('open-url', (e, u) => { e.preventDefault(); openLink(u); }); // macOS
+pendingLink = linkHash(process.argv.find(a => a.startsWith('podium://'))); // Windows: the link comes as an argument
 
 // The server's secret key (data/local-key) goes in the first address the window opens; the server swaps it for a cookie.
 const homeURL = () => { try { const k = fs.readFileSync(path.join(APP_DIR, 'data', 'local-key'), 'utf8').trim(); if (/^[a-f0-9]{64}$/.test(k)) return ORIGIN + '/?k=' + k; } catch { } return ORIGIN + '/'; };
@@ -172,7 +183,7 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   // tells the page this app can ask for the camera and mic (older Mac builds can't, and macOS would close them)
   win.webContents.setUserAgent(win.webContents.getUserAgent() + ' PodiumMedia/1');
-  win.loadURL(homeURL());
+  win.loadURL(homeURL() + (pendingLink ? '#' + pendingLink : '')); pendingLink = '';
   // Links to the web open in your browser; Podium's own pop-outs (the timer) open as app windows.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(ORIGIN)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, alwaysOnTop: /popout|timer/i.test(url), webPreferences: { contextIsolation: true, sandbox: true } } };
@@ -221,6 +232,7 @@ else {
   app.on('second-instance', (e, argv, cwd, data) => {
     if (data && data.v && data.exec && newer(data.v, app.getVersion())) { app.relaunch({ execPath: data.exec, args: [] }); quitting = true; return app.quit(); }
     if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    const link = (argv || []).find(a => String(a).startsWith('podium://')); if (link) openLink(link);
   });
   app.whenReady().then(async () => {
     app.setName('Podium');

@@ -67,10 +67,31 @@
 .pxbadge{position:absolute;top:2px;right:0;min-width:18px;height:18px;border-radius:9px;background:#5f6368;color:#fff;font:600 10px/18px var(--sans);padding:0 4px}
 .pxmeet .pxrole.rA{color:#8ab4f8}.pxmeet .pxrole.rN{color:#f28b82}.pxmeet .pxrole.rJ{color:#fdd663}
 .pxside .pxrole.rA{color:var(--aff)}.pxside .pxrole.rN{color:var(--neg)}.pxside .pxrole.rJ{color:var(--accent)}
-.pxpill{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;gap:8px;align-items:baseline;padding:8px 14px;border:1px solid var(--line,var(--fg));background:var(--bg);color:var(--fg);border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.15);font:500 13px var(--sans);cursor:pointer}
+.pxpill{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;border:1px solid var(--line,var(--fg));background:var(--bg);color:var(--fg);border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.15);font:500 13px var(--sans);overflow:hidden}
+.pxpill button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:flex;gap:8px;align-items:baseline;padding:8px 14px}
+.pxpill .pxpup{padding:8px 12px;border-left:1px solid var(--line,#ddd);font-size:15px}
+.pxmw{position:fixed;right:16px;bottom:16px;z-index:60;width:300px;background:#202124;color:#e8eaed;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.35);overflow:hidden;display:flex;flex-direction:column}
+.pxmh{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 12px;cursor:grab;font:500 12px var(--sans);user-select:none;touch-action:none}
+.pxmh .pxmt{flex:1;display:flex;gap:6px;align-items:baseline;min-width:0;white-space:nowrap;overflow:hidden}.pxmh .pxmt b{font:600 14px var(--mono);font-variant-numeric:tabular-nums}
+.pxmw.low .pxmt b{color:#f28b82}.pxmh .lbl{color:#9aa0a6}
+.pxmh button{border:0;background:none;color:inherit;width:26px;height:26px;border-radius:6px;cursor:pointer;font-size:15px}.pxmh button:hover{background:#3c4043}
+.pxmv{display:grid;gap:4px;padding:0 4px;grid-template-columns:1fr}.pxmv[data-n="2"],.pxmv[data-n="3"]{grid-template-columns:1fr 1fr}.pxmv[data-n="3"] .pxtile:first-child{grid-column:1/-1}
+.pxmv .pxtile{aspect-ratio:16/9;min-height:0}.pxmv .pxav{background:#5f6368;width:44px;height:44px;font-size:20px}.pxmv figcaption{font-size:11px}.pxmv .note{color:#9aa0a6;margin:8px}
+.pxmb{display:flex;justify-content:center;gap:8px;padding:6px}.pxmb:empty{display:none}.pxmb .pxb{width:36px;height:36px}
+.pxtest{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pxmeter{flex:1 1 100%;height:8px;border-radius:4px;background:var(--line,#ddd);overflow:hidden}.pxmeter i{display:block;height:100%;width:0;background:var(--accent,#0a84ff);transition:width .06s linear}
+.pxdocs .pxdel{color:var(--drop,#c00)}
+.pxside .pxinvite input{font:12px var(--mono)}
+.pxschedf{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pxschedf label{display:flex;flex-direction:column;gap:4px}.pxschedf .wide{grid-column:1/-1}
+.pxhl,.pxguestcard{outline:2px solid var(--accent,#0a84ff);outline-offset:2px}
+.pxguestcard{max-width:520px;margin:24px auto}
+body.pxguest .nav{display:none}
+.pxav img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.pxavset{display:flex;align-items:center;gap:10px;margin-top:4px}.pxavset .pxav{position:static;transform:none;background:var(--accent,#0a84ff);width:44px;height:44px;font-size:18px;flex:none}
 .pxpill b{font:600 16px var(--mono);font-variant-numeric:tabular-nums}
 .pxpill.low b{color:var(--drop)}
 @media (max-width:1100px){.pxside{width:280px}.pxbl{display:none}}
-@media (max-width:700px){.pxlobby{grid-template-columns:1fr}.pxpill{bottom:72px}.pxside{position:absolute;inset:12px;width:auto;z-index:3}.pxbr{display:none}.pxb{width:42px;height:42px}}
+@media (max-width:700px){.pxlobby{grid-template-columns:1fr}.pxpill,.pxmw{bottom:72px}.pxmw{width:220px;right:8px}.pxside{position:absolute;inset:12px;width:auto;z-index:3}.pxbar{flex-wrap:wrap;justify-content:center}.pxbr{order:3;width:100%;justify-content:center}.pxb{width:42px;height:42px}.pxschedf{grid-template-columns:1fr}}
 /* toasts sit above the call's button bar */
 body:has(#v-practice.pxin.on) #toasts{bottom:104px}
+.pxguestcard label{display:flex;flex-direction:column;gap:4px;margin:10px 0}.pxguestcard input{border:1px solid var(--line,var(--fg));background:var(--bg);color:inherit;padding:8px 10px;font:inherit;border-radius:6px}
+.pxtest .lbl{flex:1 1 100%}

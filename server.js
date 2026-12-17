@@ -965,6 +965,21 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/google/upsert' && m === 'POST') return send(res, 200, await upsert(await readBody(req)));
+  // A scheduled practice round: an event on your Google Calendar with the invitees as guests, so Google emails each one
+  // an invite. The event's link opens the room in Podium (practice.js makes the text; this only passes it on).
+  if (p === '/api/google/invite' && m === 'POST') {
+    const b = await readBody(req), EM = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,190}\.[^\s@<>",;]{2,}$/;
+    const emails = [...new Set((Array.isArray(b.emails) ? b.emails : []).map(x => String(x).trim().toLowerCase()).filter(x => EM.test(x)))].slice(0, 50);
+    const start = new Date(b.start), end = new Date(b.end);
+    if (isNaN(start) || isNaN(end) || end <= start) return send(res, 400, { error: 'Pick a start and end time' });
+    const tz = typeof b.timeZone === 'string' && /^[\w/+-]{1,64}$/.test(b.timeZone) ? b.timeZone : undefined;
+    const ev = await gapi('POST', '/calendars/primary/events?sendUpdates=all', {
+      summary: String(b.summary || 'Practice round').slice(0, 200), description: String(b.description || '').slice(0, 4000), location: String(b.location || '').slice(0, 500),
+      start: { dateTime: start.toISOString(), ...(tz ? { timeZone: tz } : {}) }, end: { dateTime: end.toISOString(), ...(tz ? { timeZone: tz } : {}) },
+      attendees: emails.map(email => ({ email })), source: b.location && /^https:\/\//.test(b.location) ? { title: 'Join in Podium', url: String(b.location).slice(0, 500) } : undefined,
+    });
+    return send(res, 200, { ok: true, id: ev.id, link: ev.htmlLink, invited: emails.length });
+  }
 
   if (p === '/api/google/delete' && m === 'POST') {
     const { calendarId = 'primary', eventId } = await readBody(req);
