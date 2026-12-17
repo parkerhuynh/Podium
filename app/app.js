@@ -183,7 +183,9 @@ const ICONS = {
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
   cloud: '<path d="M7 18h10.5a4 4 0 0 0 .4-8A6 6 0 0 0 6.3 9.2 4.5 4.5 0 0 0 7 18z"/>',
 };
-const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+// nudges that put each drawing's middle on the middle of its 24 × 24 box (measured with getBBox), so every icon sits centered
+const ICON_FIX = { hybrid: [.25, -.5], trophy: [0, -.5], files: [0, -1], search: [-.5, -.5], spark: [-1.35, .3], cloud: [-.36, .46], star: [0, .45], ext: [.5, 0], eraser: [-.75, -1.25], undo: [0, -.5], redo: [0, -.5], rowup: [0, .5], rowdown: [0, -.5], note: [-.5, 0], cmd: [-.5, -.5], chat: [0, 1], feedback: [0, -.5], scout: [0, .5] };
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON_FIX[n] ? `<g transform="translate(${ICON_FIX[n].join(' ')})">${ICONS[n] || ''}</g>` : ICONS[n] || ''}</svg>`;
 function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.outerHTML = ic(el.dataset.ic); }); }
 
 /* ================= categories ================= */
@@ -1529,7 +1531,7 @@ function toggleFull(on) { S.settings.full = on ?? !S.settings.full; save(); appl
 /* ================= settings file: export and import ================= */
 // Only preferences travel. These stay on this computer: who you are, what you agreed to, sign-ins and codes,
 // local folders and calendars, and what this install has already shown you.
-const SET_PRIVATE = ['userName', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'myTeam',
+const SET_PRIVATE = ['userName', 'avatar', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'myTeam',
   'hiddenCals', 'pushCalendar', 'searchFolders', 'flowFolder', 'clSeen', 'account', 'lastAccount', 'workspaces', 'memberId'];
 function exportSettings() {
   const out = {};
@@ -1557,6 +1559,7 @@ function openAppSettings() {
   openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
     <div class="settabs">${seg('settab', [['look', 'Look'], ['pages', 'Pages'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
     <label data-st="look"><span class="lbl">Your name (Home says hello)</span><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
+    ${typeof pxAvatarHTML === 'function' ? `<div data-st="look"><span class="lbl">Profile picture (shows on your tile in practice round calls)</span>${pxAvatarHTML()}</div>` : ''}
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
     <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
@@ -1832,8 +1835,10 @@ function moveMonth(n) {
 }
 
 /* ================= beta warning (shown once, before the terms) ================= */
+// opened from a practice round share link (the browser version, no download): straight to the round, no intro screens
+window.PX_GUEST = (() => { try { const g = /^#practice=[A-Za-z0-9-]+&as=[WP]$/.test(location.hash); if (g) sessionStorage.setItem('px-guest', '1'); return g || !!sessionStorage.getItem('px-guest'); } catch { return false; } })();
 function askBeta() {
-  if (S.settings.betaSeen) return askTerms();
+  if (S.settings.betaSeen || window.PX_GUEST) return askTerms();
   const box = document.createElement('div');
   box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'betaH');
   box.innerHTML = `<div class="terms-card">
@@ -1888,6 +1893,7 @@ async function showChangelog(all) {
   const cur = G.update && G.update.current; if (!cur) return;
   const seen = S.settings.seenVersion;
   if (!all) {
+    if (window.PX_GUEST) return; // a practice round guest: straight to the round
     if (seen && !vGt(cur, seen)) return;
     if (!seen && !wasUser) { S.settings.seenVersion = cur; save(); return; } // brand-new: nothing to catch up on
     if ($('.terms-gate')) return setTimeout(() => showChangelog(), 800); // after the terms

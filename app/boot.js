@@ -330,6 +330,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
       };
       const st = (typeof S !== 'undefined' && S.settings) || {};
       try { st.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { }
+      if (window.PX_GUEST) { document.body.classList.remove('boothold'); return resolve(); } // a practice round guest
       const seen = st.booted || wasUser;
       if (seen && !(st.introAlways && held)) { release(); return resolve(); }
       if (!held) return resolve(); // opening animation already ran (another window, or a reload): don't interrupt
