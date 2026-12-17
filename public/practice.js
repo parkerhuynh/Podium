@@ -125,10 +125,12 @@ function pxChime(up) {
 // mute and unmute: a quick blip, like Meet (with the join sounds setting)
 function pxTick(on) {
   if (S.settings.pxSounds === false) return;
-  try { const ac = pxChime.ac = pxChime.ac || new AudioContext(), t0 = ac.currentTime + .01, o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.setValueAtTime(on ? 620 : 880, t0); o.frequency.exponentialRampToValueAtTime(on ? 880 : 520, t0 + .08);
-    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.14, t0 + .01); g.gain.exponentialRampToValueAtTime(.001, t0 + .12);
-    o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + .14); } catch { }
+  // two soft notes (up = unmuted, down = muted): pure sine, quick attack, smooth decay, rounded off by a low-pass
+  try { const ac = pxChime.ac = pxChime.ac || new AudioContext(), t0 = ac.currentTime + .01, lp = ac.createBiquadFilter(); ac.resume().catch(() => { });
+    lp.type = 'lowpass'; lp.frequency.value = 2200; lp.connect(ac.destination);
+    (on ? [587.33, 880] : [880, 587.33]).forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), at = t0 + i * .07;
+      o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.18, at + .006); g.gain.setTargetAtTime(0, at + .018, .022);
+      o.connect(g).connect(lp); o.start(at); o.stop(at + .2); }); } catch { }
 }
 
 /* ---------- captions: the call written out as people talk. No Claude: the app runs the same small speech model as
