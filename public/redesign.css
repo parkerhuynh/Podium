@@ -1,14 +1,4 @@
 /* 4.3 Home, Settings and ⌘K (redesign.js) */
-/* Home: quick action tiles */
-.homequick{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin:0 0 20px}
-.hq{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border:1px solid var(--line,var(--fg));border-radius:12px;background:var(--card,var(--bg));color:inherit;text-align:left;cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s}
-.hq b{font-weight:600;font-size:14px}
-.hq .lbl{font-size:11.5px}
-.hqi{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;margin-bottom:6px;background:color-mix(in srgb,var(--accent,#2f6fed) 12%,transparent);color:var(--accent,#2f6fed)}
-.hqi .ic{width:17px;height:17px}
-.hq:hover,.hq:focus-visible{transform:translateY(-2px);box-shadow:0 10px 24px -14px rgba(0,0,0,.35);border-color:var(--accent,#2f6fed)}
-html.calm .hq:hover{transform:none}
-html[data-ui=classic] .hq,html[data-ui=terminal] .hq,html[data-ui=classic] .hqi,html[data-ui=terminal] .hqi{border-radius:0}
 /* Home: recent */
 .hrlist{display:flex;flex-direction:column}
 .homelist.hr{gap:10px}

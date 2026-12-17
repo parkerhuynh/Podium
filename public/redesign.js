@@ -1,5 +1,5 @@
 /* ================= 4.3: a cleaner Home, grouped Settings, and ⌘K actions on every page =================
-   Home: quick actions as icon tiles at the top, and "Pick up where you left off" (flows, docs, notes) instead of one
+   Home: "Pick up where you left off" (flows, docs, notes) instead of one
    last flow. Settings: the tabs become a side list in groups, each with an icon. ⌘K: a "This page" group with what
    you can do on the page you're on (its menus, header buttons and tabs, plus Flow's keys and timers). No AI. */
 (function () {
@@ -7,15 +7,6 @@
   const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 
   /* ---------- Home ---------- */
-  const QUICK = () => [
-    ['plus', 'New round', 'Start a flow', () => { go('flow'); has('openRoundForm') && openRoundForm(); }, true],
-    ['cut', 'Cut a card', 'Docs', () => go('cut'), pageOn('cut')],
-    ['search', 'Card search', 'Find evidence', () => go('cards'), !!$('.nav .v[data-view="cards"]')],
-    ['rfd', 'Log an RFD', 'After a round', () => { go('rfds'); has('rfdEdit') && rfdEdit(); }, has('rfdEdit')],
-    ['scout', 'Scout a team', 'Scouting', () => go('scout'), !!$('.nav .v[data-view="scout"]')],
-    ['drill', 'Speech drills', 'Drills', () => go('drills'), !!$('.nav .v[data-view="drills"]')],
-    ['clock', S.timer ? 'Stop tracking' : 'Track time', 'Tracker', () => { if (S.timer) stopTimer(); else startTimer(); renderHome(); }, has('startTimer')],
-  ].filter(x => x[4]);
   function recent() {
     const out = [];
     for (const f of S.flows || []) out.push({ k: 'flow', id: f.id, t: f.updated || f.created || 0, name: flowTitle(f), sub: 'Flow', ic: 'doc' });
@@ -31,9 +22,6 @@
   const home0 = RENDERERS.home;
   RENDERERS.home = renderHome = function () {
     const r = home0.apply(this, arguments), v = $('#v-home'); if (!v) return r;
-    const q = QUICK();
-    $('.homehero', v)?.insertAdjacentHTML('afterend', `<nav class="homequick" aria-label="Quick actions">${q.map(([i, n, s], k) => `<button type="button" class="hq" data-hq="${k}"><span class="hqi">${ic(i)}</span><b>${esc(n)}</b><span class="lbl">${esc(s)}</span></button>`).join('')}</nav>`);
-    $('.homeq', v)?.remove(); // "Jump to" is the quick row now
     const fl = [...$$('.homep', v)].find(s => $('.hph b', s)?.textContent === 'Flow');
     if (fl) {
       const rs = recent();
@@ -45,8 +33,7 @@
     return r;
   };
   document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('[data-hq],[data-hr]'); if (!b || !b.closest('#v-home')) return;
-    if (b.dataset.hq != null) { const x = QUICK()[+b.dataset.hq]; return x && x[3](); }
+    const b = e.target.closest && e.target.closest('[data-hr]'); if (!b || !b.closest('#v-home')) return;
     const [k, id] = b.dataset.hr.split('|'); openRecent(k, id);
   });
 
@@ -123,7 +110,6 @@
   /* ---------- the tour covers what's new here ---------- */
   if (typeof TOUR !== 'undefined') {
     const at = t => TOUR.findIndex(x => x.title === t), put = (after, step) => { const i = at(after); TOUR.splice(i < 0 ? TOUR.length - 1 : i + 1, 0, step); };
-    put('Home', { view: 'home', el: '#v-home .homequick', title: 'Quick actions', body: 'The things you do most, one click from Home: start a round, cut a card, search cards, log an RFD, scout a team, drill or track time. Below, “Pick up where you left off” has your latest flows, docs and notes.' });
     const fa = TOUR.find(x => x.title === 'Find anything'); if (fa) fa.body += ' With nothing typed, it starts with what you can do on the page you’re on: on Flow, start the speech timer or any Flow key; in Docs, every menu item, like sending the card to Flow.';
     put('Cards go everywhere', { view: 'cut', el: '.cxstatus', title: 'Edit docs together', body: 'In a team workspace, teammates who open the same doc edit it with you live: you see their cursors with their names, and their typing shows up as they type. Comment on a card (the card bar’s Comment button) to leave notes for your team; a bubble beside the tag shows how many.' });
   }
