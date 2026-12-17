@@ -95,3 +95,12 @@ body.pxguest .nav{display:none}
 body:has(#v-practice.pxin.on) #toasts{bottom:104px}
 .pxguestcard label{display:flex;flex-direction:column;gap:4px;margin:10px 0}.pxguestcard input{border:1px solid var(--line,var(--fg));background:var(--bg);color:inherit;padding:8px 10px;font:inherit;border-radius:6px}
 .pxtest .lbl{flex:1 1 100%}
+
+.pxmw.dock{top:0!important;right:0!important;bottom:0!important;left:auto!important;width:340px;border-radius:0;box-shadow:none;border-left:1px solid #000}
+.pxmw.dock .pxmh{cursor:default}.pxmw.dock .pxmv{grid-template-columns:1fr!important;overflow-y:auto;flex:1;align-content:start}.pxmw.dock .pxmv .pxtile:first-child{grid-column:auto}
+body.pxdock main{margin-right:340px}
+.pxsidewrap{position:relative;display:inline-flex}.pxsidemenu{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);background:var(--bg);color:var(--fg);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:6px;display:flex;flex-direction:column;min-width:200px;z-index:5}
+.pxsidemenu[hidden]{display:none}.pxsidemenu button{display:flex;gap:10px;align-items:center;border:0;background:none;color:inherit;font:inherit;padding:8px 10px;border-radius:6px;cursor:pointer;text-align:left}.pxsidemenu button:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.pxsidemenu svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+@media (max-width:900px){.pxmw.dock{width:240px}body.pxdock main{margin-right:240px}}
+.pxcap{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);max-width:80%;background:rgba(0,0,0,.75);color:#fff;padding:8px 16px;border-radius:8px;font:500 18px/1.45 var(--sans);text-align:center;z-index:2}.pxcap[hidden]{display:none}.pxcap b{color:#8ab4f8;font-weight:600}
