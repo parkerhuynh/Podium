@@ -177,7 +177,7 @@ async function pxJoin(codeIn, role, quiet) {
 }
 async function pxLeave(quiet) {
   if (PX.code && !quiet) pxChime(false);
-  $('#pxMini')?.remove(); pxMicTestStop();
+  pxMiniGone(); pxMicTestStop();
   const code = PX.code; if (!code) return;
   clearTimeout(PX.joinT);
   if (PX.rec) await pxRecStop();
@@ -391,6 +391,7 @@ function pxShareHTML() {
 
 /* ---------- the room: a big call like Google Meet, with a button bar and side panels ---------- */
 const PX_IC = {
+  side: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><circle cx="17.5" cy="10" r="1.6"/><path d="M15.5 15c.4-1.2 1.1-1.8 2-1.8s1.6.6 2 1.8"/></svg>',
   share: '<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
   ear: '<svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
   mic: '<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -666,6 +667,7 @@ function pxRoomHTML() {
         ${PX.role === 'W' ? '' : pxBtn('go', running ? 'pause' : 'play', running ? 'Pause the speech timer (Space)' : 'Start the speech timer (Space)', running ? 'on' : '', over ? 'disabled' : '')}
         ${PX.role === 'W' ? '' : pxBtn('next', 'next', 'Next speech (→)')}
         ${PX.role === 'W' ? '' : pxBtn('upload', 'up', 'Upload round docs')}
+        <span class="pxsidewrap">${pxBtn('side', 'side', 'Side by side: the call beside the flow or a doc')}<span class="pxsidemenu" hidden><button data-px="sideflow">${PX_IC.flow} With the shared flow</button><button data-px="sidecut">${PX_IC.docs} With Docs</button></span></span>
         ${pxBtn('full', fs ? 'exitfull' : 'full', fs ? 'Exit full screen' : 'Full screen')}
         <button class="pxb end" data-px="leave" title="Leave the room" aria-label="Leave the room">${PX_IC.end}</button>
       </div>
@@ -718,9 +720,9 @@ function pxPaint() {
   const now = $('#pxNow'); if (now) now.textContent = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const low = !!tm && tm.run && left <= 30000, time = `<span class="lbl">Practice</span> ${esc(label)} <b>${pxMMSS(left)}</b>${PX.rec ? ' <span class="pxdot">●</span>' : ''}`;
   const inCall = !!(PX.local || PX.listen);
-  if (ui.view === 'practice') { pill && pill.remove(); $('#pxMini')?.remove(); return; }
+  if (ui.view === 'practice') { pill && pill.remove(); pxMiniGone(); return; }
   if (inCall && !PX.miniMin) { pill && pill.remove(); return pxMiniPaint(time, low); }
-  $('#pxMini')?.remove();
+  pxMiniGone();
   if (!pill) {
     pill = document.createElement('div'); pill.id = 'pxPill'; pill.className = 'pxpill';
     pill.onclick = e => { if (e.target.closest('.pxpup')) { PX.miniMin = false; return pxPaint(); } go('practice'); };
@@ -730,15 +732,26 @@ function pxPaint() {
   pill.classList.toggle('low', low);
 }
 // a small call window on every other page: up to two others (cameras first) and you; drag it by its top, minimize it to the clock
+// side by side: on Flow and Docs the call sits in a column beside the page (unless you float it); elsewhere it floats (unless you dock it)
+const pxDocked = () => innerWidth >= 700 && (S.settings.pxDock === true || (S.settings.pxDock !== false && ['flow', 'cut'].includes(ui.view)));
+function pxMiniGone() { $('#pxMini')?.remove(); document.body.classList.remove('pxdock'); }
+function pxSideBy(view) {
+  if (!PX.local && !PX.listen) return toast('Join the call first (mic or camera), then open it side by side');
+  if (S.settings.pxDock === false) { delete S.settings.pxDock; save(); }
+  PX.miniMin = false;
+  if (view === 'flow') { if (!pxFlow()) return toast('The room’s flow hasn’t arrived yet'); ui.flowId = PX.fid; ui.sheetId = null; }
+  go(view);
+}
 function pxMiniPaint(time, low) {
   let w = $('#pxMini');
   if (!w) {
     w = document.createElement('div'); w.id = 'pxMini'; w.className = 'pxmw';
-    w.innerHTML = `<div class="pxmh" title="Drag to move"><span class="pxmt"></span><button data-m="min" title="Minimize" aria-label="Minimize">–</button><button data-m="back" title="Back to the round" aria-label="Back to the round">⤢</button></div><div class="pxmv"></div><div class="pxmb"></div>`;
+    w.innerHTML = `<div class="pxmh" title="Drag to move"><span class="pxmt"></span><button data-m="dock" class="pxmdock"></button><button data-m="min" title="Minimize" aria-label="Minimize">–</button><button data-m="back" title="Back to the round" aria-label="Back to the round">⤢</button></div><div class="pxmv"></div><div class="pxmb"></div>`;
     try { const p = JSON.parse(localStorage.getItem('podium-pxmini') || 'null'); if (p) Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - 120, p.x)) + 'px', top: Math.max(0, Math.min(innerHeight - 80, p.y)) + 'px', right: 'auto', bottom: 'auto' }); } catch { }
     w.addEventListener('click', e => {
       const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
       if (m === 'min') { PX.miniMin = true; return pxPaint(); }
+      if (m === 'dock') { S.settings.pxDock = !w.classList.contains('dock'); save(); w.dataset.sig = ''; return pxPaint(); }
       if (m === 'back') return go('practice');
       if (m === 'mic' && PX.local) { PX.mute = !PX.mute; PX.local.getAudioTracks().forEach(t => { t.enabled = !PX.mute; }); pxMe(false); }
       if (m === 'cam' && PX.local && PX.local.getVideoTracks().length) { PX.cam = !PX.cam; PX.local.getVideoTracks().forEach(t => { t.enabled = PX.cam; }); pxMe(false); }
@@ -746,7 +759,7 @@ function pxMiniPaint(time, low) {
     });
     const h = $('.pxmh', w);
     h.addEventListener('pointerdown', e => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button') || w.classList.contains('dock')) return;
       const r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; h.setPointerCapture(e.pointerId);
       const mv = ev => Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - r.width, ev.clientX - dx)) + 'px', top: Math.max(0, Math.min(innerHeight - r.height, ev.clientY - dy)) + 'px', right: 'auto', bottom: 'auto' });
       const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); const b = w.getBoundingClientRect(); try { localStorage.setItem('podium-pxmini', JSON.stringify({ x: b.left, y: b.top })); } catch { } };
@@ -754,11 +767,13 @@ function pxMiniPaint(time, low) {
     });
     document.body.appendChild(w);
   }
+  const dock = pxDocked(); w.classList.toggle('dock', dock); document.body.classList.toggle('pxdock', dock);
+  const db = $('.pxmdock', w); db.textContent = dock ? '⧉' : '◫'; db.title = dock ? 'Float the call in a small window' : 'Side by side: the call in a column beside this page';
   $('.pxmt', w).innerHTML = time; w.classList.toggle('low', low);
-  const others = pxPeople().filter(p => !p.me && p.call && !p.ls).sort((a, b) => (b.cam && PX.remote[b.id] ? 1 : 0) - (a.cam && PX.remote[a.id] ? 1 : 0)).slice(0, 2);
+  const others = pxPeople().filter(p => !p.me && p.call && !p.ls).sort((a, b) => (b.cam && PX.remote[b.id] ? 1 : 0) - (a.cam && PX.remote[a.id] ? 1 : 0)).slice(0, dock ? 6 : 2);
   const tiles = [...others.map(p => ({ ...p, s: PX.remote[p.id] })), ...(PX.local ? [{ id: SHARE_ME, name: shareName(), me: true, av: S.settings.avatar, cam: PX.cam, mute: PX.mute, s: PX.local }] : [])];
   const vid = PX.local && PX.local.getVideoTracks().length;
-  const sig = tiles.map(t => [t.id, t.s ? t.s.id : '', t.cam, t.mute, t.name, (t.av || '').length].join(':')).join('|') + '/' + !!vid + PX.cam + PX.mute + (S.settings.pxMirror === false);
+  const sig = tiles.map(t => [t.id, t.s ? t.s.id : '', t.cam, t.mute, t.name, (t.av || '').length].join(':')).join('|') + '/' + dock + !!vid + PX.cam + PX.mute + (S.settings.pxMirror === false);
   if (w.dataset.sig === sig) return; w.dataset.sig = sig;
   const v = $('.pxmv', w); v.dataset.n = tiles.length;
   // muted: the sound keeps playing from the room's own tiles
@@ -812,6 +827,9 @@ document.addEventListener('click', e => {
   if (px === 'upload') { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.docx,.doc,.pdf,.txt,.md,.rtf'; i.onchange = () => pxDocUpload([...i.files]); return i.click(); }
   if (px === 'full') { const m = $('#pxMeet'); return document.fullscreenElement ? document.exitFullscreen().catch(() => { }) : m && m.requestFullscreen().catch(() => toast('Full screen isn’t allowed here')); }
   if (px === 'recdir' || px === 'recdirreset') return api('POST', '/api/rec/folder', { kind: 'round', ...(px === 'recdirreset' ? { reset: true } : {}) }).then(r => { if (r.cancelled) return; if (r.error) return toast(r.error); toast('Round recordings now save to ' + r.roundDir); pxPanelPaint(); }).catch(e => toast(e.message));
+  if (px === 'side') { const m = $('.pxsidemenu', v); m.hidden = !m.hidden; return; }
+  if (px === 'sideflow') return pxSideBy('flow');
+  if (px === 'sidecut') return pxSideBy('cut');
   if (px === 'listen') return pxListen();
   if (px === 'mictest') return pxMicTest();
   if (px === 'micplay') return pxMicPlay();
