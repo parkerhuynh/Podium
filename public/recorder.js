@@ -217,6 +217,7 @@ function recHTML() {
         <video id="recPlay" controls playsinline preload="metadata"></video>
         <div class="recmsg" id="recMsg" ${REC.err || tmiss ? '' : 'hidden'}>${!tmiss ? REC.err || '' : (!tsel ? 'This recording isn’t shared any more.' : !REC.team || !REC.team.dir ? `<b>${esc(tsel.owner || 'Your partner')} shared this recording.</b> To watch it, choose the folder you share with them in Dropbox, Google Drive or OneDrive. <br><button class="btn solid" data-rec="teampick">Choose the team folder…</button>` : `<b>${esc(tsel.file)}</b> isn’t in your team folder yet. If ${esc(tsel.owner || 'your partner')} just shared it, your cloud app may still be downloading it. <br><button class="btn" data-rec="teamrefresh">Check again</button><button class="btn" data-rec="teamfolder">Open the team folder</button>`)}</div>
         <div class="reccount" id="recCount" hidden></div>
+        <div class="reccap" id="recCap" aria-live="polite" hidden></div>
         <div class="recclock" id="recClock" ${rec || (!sel && recSpeech()) ? '' : 'hidden'}><i></i><b>${!rec && recSpeech() ? drFmt(recSpeech().secs) : '0:00'}</b><span id="recClockOf">${recSpeech() ? esc(recSpeech().name || 'Speech') : ''}</span></div>
       </div>
       ${sel && sel.startsWith('team:') ? `<div class="recbar">
@@ -245,6 +246,7 @@ function recHTML() {
             <label class="chk" title="Beeps for the countdown, start, stop, saved and time warnings"><input type="checkbox" data-recopt="sounds" ${r.sounds !== false ? 'checked' : ''}> Sounds</label>
             ${r.mode === 'video' ? `<label class="chk"><input type="checkbox" data-recopt="mirror" ${r.mirror ? 'checked' : ''}> Mirror</label>` : ''}
             <label class="chk" title="Writes out what you say as you record. Runs on this computer, no Claude."><input type="checkbox" data-recopt="tx" ${r.tx ? 'checked' : ''} ${rec ? 'disabled' : ''}> Live transcript</label>
+            ${r.tx ? `<label class="chk" title="Shows what you say as captions over the video while you record"><input type="checkbox" data-recopt="cc" ${r.cc ? 'checked' : ''}> Captions</label>` : ''}
           </span>
         </div>
         <div class="recdevs">
@@ -476,7 +478,10 @@ function txHTML() {
   return `<div class="rectx" id="recTx" aria-live="polite"><div class="rectxh"><span class="lbl">Live transcript${t && (t.final.length || t.partial) ? ' · ' + txWords(t.final.join(' ') + ' ' + t.partial) + ' words' : ''}</span>${st}</div>
     <p>${body || `<span class="note">${on ? 'Listening…' : 'Your words show up here as you speak. They’re saved with the recording.'}</span>`}</p></div>`;
 }
-function txPaint() { const el = $('#recTx'); if (!el) return; const d = document.createElement('div'); d.innerHTML = txHTML(); el.replaceWith(d.firstElementChild); const p = $('#recTx p'); if (p) p.scrollTop = p.scrollHeight; }
+const txUpd = t => { if (t.paint) t.paint(t); if (REC.tx === t) txPaint(); };
+const txTail = (t, n = 22) => (t.final.join(' ') + ' ' + t.partial).trim().split(/\s+/).slice(-n).join(' ');
+function txPaint() {
+  const cap = $('#recCap'); if (cap && REC.tx) { const on = !!recS().cc && !!REC.mr && REC.mr.state === 'recording', tx = on ? txTail(REC.tx) : ''; cap.hidden = !tx; cap.textContent = tx; } const el = $('#recTx'); if (!el) return; const d = document.createElement('div'); d.innerHTML = txHTML(); el.replaceWith(d.firstElementChild); const p = $('#recTx p'); if (p) p.scrollTop = p.scrollHeight; }
 function txWorker() {
   if (REC.sttW) return REC.sttW;
   const w = REC.sttW = new Worker('/stt-worker.js', { type: 'module' });
@@ -488,20 +493,21 @@ function txWorker() {
     if (d.partial !== undefined) { t.partial = d.partial; if (t.status === 'Loading the speech model…') t.status = ''; }
     if (d.final !== undefined) { if (d.final) t.final.push(d.final); t.partial = ''; if (t.status === 'Loading the speech model…') t.status = ''; }
     if (d.done) { delete REC.txS[d.sid]; t.finish(); }
-    if (REC.tx === t) txPaint();
+    txUpd(t);
   };
-  w.onerror = e => { REC.sttW = null; for (const t of Object.values(REC.txS)) { t.status = 'The speech model couldn’t start' + (e.message ? ': ' + e.message : '') + '.'; t.finish(); if (REC.tx === t) txPaint(); } REC.txS = {}; };
+  w.onerror = e => { REC.sttW = null; for (const t of Object.values(REC.txS)) { t.status = 'The speech model couldn’t start' + (e.message ? ': ' + e.message : '') + '.'; t.finish(); txUpd(t); } REC.txS = {}; };
   return w;
 }
 // Begins a transcript for the recording that just started. Returns it; t.done resolves to the text when it's finished.
-function txStart() {
-  const eng = txEngine(); if (!eng || !REC.stream || !REC.stream.getAudioTracks().length) return null;
+// stream/paint: captions for another stream (the practice round call); paint(t) runs on every change
+function txStart(stream, paint) {
+  const eng = txEngine(), src0 = stream || REC.stream; if (!eng || !src0 || !src0.getAudioTracks().length) return null;
   let finish; const t = { final: [], partial: '', status: '', done: new Promise(ok => finish = ok) };
   t.finish = () => { if (t.ended) return; t.ended = true; finish(t.final.concat(t.partial ? [t.partial] : []).filter(Boolean).join(' ').trim()); };
-  REC.tx = t;
+  if (paint) t.paint = paint; else REC.tx = t;
   if (eng === 'web') {
     const SR = txWebSR(), sr = new SR(); sr.continuous = true; sr.interimResults = true; sr.lang = navigator.language || 'en-US';
-    sr.onresult = e => { let p = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) t.final.push(x[0].transcript.trim()); else p += x[0].transcript; } t.partial = p.trim(); if (REC.tx === t) txPaint(); };
+    sr.onresult = e => { let p = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) t.final.push(x[0].transcript.trim()); else p += x[0].transcript; } t.partial = p.trim(); txUpd(t); };
     sr.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'network') { t.status = 'This browser won’t do speech recognition here' + (e.error === 'network' ? ' (it needs the internet)' : '') + '.'; t.dead = true; txPaint(); } };
     sr.onend = () => { if (!t.stopping && !t.dead) { try { sr.start(); } catch { } } else t.finish(); };
     t.stop = () => { t.stopping = true; try { sr.stop(); } catch { t.finish(); } setTimeout(t.finish, 3000); };
@@ -513,7 +519,7 @@ function txStart() {
   t.sid = (REC.txN = (REC.txN || 0) + 1); REC.txS[t.sid] = t;
   t.status = REC.sttReady ? '' : 'Loading the speech model…'; REC.sttReady = true;
   try {
-    const ac = new (window.AudioContext || window.webkitAudioContext)(), src = ac.createMediaStreamSource(new MediaStream(REC.stream.getAudioTracks()));
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), src = ac.createMediaStreamSource(new MediaStream(src0.getAudioTracks()));
     const sp = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
     sp.onaudioprocess = e => { if (!t.stopping) w.postMessage({ audio: new Float32Array(e.inputBuffer.getChannelData(0)) }); };
     src.connect(sp); sp.connect(mute); mute.connect(ac.destination);
@@ -747,7 +753,7 @@ async function recDel() {
       if (e.target.hasAttribute('data-recwords')) { if (n) cur.words = n; else delete cur.words; } else { if (n) { cur.wpm = n; delete cur.words; } else delete cur.wpm; }
       m[REC.sel] = cur; save(); recPaintReview(); const ch = $('.recchart'), t = document.createElement('div'); t.innerHTML = recWpmChart(); if (ch) ch.replaceWith(...t.childNodes); else drBody(); return;
     }
-    const o = e.target.dataset.recopt; if (o === 'tx') return txToggle(e.target); if (o) { recS()[o] = e.target.checked; save(); if (o === 'mirror') { const l = $('#recLive'); if (l) l.classList.toggle('mirror', e.target.checked); } return; }
+    const o = e.target.dataset.recopt; if (o === 'tx') return txToggle(e.target); if (o) { recS()[o] = e.target.checked; save(); if (o === 'mirror') { const l = $('#recLive'); if (l) l.classList.toggle('mirror', e.target.checked); } if (o === 'cc') txPaint(); return; }
     const d = e.target.dataset.recdev; if (d) { recS()[d] = e.target.value; save(); recOff(); return recPreview(); }
     const st = e.target.dataset.recset, r = recS();
     if (st === 'fmt') { r.fmt = e.target.value; if (!(recFmts()[r.fmt].speeches || []).some(x => x[0] === r.sp) && r.sp !== 'custom') r.sp = ''; save(); return drBody(); }
