@@ -1,0 +1,36 @@
+/* Practice rounds online (practice.js). Panels reuse day mode's .dyp, .dyclock and .dyprep. */
+.pxlobby{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.pxlobby .dyp{display:flex;flex-direction:column;gap:10px}
+.pxlobby label{display:flex;flex-direction:column;gap:4px}
+.pxlobby input,.pxlobby select{border:1px solid var(--fg);background:var(--bg);padding:7px 9px;font:inherit;color:inherit}
+.pxcodein{font:600 20px var(--mono)!important;letter-spacing:.12em;text-transform:uppercase;max-width:12ch}
+.pxpast{grid-column:1/-1}
+.pxrow{padding:10px 0;border-top:1px solid var(--line,color-mix(in srgb,var(--fg) 15%,transparent));display:flex;flex-direction:column;gap:4px}
+.pxrow:first-of-type{border-top:0}
+.pxres{font-weight:600}.pxres.w{color:var(--win,var(--ext))}.pxres.l{color:var(--loss,var(--drop))}
+.pxrfd{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0;font-size:14px}
+.pxprivacy{margin-top:14px}
+.pxcode{font:700 34px var(--mono);letter-spacing:.14em}
+.pxcode.sm{font-size:18px;padding:4px 10px;border:1px solid var(--line,var(--fg));border-radius:8px;align-self:center}
+.pxwait{text-align:center;max-width:420px;margin:8vh auto}
+.pxroom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,.8fr);gap:14px;align-items:start}
+.pxcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+.pxroom .actions{flex-wrap:wrap}
+.pxchips{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px}
+.pxtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:10px}
+.pxtile{margin:0;position:relative;background:#111;border-radius:8px;overflow:hidden;aspect-ratio:16/9}
+.pxtile video{width:100%;height:100%;object-fit:cover;display:block}
+.pxtile.me video{transform:scaleX(-1)}
+.pxtile figcaption{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font:500 11px var(--sans);padding:2px 7px;border-radius:6px}
+.pxdot{color:var(--drop,#d33);font:700 11px var(--mono)}
+.pxpeople ul{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:6px}
+.pxrole{display:inline-block;min-width:62px;font:700 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border:1.5px solid currentColor;border-radius:4px;text-align:center}
+.pxrole.rA{color:var(--aff)}.pxrole.rN{color:var(--neg)}.pxrole.rJ{color:var(--accent)}.pxrole.rW{opacity:.6}
+.pxwin{font-size:22px;font-weight:700;margin-bottom:6px}
+.pxptslist{list-style:none;margin:0 0 8px;padding:0}.pxptslist li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line,color-mix(in srgb,var(--fg) 15%,transparent))}
+.pxpts{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0}.pxpts input{width:80px}
+.pxpill{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;gap:8px;align-items:baseline;padding:8px 14px;border:1px solid var(--line,var(--fg));background:var(--bg);color:var(--fg);border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.15);font:500 13px var(--sans);cursor:pointer}
+.pxpill b{font:600 16px var(--mono);font-variant-numeric:tabular-nums}
+.pxpill.low b{color:var(--drop)}
+@media (max-width:1100px){.pxroom{grid-template-columns:repeat(2,minmax(0,1fr))}.pxcol:last-child{grid-column:1/-1}}
+@media (max-width:700px){.pxlobby,.pxroom{grid-template-columns:1fr}.pxpill{bottom:72px}}
