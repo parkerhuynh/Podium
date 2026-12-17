@@ -1846,6 +1846,7 @@ function moveMonth(n) {
 /* ================= beta warning (shown once, before the terms) ================= */
 // opened from a practice round share link (the browser version, no download): straight to the round, no intro screens
 window.PX_GUEST = (() => { try { const g = /^#practice=[A-Za-z0-9-]+&as=[WJP]$/.test(location.hash); if (g) sessionStorage.setItem('px-guest', '1'); return g || !!sessionStorage.getItem('px-guest'); } catch { return false; } })();
+if (window.PX_GUEST) { document.getElementById('intro')?.remove(); document.body.classList.remove('intro', 'boothold'); document.body.classList.add('pxguest'); }
 function askBeta() {
   if (S.settings.betaSeen || window.PX_GUEST) return askTerms();
   const box = document.createElement('div');
@@ -1867,7 +1868,7 @@ function askBeta() {
 /* ================= terms and privacy (first run) ================= */
 const TERMS_VERSION = '2026-12-16';
 function askTerms() {
-  if (S.settings.termsAccepted === TERMS_VERSION) return;
+  if (S.settings.termsAccepted === TERMS_VERSION || window.PX_GUEST) return; // guests agree on the join card
   const again = !!S.settings.termsAccepted;
   const box = document.createElement('div');
   box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'termsH');

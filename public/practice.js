@@ -670,7 +670,8 @@ function pxGuestHTML() {
     <label><span class="lbl">Your name (the room sees it)</span><input id="pxName" value="${esc(st.shareName || st.userName || '')}" placeholder="Your name" autocomplete="off"></label>
     ${g.as !== 'P' ? '' : `<label><span class="lbl">You are</span>${seg('pxguest', PX_ROLES.filter(r => r[0] === 'A' || r[0] === 'N'), role)}</label>`}
     <div class="actions"><button class="btn solid" data-px="guest">${g.as === 'W' ? 'Watch' : 'Join'}</button></div>
-    <p class="note">${g.as === 'W' ? 'You’ll see and hear the call and the clock. Your mic and camera stay off.' : 'Your browser asks to use your mic and camera when you join the call.'} Nothing to download. Want flows, drills and recordings too? <a href="${PX_SITE}" target="_blank" rel="noopener">Get Podium</a>, free.</p></section>`;
+    <p class="note">${g.as === 'W' ? 'You’ll see and hear the call and the clock. Your mic and camera stay off.' : 'Your browser asks to use your mic and camera when you join the call.'} No account, nothing to download.</p>
+    <p class="note pxlegal">By joining you agree to Podium’s <a href="legal.html#terms" target="_blank" rel="noopener">Terms</a> and <a href="legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p></section>`;
 }
 function pxGuestJoin() {
   const g = PX.guest; if (!g) return;
@@ -914,7 +915,7 @@ function pxFromLink(h) {
   const m = /^#practice=([A-Za-z0-9-]{3,12})(?:&as=([WJP]))?$/.exec(typeof h === 'string' ? h : location.hash); if (!m) return false;
   const code = shareNorm(m[1]).replace(/^PR/, '');
   history.replaceState(null, '', '#practice');
-  if (m[2] && !PX.code) { PX.guest = { code, as: m[2] }; document.body.classList.add('pxguest'); go('practice'); return true; }
+  if (m[2] && !PX.code) { PX.guest = { code, as: m[2] }; document.body.classList.add('pxguest'); go('practice'); setTimeout(() => $('#pxName')?.focus(), 80); return true; }
   if (PX.code === code) { go('practice'); return true; }
   go('practice');
   setTimeout(() => { const i = $('#pxCode'); if (!i) return; i.value = pxFmtCode(code); i.closest('.dyp').classList.add('pxhl'); i.focus(); toast('Pick your role, then press Join', 6000); }, 60);
@@ -922,7 +923,8 @@ function pxFromLink(h) {
 }
 const PX_LINK_AT_START = /^#practice=/.test(location.hash) ? location.hash : ''; // read now: the app sets its own #page once it loads
 addEventListener('hashchange', pxFromLink);
-addEventListener('keydown', e => { if (pxG() && !e.target.closest('input,textarea,select,[contenteditable]')) { e.stopImmediatePropagation(); if (e.key === ' ' && !pxGW() && PX.st) { e.preventDefault(); pxAct('go'); } } }, true);
+addEventListener('keydown', e => { if (pxG() && PX.guest && e.key === 'Enter' && e.target.id === 'pxName') { e.preventDefault(); return pxGuestJoin(); }
+  if (pxG() && !e.target.closest('input,textarea,select,[contenteditable]')) { e.stopImmediatePropagation(); if (e.key === ' ' && !pxGW() && PX.st) { e.preventDefault(); pxAct('go'); } } }, true);
 document.addEventListener('fullscreenchange', () => { if (ui.view === 'practice' && PX.code) renderPractice(); });
 document.addEventListener('keydown', e => {
   if (ui.view !== 'practice' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable]') || drawer.classList.contains('on')) return;
@@ -935,11 +937,13 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pxCode') { e.preventDefault(); $('#v-practice [data-px=join]')?.click(); } });
 addEventListener('pagehide', () => { if (PX.rec) try { PX.rec.mr.stop(); } catch { } });
 
+// a share link: open the join card as soon as the app has loaded (it sets its own #page then), not after 2.5 seconds
+if (window.PX_GUEST && /&as=/.test(PX_LINK_AT_START)) { const t0 = Date.now(), w = () => location.hash !== PX_LINK_AT_START || Date.now() - t0 > 2400 ? pxFromLink(PX_LINK_AT_START) : setTimeout(w, 50); setTimeout(w, 50); }
 // back in the room after Podium reloads (an update, a crash), if it was in the last few hours
 setTimeout(() => {
   try {
     const k = JSON.parse(localStorage.getItem(PX_KEEP) || 'null');
-    if (PX_LINK_AT_START && pxFromLink(PX_LINK_AT_START)) return;
+    if (PX_LINK_AT_START && (PX.guest || PX.code || pxFromLink(PX_LINK_AT_START))) return;
     if (k && k.code && Date.now() - k.at < 4 * 3600e3 && !PX.code) pxJoin(k.code, k.role || 'W', true);
   } catch { }
 }, 2500);

@@ -501,7 +501,7 @@ function acctGate(mode) {
 // Shown once nothing else is on screen (the first-launch intro, look picker, beta notice and terms come first).
 async function acctGateSoon() {
   // shortcut: automated test browsers (navigator.webdriver) skip the account screen so the app's tests can run
-  if (S.settings.account || navigator.webdriver) return;
+  if (S.settings.account || navigator.webdriver || window.PX_GUEST) return; // practice round guests need no account
   try { if (sessionStorage.getItem('pd-acct-later') && !cloudUrl()) return; } catch { }
   for (let i = 0; i < 2400 && ($('#boot') || $('#lookpick') || $('#betaH') || $('#termsH') || document.body.classList.contains('boothold')); i++) await new Promise(r => setTimeout(r, 250));
   if (!S.settings.account) acctGate();
