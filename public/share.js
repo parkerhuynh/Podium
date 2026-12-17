@@ -132,7 +132,7 @@ async function onShareMsg(topic, data) {
   if (m.t === 'hello') { // someone joined: hand them the rounds under this code
     for (const f of sharedFlows(code)) shareSend(code, { t: 'flow', flow: f });
     SH.myCur = null; // and where you are, on the next tick
-    if (!seenBefore) toast(`${m.n || 'Your partner'} joined the shared round`);
+    if (!seenBefore && !code.startsWith('PR')) toast(`${m.n || 'Your partner'} joined the shared round`); // practice rooms say it themselves
   } else if (m.t === 'flow') receiveFlow(code, m.flow);
   else if (m.t === 'diff') receiveDiff(m);
   else if (m.t === 'cur') { (SH.cursors[code] = SH.cursors[code] || {})[m.c] = { name: m.n || 'Partner', fid: m.fid, sid: m.sid, k: m.k, edit: !!m.edit }; paintCursors(); }

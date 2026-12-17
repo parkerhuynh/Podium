@@ -105,3 +105,7 @@ body.pxdock main{margin-right:340px}
 @media (max-width:900px){.pxmw.dock{width:240px}body.pxdock main{margin-right:240px}}
 .pxcap{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);max-width:80%;background:rgba(0,0,0,.75);color:#fff;padding:8px 16px;border-radius:8px;font:500 18px/1.45 var(--sans);text-align:center;z-index:2}.pxcap[hidden]{display:none}.pxcap b{color:#8ab4f8;font-weight:600}
 body.pxguest .mtabs,body.pxguest #navEdge{display:none}body.pxguest main{padding-bottom:0}.pxlegal{font-size:12px;opacity:.75}
+.pxset{display:flex;flex-direction:column;gap:18px}.pxset>label,.pxset>div{margin:0}.pxset .lbl{margin-bottom:6px;display:block}
+.pxchat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;min-height:120px}.pxcm p{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}.pxcm.me b{color:var(--accent,#0a84ff)}
+.pxchatf{display:flex;gap:8px}.pxchatf input{flex:1}
+.pxplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.pxplist li{display:flex;align-items:center;gap:8px}
