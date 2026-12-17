@@ -11,7 +11,7 @@
     const out = [];
     for (const f of S.flows || []) out.push({ k: 'flow', id: f.id, t: f.updated || f.created || 0, name: flowTitle(f), sub: 'Flow', ic: 'doc' });
     for (const d of S.cutDocs || []) if (pageOn('cut')) out.push({ k: 'doc', id: d.id, t: d.updated || d.created || 0, name: d.name || 'Doc', sub: d.id === S.cutSpeech ? 'Speech doc' : 'Docs', ic: 'cut' });
-    for (const n of S.notes || []) out.push({ k: 'note', id: n.id, t: n.updated || n.created || 0, name: has('ntTitle') ? ntTitle(n) : 'Note', sub: 'Note', ic: 'note' });
+    for (const n of S.notes || []) out.push({ k: 'note', id: n.id, t: n.updated || n.created || 0, name: typeof ntTitle === 'function' ? ntTitle(n) : 'Note', sub: 'Note', ic: 'note' });
     return out.sort((a, b) => b.t - a.t).slice(0, 6);
   }
   function openRecent(k, id) {
