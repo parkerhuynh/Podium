@@ -1121,8 +1121,8 @@ html.drillfocus #v-drills{padding-left:max(56px,calc(50% - 560px));padding-right
 .drword .drc{font-size:44px}
 .drguide{position:absolute;left:50%;top:18px;bottom:18px;width:0;border-left:1px dashed color-mix(in srgb,var(--fg) 18%,transparent);pointer-events:none}
 .drctx{position:absolute;top:10px;left:14px;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
-.drprog{height:3px;background:color-mix(in srgb,var(--fg) 12%,transparent);margin-top:-2px}
-.drprog i{display:block;height:100%;background:var(--accent);width:0}
+.drprog{height:6px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--fg) 12%,transparent);margin-top:10px}
+.drprog i{display:block;height:100%;border-radius:inherit;background:var(--accent);width:0}
 .drctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
 .drset{display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:18px;align-items:end;margin:6px 0 10px}
 .drset label{display:flex;flex-direction:column;gap:6px}
