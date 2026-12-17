@@ -215,6 +215,23 @@ html[data-theme=dark] .cxed .fc1{color:#ff7b7b}html[data-theme=dark] .cxed .fc2{
 .cxrow2{display:flex;gap:2px}.cxrow2 .cxsk{display:flex;align-items:center;justify-content:center}.cxic{display:block}.cxrow2 .cxsk{flex:1;min-width:30px}
 .cxribbon{gap:6px}.cxrow2 .cxmarks{font-size:13px}.cxreadbtn{min-width:52px;padding:0 6px}
 @media (max-width:1450px){.cxmenus{flex-direction:row;gap:4px}}
+
+/* Live shared Docs (livedoc.js): teammates' cursors, comment bubbles, who's here */
+.ldlayer{position:absolute;inset:0;pointer-events:none;z-index:3}
+.ldcar{position:absolute;width:2px;background:var(--c);margin-left:-1px;border-radius:1px}
+.ldcar b{position:absolute;bottom:100%;left:-1px;background:var(--c);color:#fff;font:600 10px/1.5 var(--sans,system-ui);padding:0 5px;border-radius:4px 4px 4px 0;white-space:nowrap;opacity:.92}
+.ldsel{position:absolute;opacity:.18;border-radius:2px}
+.ldbub{position:absolute;right:6px;pointer-events:auto;display:flex;align-items:center;gap:2px;border:0;background:var(--accent,#2f6fed);color:#fff;border-radius:999px;padding:2px 7px 2px 5px;font:600 11px var(--sans,system-ui);cursor:pointer;transform:translateY(2px)}
+.ldbub .ic{width:12px;height:12px;stroke:currentColor;fill:none}
+.ldwho{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted,#777);margin-right:10px}
+.lddot{width:7px;height:7px;border-radius:50%;background:#30a46c;box-shadow:0 0 0 3px rgba(48,164,108,.18)}
+.lddot.off{background:var(--muted,#999);box-shadow:none}
+.ldav{width:18px;height:18px;border-radius:50%;background:var(--c);color:#fff;display:inline-grid;place-items:center;font:600 10px var(--sans,system-ui);margin-left:-3px;border:2px solid var(--bg,#fff)}
+.ldthread{display:flex;flex-direction:column;gap:10px;margin:6px 0 14px}
+.ldcm{border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 11px}
+.ldcm>div{display:flex;gap:8px;align-items:baseline}
+.ldcm>div .link{margin-left:auto;font-size:12px}
+.ldcm p{margin:4px 0 0;white-space:pre-wrap}
 .cxfontsel{height:30px;max-width:132px;font-size:12.5px;padding:0 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg);align-self:center}
 .cxhlbtn.on{background:color-mix(in srgb,var(--hl,#00ffff) 45%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#000 30%,transparent)}
 .cxed.pen{cursor:text}
