@@ -29,3 +29,14 @@ html[data-ui=classic] .drawer[data-kind=settings] .settabs .seg button,html[data
 @media (max-width:820px){.drawer[data-kind=settings]{width:100vw;grid-template-columns:1fr}.drawer[data-kind=settings]>.settabs{grid-column:1;grid-row:auto;position:static}.drawer[data-kind=settings] .settabs .seg{flex-direction:row;flex-wrap:wrap}.drawer[data-kind=settings] .setgrp{display:none}}
 /* ⌘K: "This page" tag */
 .cmdki .tag{white-space:nowrap}
+
+/* Home redo (4.3.2): one stats strip, then two columns */
+.home43 .homestats{display:flex;gap:0;border:1px solid var(--line,var(--fg));border-radius:14px;background:var(--card,var(--bg));padding:4px 0;margin-bottom:22px}
+.home43 .homestats>*{flex:1;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;min-height:0;padding:10px 18px}
+.home43 .homestats>*+*{border-left:1px solid var(--line,var(--fg))!important}
+.home43 .homestats>*:hover{transform:none!important;background:none!important;color:inherit!important}
+.homecols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.homecols>div{display:flex;flex-direction:column;gap:20px;min-width:0}
+.homecols .homep{min-height:0}
+.homecols .homet{min-height:200px}
+@media (max-width:900px){.homecols{grid-template-columns:1fr}.home43 .homestats{flex-wrap:wrap}.home43 .homestats>*{flex:1 1 45%}}

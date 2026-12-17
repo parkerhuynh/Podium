@@ -29,6 +29,17 @@
         ${rs.length ? `<div class="hrlist">${rs.map(x => `<button class="homelist hr" data-hr="${x.k}|${esc(x.id)}"><span class="hri">${ic(x.ic)}</span><span class="hrn">${esc(x.name)}</span><span class="lbl">${esc(x.sub)} · ${esc(ago(x.t))}</span></button>`).join('')}</div>` : '<p class="note">Your flows, docs and notes show up here.</p>'}
         <div class="actions"><button class="btn" data-h="newround">${ic('plus')} New round</button></div></section>`;
     }
+    // two columns instead of a wall of boxes: your day on the left, what you were doing on the right
+    const grid = $('.homegrid', v);
+    if (grid) {
+      const box = n => [...$$('.homep', grid)].find(x => $('.hph b', x)?.textContent === n);
+      const main = [$('.homet', grid), box('Tournaments')], side = [$('.homerecent', grid), box('Speaking'), box('File checklists')];
+      const cols = document.createElement('div'); cols.className = 'homecols';
+      cols.innerHTML = '<div class="hcmain"></div><div class="hcside"></div>';
+      main.filter(Boolean).forEach(x => cols.firstChild.append(x)); side.filter(Boolean).forEach(x => cols.lastChild.append(x));
+      [...grid.children].forEach(x => { if (!x.classList.contains('homeq')) cols.lastChild.append(x); }); // anything a later file added
+      grid.replaceWith(cols);
+    }
     v.classList.add('home43');
     return r;
   };
