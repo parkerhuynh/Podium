@@ -7,7 +7,7 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'cloud', 'tabroom
 const NAMES = ['ENT', 'decodeEnt', 'stripTags', 'tabRoundsParse', 'tabRoundParse', 'tabStartTime'];
 const TOP = /^(?:async function|function|const|let|var|class)\b|^\/\/|^\/\*/;
 function build() {
-  const SERVER = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8').split('\n');
+  const SERVER = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8').split(/\r?\n/);
   const take = name => {
     const start = SERVER.findIndex(l => new RegExp(`^(?:async function|function|const|let)\\s+${name}\\b`).test(l));
     if (start < 0) throw new Error(`server.js has no top-level ${name} any more: update tools/cloud-tabroom.js`);

@@ -19,7 +19,7 @@ test.before(async () => {
 
 test('cloud/tabroom.js is the same code as server.js (run node tools/cloud-tabroom.js)', () => {
   const { build, OUT } = require('../tools/cloud-tabroom.js');
-  assert.equal(fs.readFileSync(OUT, 'utf8'), build());
+  assert.equal(fs.readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n'), build()); // Windows checkouts have CRLF
 });
 
 test('a push is encrypted so the phone can read it (RFC 8291 aes128gcm)', async () => {
