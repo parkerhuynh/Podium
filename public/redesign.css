@@ -40,3 +40,4 @@ html[data-ui=classic] .drawer[data-kind=settings] .settabs .seg button,html[data
 .homecols .homep{min-height:0}
 .homecols .homet{min-height:200px}
 @media (max-width:900px){.homecols{grid-template-columns:1fr}.home43 .homestats{flex-wrap:wrap}.home43 .homestats>*{flex:1 1 45%}}
+.home43 .calcd{border-radius:14px;border-color:var(--line,var(--fg))}

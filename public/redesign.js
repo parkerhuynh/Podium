@@ -33,7 +33,7 @@
     const grid = $('.homegrid', v);
     if (grid) {
       const box = n => [...$$('.homep', grid)].find(x => $('.hph b', x)?.textContent === n);
-      const main = [$('.homet', grid), box('Tournaments')], side = [$('.homerecent', grid), box('Speaking'), box('File checklists')];
+      const main = [$('.homet', grid), box('Tournaments'), box('File checklists')], side = [$('.homerecent', grid), box('Speaking')];
       const cols = document.createElement('div'); cols.className = 'homecols';
       cols.innerHTML = '<div class="hcmain"></div><div class="hcside"></div>';
       main.filter(Boolean).forEach(x => cols.firstChild.append(x)); side.filter(Boolean).forEach(x => cols.lastChild.append(x));
