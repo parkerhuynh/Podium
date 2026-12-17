@@ -201,7 +201,7 @@ function decorate() {
   const menus = $$('.cxmenus .cxmenu', v), byName = n => menus.find(d => $('summary', d)?.textContent === n);
   const card = byName('Card'), doc = byName('Doc'), it = (a, l) => `<button role="menuitem" data-pw="${a}"><span>${l}</span></button>`;
   if (card && !$('[data-pw]', card)) $('.cxmenuin', card).insertAdjacentHTML('beforeend', '<hr>' + it('quick', 'Save as a Quick Card') + it('fix', 'Fix this card’s text: broken hyphens, spaces, empty lines') + it('fixall', 'Fix every card’s text in the doc') + it('flow', 'Put this card’s tag on Flow'));
-  if (doc && !$('[data-pw]', doc)) $('.cxmenuin', doc).insertAdjacentHTML('beforeend', '<hr>' + it('import', 'Import Verbatim or CardMirror files… (several at once)') + it('crumbs', (crumbOn() ? '✓ ' : '') + 'Breadcrumb bar: Pocket › Hat › Block › Tag') + it('hmap', (mapOn() ? '✓ ' : '') + 'Highlight map down the side'));
+  if (doc && !$('[data-pw]', doc)) ($('.cxm-file', doc) || $('.cxmenuin', doc)).insertAdjacentHTML('beforeend', it('import', 'Import Verbatim or CardMirror files…')), ($('.cxm-view', doc) || $('.cxmenuin', doc)).insertAdjacentHTML('beforeend', it('crumbs', (crumbOn() ? '✓ ' : '') + 'Breadcrumb bar: Pocket › Hat › Block › Tag') + it('hmap', (mapOn() ? '✓ ' : '') + 'Highlight map down the side'));
 }
 if (typeof renderCut === 'function') { const rc = renderCut; window.renderCut = renderCut = function () { const out = rc.apply(this, arguments); try { decorate(); } catch (e) { console.error(e); } return out; }; RENDERERS.cut = renderCut; }
 if (typeof cxStat === 'function') { const cs = cxStat; window.cxStat = cxStat = function () { const out = cs.apply(this, arguments); clearTimeout(PW.mt); PW.mt = setTimeout(() => { if (mapOn()) hmap(); }, 300); return out; }; }
