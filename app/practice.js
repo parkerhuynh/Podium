@@ -19,10 +19,11 @@ const pxRounds = () => (S.practice = Array.isArray(S.practice) ? S.practice : []
 const pxNew = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => SH_CODE_CH[x % SH_CODE_CH.length]).join('');
 const pxFmtCode = c => c.slice(0, 3) + '-' + c.slice(3);
 const pxShare = c => 'PR' + c; // the shared flow's code: its own space, apart from 10-letter flow share codes
+const pxChatOK = () => PX.role === 'A' || PX.role === 'N' || PX.role === 'J';
 const pxG = () => !!window.PX_GUEST, pxGW = () => pxG() && PX.role === 'W';
 const pxF = () => FLOW_FORMATS[(PX.st && PX.st.fmt) || 'hs'] || FLOW_FORMATS.hs;
 const pxRoleName = r => { const SN = pxF().sides || ['Aff', 'Neg']; return r === 'A' ? SN[0] : r === 'N' ? SN[1] : r === 'J' ? 'Judge' : 'Watching'; };
-const pxFlow = () => PX.fid ? flows().find(f => f.id === PX.fid) || null : null;
+const pxFlow = () => (PX.fid && flows().find(f => f.id === PX.fid)) || (PX.code && flows().find(f => f.share === pxShare(PX.code))) || null;
 const pxRec = () => PX.code && PX.st ? pxRounds().find(r => r.code === PX.code && r.started === PX.st.started) || null : null;
 const pxSpeech = i => pxF().speeches[i == null ? (PX.st ? PX.st.cur : 0) : i];
 // who's here: you plus everyone the relay has heard from lately
@@ -86,12 +87,19 @@ function pxApply() {
 function practiceMsg(code, m) {
   if (!PX.code || code !== pxShare(PX.code)) return false;
   const known = !!PX.people[m.c];
-  if (m.t === 'bye') { if (PX.people[m.c]) pxChime(false); pxHangup(m.c); delete PX.people[m.c]; pxPaint(); return false; }
+  if (PX.people[m.c]) PX.people[m.c].seen = Date.now();
+  if (m.t === 'bye' || m.t === 'pxbye') { pxGone(m.c); pxPaint(); return m.t === 'pxbye'; }
+  if (m.t === 'pxkick') {
+    if (m.to === SHARE_ME) { try { sessionStorage.setItem('px-out-' + PX.code, '1'); } catch { } const by = m.n || 'Someone'; pxLeave(true).then(() => toast(`${by} removed you from the practice round`, 9000)); return true; }
+    if (PX.people[m.to]) pxGone(m.to, `${m.n || 'Someone'} removed ${m.who || PX.people[m.to].name}`); return true;
+  }
+  if (m.t === 'pxhb') { if (PX.people[m.c]) PX.people[m.c].hb = true; return true; }
   if (m.t === 'hello') { if (PX.st) shareSend(code, { t: 'pxs', st: PX.st, v: PX.v }); pxMe(false); for (const d of PX.docs) if (d.mine) shareSend(code, { t: 'pxdoc', doc: pxDocOut(d) }); return false; }
   if (!known && m.t !== 'pxme' && m.t !== 'here') pxMe(true);
   if (m.t === 'pxme') {
     const was = PX.people[m.c];
-    PX.people[m.c] = { name: m.n || 'Someone', role: m.role || 'W', call: !!m.call, ls: !!m.ls, av: pxAvOk(m.av) ? m.av : '', cam: !!m.cam, mute: !!m.mute };
+    PX.people[m.c] = { seen: Date.now(), name: m.n || 'Someone', role: m.role || 'W', call: !!m.call, ls: !!m.ls, av: pxAvOk(m.av) ? m.av : '', cam: !!m.cam, mute: !!m.mute };
+    if (!was && PX.st && PX.st.locked && PX.role === 'J' && m.role === 'W') { shareSend(pxShare(PX.code), { t: 'pxkick', to: m.c, who: m.n }); delete PX.people[m.c]; return true; }
     if (!was) pxChime(true);
     if (!was) toast(`${m.n || 'Someone'} joined the practice round as ${pxRoleName(m.role).toLowerCase()}`);
     if (m.ask) pxMe(false);
@@ -101,17 +109,60 @@ function practiceMsg(code, m) {
   if (m.t === 'pxs') {
     if (!m.st || !(m.v > PX.v || (m.v === PX.v && m.c > SHARE_ME))) return true;
     const first = !PX.st; PX.st = m.st; PX.v = m.v;
+    if (first && m.st.locked && PX.role === 'W') { const code = PX.code; pxLeave(true).then(() => toast('The judge locked this practice round: no spectators right now', 9000)); return true; }
     if (first) { clearTimeout(PX.joinT); pxFindFlow(); pxChime(true); toast('You’re in the practice round'); }
     pxApply(); return true;
   }
   if (m.t === 'pxrtc') { if (m.to === SHARE_ME) pxSignal(m.c, m); return true; }
   if (m.t === 'pxdoc') { pxDocIn(m.doc); return true; }
+  if (m.t === 'pxflow') { toast(`${m.n || 'Someone'} shared a flow with the room${m.split ? ' (split)' : ''}. Open it from Flow`, 6000); if (PX.panel === 'flow') setTimeout(pxPanelPaint, 400); return true; }
+  if (m.t === 'pxchat') {
+    if (!pxChatOK() || typeof m.x !== 'string' || !['A', 'N', 'J'].includes((PX.people[m.c] || {}).role)) return true;
+    (PX.chat = PX.chat || []).push({ by: m.n || 'Someone', x: m.x.slice(0, 1000), at: Date.now() });
+    if (PX.panel === 'chat' && ui.view === 'practice') pxPanelPaint(); else { PX.unread = (PX.unread || 0) + 1; toast(`${m.n || 'Someone'}: ${m.x.slice(0, 80)}`, 5000); if (ui.view === 'practice') renderPractice(); }
+    return true;
+  }
   if (m.t === 'pxcap') { pxCapIn(m.c, m.x); return true; }
   if (m.t === 'pxdocdel') { pxDocGone(m.id, m.n); return true; }
   return m.t.startsWith('px');
 }
+function pxKick(id) {
+  const p = PX.people[id]; if (!p || p.role !== 'W' || (PX.role !== 'A' && PX.role !== 'N')) return;
+  shareSend(pxShare(PX.code), { t: 'pxkick', to: id, who: p.name });
+  pxGone(id, `You removed ${p.name}`);
+}
+// someone left (said bye, closed the tab, or went quiet): hang up, a sound, and a popup
+function pxGone(id, msg) {
+  const p = PX.people[id]; if (!p) return;
+  pxHangup(id); delete PX.people[id]; if (SH.peers[pxShare(PX.code)]) delete SH.peers[pxShare(PX.code)][id];
+  pxChime(false); toast(msg || `${p.name}${p.role === 'W' ? ' (watching)' : ''} left the round`, 5000); pxApply();
+}
 function pxMe(ask) { if (PX.code) shareSend(pxShare(PX.code), { t: 'pxme', role: PX.role, call: !!PX.local || !!PX.listen, ...(!PX.local && PX.listen ? { ls: 1 } : {}), ...(S.settings.avatar ? { av: S.settings.avatar } : {}), cam: !!PX.local && PX.cam, mute: PX.mute, ...(ask ? { ask: 1 } : {}) }); }
-function pxFindFlow() { const f = flows().find(x => x.share === pxShare(PX.code)); if (f) PX.fid = f.id; return f; }
+// your own flow for this round (private until you share it)
+function pxMyFlow(make) {
+  let f = PX.fid && flows().find(x => x.id === PX.fid);
+  if (f || !make) return f || null;
+  const fmt = (PX.st && PX.st.fmt) || 'hs', SN = (FLOW_FORMATS[fmt] || FLOW_FORMATS.hs).sides || ['Aff', 'Neg'];
+  f = { id: uid(), created: Date.now(), format: fmt, layout: 2, cur: PX.st ? PX.st.cur : 0, prep: {}, tournament: 'Practice round', round: '', opp: '', judge: '', date: today(),
+    side: PX.role === 'A' ? 'aff' : PX.role === 'N' ? 'neg' : '', owner: shareName(), sheets: [newSheet(POLICY.includes(fmt) ? 'Advantage 1' : SN[0] + ' case', 'A'), newSheet(POLICY.includes(fmt) ? 'Off-case 1' : SN[1] + ' case', 'N')] };
+  flows().push(f); PX.fid = f.id; save(); pxApply();
+  return f;
+}
+function pxShareFlow(split) {
+  const f = pxMyFlow(true), code = pxShare(PX.code);
+  for (const x of flows()) if (x !== f && x.share === code) delete x.share; // one room flow at a time
+  f.share = code; f.owner = f.owner || shareName(); if (split) f.split = true; else delete f.split;
+  delete f.side; SH.shadow[f.id] = flatFlow(f); save();
+  shareSend(code, { t: 'flow', flow: f }); shareSend(code, { t: 'pxflow', split: !!split });
+  toast(split ? 'Shared your flow with the room, split: each person flows their own sheets' : 'Shared your flow with the room');
+  pxPanelPaint();
+}
+function pxUnshareFlow() {
+  const f = pxMyFlow(false); if (!f || !f.share) return;
+  delete f.share; delete f.split; delete SH.shadow[f.id]; save(); toast('Your flow is private again (the others keep the copy they have)'); pxPanelPaint();
+}
+function pxOpenFlow(f) { if (!f) return; ui.flowId = f.id; ui.sheetId = null; go('flow'); }
+function pxFindFlow() { const f = flows().find(x => x.share === pxShare(PX.code)); if (f && !PX.fid) PX.fid = f.id; return f; }
 
 // someone joins: two notes up; someone leaves: two notes down (Settings in the room turns it off)
 function pxChime(up) {
@@ -202,11 +253,7 @@ const PX_KEEP = 'podium-practice';
 function pxRemember() { try { if (PX.code) localStorage.setItem(PX_KEEP, JSON.stringify({ code: PX.code, role: PX.role, at: Date.now() })); else localStorage.removeItem(PX_KEEP); } catch { } }
 async function pxStart(fmt, role, given) {
   const code = given || pxNew(), share = pxShare(code), SN = (FLOW_FORMATS[fmt] || FLOW_FORMATS.hs).sides || ['Aff', 'Neg'];
-  // no side on the flow: it's shared, and each person's side comes from their role in the room
-  const f = { id: uid(), created: Date.now(), format: fmt, layout: 2, cur: 0, prep: {}, tournament: 'Practice round', round: '', opp: '', judge: '', date: today(),
-    owner: shareName(), share, sheets: [newSheet(POLICY.includes(fmt) ? 'Advantage 1' : SN[0] + ' case', 'A'), newSheet(POLICY.includes(fmt) ? 'Off-case 1' : SN[1] + ' case', 'N')] };
-  flows().push(f); SH.shadow[f.id] = flatFlow(f);
-  Object.assign(PX, { code, role, fid: f.id, st: { fmt, cur: 0, tm: null, prep: {}, ballot: null, started: Date.now() }, v: Date.now(), people: {}, told: {} });
+  Object.assign(PX, { code, role, fid: null, st: { fmt, cur: 0, tm: null, prep: {}, ballot: null, started: Date.now() }, v: Date.now(), people: {}, told: {} });
   pxRemember(); save();
   await shareWatch(share);
   pxApply();
@@ -233,6 +280,7 @@ async function pxLeave(quiet) {
   if (PX.code && !quiet) pxChime(false);
   pxMiniGone(); pxMicTestStop(); pxCcStop(true);
   if (pxG() && PX.lastGuest) PX.guest = PX.lastGuest;
+  PX.chat = []; PX.unread = 0;
   const code = PX.code; if (!code) return;
   clearTimeout(PX.joinT);
   if (PX.rec) await pxRecStop();
@@ -450,6 +498,7 @@ function pxShareHTML() {
 
 /* ---------- the room: a big call like Google Meet, with a button bar and side panels ---------- */
 const PX_IC = {
+  chat: '<svg viewBox="0 0 24 24"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg>',
   cc: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6"/></svg>',
   side: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><circle cx="17.5" cy="10" r="1.6"/><path d="M15.5 15c.4-1.2 1.1-1.8 2-1.8s1.6.6 2 1.8"/></svg>',
   share: '<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
@@ -480,7 +529,9 @@ function pxPanelHTML() {
   const p = PX.panel;
   if (p === 'people') return `<h3>People <span class="lbl">${ppl.length}</span></h3>
     <div class="pxinvite"><span class="lbl">Room code</span><b class="pxcode">${esc(pxFmtCode(PX.code))}</b><button class="btn" data-px="copy">Copy code</button></div>
-    <ul class="pxplist">${ppl.map(p => `<li><span class="pxrole r${p.role}">${esc(pxRoleName(p.role))}</span> <span class="grow">${esc(p.name)}${p.me ? ' <span class="lbl">you</span>' : ''}</span>${p.call ? `<i class="pxmini" title="${p.ls ? 'Listening' : p.mute ? 'Muted' : 'On the call'}">${p.ls ? PX_IC.ear : p.mute ? PX_IC.micoff : PX_IC.mic}</i>` : ''}</li>`).join('')}</ul>
+    <label><span class="lbl">Your name</span><input data-pxname value="${esc(S.settings.shareName || '')}" placeholder="Your name" maxlength="40"></label>
+    <ul class="pxplist">${ppl.slice().sort((a, b) => 'ANJW'.indexOf(a.role) - 'ANJW'.indexOf(b.role) || String(a.name).localeCompare(b.name)).map(p => `<li><span class="pxrole r${p.role}">${esc(pxRoleName(p.role))}</span> <span class="grow">${esc(p.name)}${p.me ? ' <span class="lbl">you</span>' : ''}</span>${p.call ? `<i class="pxmini" title="${p.ls ? 'Listening' : p.mute ? 'Muted' : 'On the call'}">${p.ls ? PX_IC.ear : p.mute ? PX_IC.micoff : PX_IC.mic}</i>` : ''}${!p.me && p.role === 'W' && (PX.role === 'A' || PX.role === 'N') ? `<button class="link pxdel" data-pxkick="${esc(p.id)}" title="Remove from the round">Remove</button>` : ''}</li>`).join('')}</ul>
+    ${PX.role === 'J' ? `<label><span class="lbl">Spectators</span>${seg('pxlock', [['open', 'Can join'], ['locked', 'Locked: no new spectators']], PX.st.locked ? 'locked' : 'open')}</label>` : PX.st.locked ? '<p class="note">🔒 The judge locked the room: no new spectators.</p>' : ''}
     ${pxG() ? '' : `<label><span class="lbl">You are</span>${seg('pxme', PX_ROLES, PX.role)}</label>`}`;
   if (p === 'timer') return `<h3>Timer</h3>
     <div class="spchips pxchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === st.cur ? 'on' : i < st.cur ? 'done' : ''}" data-pxsp="${i}" title="${esc(n)} · ${m} min">${esc(n.replace('CX of ', 'CX '))}</button>`).join('')}<button class="spc end ${over ? 'on' : ''}" data-pxsp="${F.speeches.length}">Round over</button></div>
@@ -489,22 +540,34 @@ function pxPanelHTML() {
     <p class="note">Anyone in the room can run the clock, and everyone’s runs with it. The shared flow follows the speech.</p>
     <div class="actions"><button class="btn" data-px="flow" ${f ? '' : 'disabled'}>Open the shared flow</button></div>`;
   if (p === 'docs') return `<h3>Round docs <span class="lbl">${PX.docs.length || ''}</span></h3>
-    ${pxG() ? '' : '<label class="btn solid pxupload">${PX_IC.up} Upload round docs<input type="file" id="pxDocIn" accept=".docx,.doc,.pdf,.txt,.md,.rtf" multiple hidden></label>'}
+    ${pxG() ? '' : `<label class="btn solid pxupload">${PX_IC.up} Upload round docs<input type="file" id="pxDocIn" accept=".docx,.doc,.pdf,.txt,.md,.rtf" multiple hidden></label>`}
     <p class="note">Speech docs, cards or the 1AC: everyone in the room gets a copy (8 MB each at most). Open one in Docs or save it.</p>
     ${PX.docs.length ? `<ul class="pxdocs">${PX.docs.map(d => `<li><b>${esc(d.name)}</b><span class="lbl">${esc(d.by || '')} · ${recSize(d.size || 0)}</span><span class="actions"><button class="btn" data-pxdoc="${esc(d.id)}">Open</button><button class="link" data-pxdocsave="${esc(d.id)}">Save</button>${pxG() ? '' : `<button class="link pxdel" data-pxdocdel="${esc(d.id)}" title="Remove it for everyone">Delete</button>`}</span></li>`).join('')}</ul>` : '<p class="note">No docs yet.</p>'}`;
   if (p === 'ballot') return `<h3>Ballot ${b ? `<span class="lbl">from ${esc(b.by)}</span>` : ''}</h3>
     ${b ? `<div class="pxwin">${esc(b.win === 'A' ? SN[0] : SN[1])} wins</div>${b.pts.length ? `<ul class="pxptslist">${b.pts.map(p => `<li><span>${esc(p.name)} <span class="lbl">${esc(pxRoleName(p.side))}</span></span><b>${p.pts}</b></li>`).join('')}</ul>` : ''}${b.rfd ? `<p class="pxrfd">${esc(b.rfd)}</p>` : ''}` : `<p class="note">${over ? 'The round is over.' : 'At the end of the round,'} ${canBallot ? 'fill in the ballot: winner, speaker points and the RFD.' : 'the judge sends the ballot here.'}</p>`}
     ${canBallot ? `<div class="actions"><button class="btn ${over && !b ? 'solid' : ''}" data-px="ballot">${b ? 'Change the ballot' : 'Fill in the ballot'}</button></div>` : ''}
     <p class="note">Debaters get it in RFDs with the round’s recap.</p>`;
+  if (p === 'chat') return `<h3>Chat <span class="lbl">Aff, Neg and Judge</span></h3>
+    <div class="pxchat" id="pxChat">${(PX.chat || []).length ? PX.chat.map(c => `<div class="pxcm ${c.me ? 'me' : ''}"><b>${esc(c.by)}</b> <span class="lbl">${new Date(c.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span><p>${esc(c.x)}</p></div>`).join('') : '<p class="note">Messages here go to the debaters and the judge. Viewers don’t see them.</p>'}</div>
+    <form class="pxchatf" id="pxChatF"><input name="x" placeholder="Message" autocomplete="off" maxlength="1000"><button class="btn solid">Send</button></form>`;
   if (p === 'share') return pxShareHTML();
+  if (p === 'flow') { const mine = pxMyFlow(false), room = flows().find(x => x.share === pxShare(PX.code)), roomMine = room && mine && room.id === mine.id;
+    return `<h3>Flow</h3>
+    <p class="note">Your flow is yours: the room doesn’t share it unless you do.</p>
+    <div class="actions"><button class="btn solid" data-px="myflow">${mine ? 'Open my flow' : 'Start my flow'}</button></div>
+    ${room && !roomMine ? `<div class="pxinvite"><b>${esc(room.owner || 'Someone')} shared a flow${room.split ? ' (split)' : ''}</b><div class="actions"><button class="btn" data-px="roomflow">Open it</button></div></div>` : ''}
+    ${roomMine ? `<div class="pxinvite"><b>Your flow is shared with the room${mine.split ? ', split' : ''}</b><div class="actions"><button class="btn" data-px="unshareflow">Stop sharing</button></div></div>`
+      : `<div class="pxinvite"><b>Share my flow with the room</b><div class="actions"><button class="btn" data-px="shareflow">Together</button><button class="btn" data-px="shareflowsplit">Split</button></div><p class="note">Together: everyone edits every sheet. Split: each person flows their own sheets and sees the others’.</p></div>`}`; }
   if (p === 'settings') return `<h3>Settings</h3><div class="pxset" id="pxSet"><p class="note">Loading…</p></div>`;
   return '';
 }
 function pxPanelPaint() {
   const el = $('#pxPanel'); if (!el) return;
   if (PX.mt && PX.panel !== 'settings') pxMicTestStop();
+  if (PX.panel === 'chat' && PX.unread) { PX.unread = 0; setTimeout(renderPractice); }
   if (!PX.panel) { el.hidden = true; return; }
   el.hidden = false; el.innerHTML = `<button class="x" data-pxpanel="" aria-label="Close panel">×</button>` + pxPanelHTML();
+  if (PX.panel === 'chat') { const c = $('#pxChat'); if (c) c.scrollTop = c.scrollHeight; setTimeout(() => $('#pxChatF input')?.focus()); }
   if (PX.panel === 'settings') pxSettingsHTML().then(h => { const s = $('#pxSet'); if (s) s.innerHTML = h; });
   $$('#v-practice .pxbr [data-pxpanel]').forEach(b => b.classList.toggle('on', b.dataset.pxpanel === PX.panel));
 }
@@ -665,6 +728,7 @@ function pxScheduleHTML() {
 const pxMMSS = ms => mmss(ms / 1000);
 // a share link: name, a role (viewers just watch), Join
 function pxGuestHTML() {
+  try { if (sessionStorage.getItem('px-out-' + PX.guest.code)) return `<section class="dyp pxguestcard"><div class="hph"><b>You were removed from this practice round</b></div><p class="note">Ask the debaters for a new link if that was a mistake.</p></section>`; } catch { }
   const g = PX.guest, st = S.settings, role = g.as === 'W' ? 'W' : g.as === 'J' ? 'J' : ['A', 'N'].includes(st.pxRole) ? st.pxRole : 'A';
   return `<section class="dyp pxguestcard"><div class="hph"><b>${g.as === 'W' ? 'Watch a practice round' : g.as === 'J' ? 'Judge a practice round' : 'Join a practice round'}</b><span class="lbl">Room ${esc(pxFmtCode(g.code))}</span></div>
     <label><span class="lbl">Your name (the room sees it)</span><input id="pxName" value="${esc(st.shareName || st.userName || '')}" placeholder="Your name" autocomplete="off"></label>
@@ -736,11 +800,12 @@ function pxRoomHTML() {
       </div>
       <div class="pxbr">
         ${pxG() ? '' : `<button class="pxb flat" data-pxpanel="share" title="Share: a link for viewers, or for debaters and judges, in any browser" aria-label="Share">${PX_IC.share}</button>`}
+        ${pxChatOK() ? `<button class="pxb flat" data-pxpanel="chat" title="Chat (Aff, Neg and Judge)" aria-label="Chat">${PX_IC.chat}${PX.unread ? `<span class="pxbadge">${PX.unread}</span>` : ''}</button>` : ''}
         <button class="pxb flat" data-pxpanel="people" title="People" aria-label="People">${PX_IC.people}<span class="pxbadge">${n}</span></button>
         <button class="pxb flat" data-pxpanel="timer" title="Timer and speeches" aria-label="Timer and speeches">${PX_IC.timer}</button>
         <button class="pxb flat" data-pxpanel="docs" title="Round docs" aria-label="Round docs">${PX_IC.docs}${PX.docs.length ? `<span class="pxbadge">${PX.docs.length}</span>` : ''}</button>
         <button class="pxb flat" data-pxpanel="ballot" title="Ballot" aria-label="Ballot">${PX_IC.ballot}${st.ballot ? '<span class="pxbadge">✓</span>' : ''}</button>
-        ${pxG() ? '' : `<button class="pxb flat" data-px="flow" title="Open the shared flow" aria-label="Open the shared flow">${PX_IC.flow}</button>`}
+        ${pxG() ? '' : `<button class="pxb flat" data-px="flow" title="Flow: yours, or one shared with the room" aria-label="Flow">${PX_IC.flow}</button>`}
         <button class="pxb flat" data-pxpanel="settings" title="Settings: mic, camera, speaker, where recordings save" aria-label="Settings">${PX_IC.gear}</button>
       </div>
     </div>
@@ -770,7 +835,7 @@ function pxPaint() {
   const st = PX.st;
   let pill = $('#pxPill');
   if (!PX.code || !st) { pill && pill.remove(); return; }
-  if (!PX.fid && pxFindFlow()) pxApply(); // the room's flow arrived
+  if (!PX.fid && PX.code && pxFindFlow()) pxApply(); // a flow someone shared arrived
   const F = pxF(), tm = st.tm, prep = tm && tm.k !== 'speech', left = prep ? pxLeft(tm) : st.cur >= F.speeches.length ? 0 : pxLeft(tm && tm.k === 'speech' ? tm : null);
   const label = prep ? (F.sides || ['Aff', 'Neg'])[tm.k === 'A' ? 0 : 1] + ' prep' : (pxSpeech() || ['Round over'])[0];
   // a minute left and time's up beep here too (flow.js's beeps; off with the Flow sound setting)
@@ -802,7 +867,7 @@ function pxSideBy(view) {
   if (!PX.local && !PX.listen) return toast('Join the call first (mic or camera), then open it side by side');
   if (S.settings.pxDock === false) { delete S.settings.pxDock; save(); }
   PX.miniMin = false;
-  if (view === 'flow') { if (!pxFlow()) return toast('The room’s flow hasn’t arrived yet'); ui.flowId = PX.fid; ui.sheetId = null; }
+  if (view === 'flow') { ui.flowId = (pxFlow() || pxMyFlow(true)).id; ui.sheetId = null; }
   go(view);
 }
 function pxMiniPaint(time, low) {
@@ -845,6 +910,13 @@ function pxMiniPaint(time, low) {
   $('.pxmb', w).innerHTML = PX.local ? `<button class="pxb ${PX.mute ? 'off' : ''}" data-m="mic" title="${PX.mute ? 'Turn on microphone' : 'Turn off microphone'}">${PX.mute ? PX_IC.micoff : PX_IC.mic}</button>${vid ? `<button class="pxb ${PX.cam ? '' : 'off'}" data-m="cam" title="${PX.cam ? 'Turn off camera' : 'Turn on camera'}">${PX.cam ? PX_IC.cam : PX_IC.camoff}</button>` : ''}` : '';
 }
 setInterval(pxPaint, 250);
+setInterval(() => {
+  if (!PX.code || !PX.st) return;
+  shareSend(pxShare(PX.code), { t: 'pxhb' });
+  for (const [id, p] of Object.entries(PX.people)) if (p.hb && Date.now() - p.seen > 16000) pxGone(id); // p.hb: only peers new enough to send the heartbeat
+}, 5000);
+// closing the tab or the app: tell the room right away (the heartbeat covers it if this doesn't get out in time)
+addEventListener('pagehide', () => { if (PX.code) shareSend(pxShare(PX.code), { t: 'pxbye' }); });
 
 document.addEventListener('click', e => {
   const v = e.target.closest('#v-practice'); if (!v) return;
@@ -862,6 +934,8 @@ document.addEventListener('click', e => {
   const pn = e.target.closest('[data-pxpanel]'); if (pn) { PX.panel = pn.dataset.pxpanel === PX.panel ? '' : pn.dataset.pxpanel; return pxPanelPaint(); }
   const dc = e.target.closest('[data-pxdoc]'); if (dc) return pxDocOpen(dc.dataset.pxdoc);
   const ds = e.target.closest('[data-pxdocsave]'); if (ds) return pxDocSave(ds.dataset.pxdocsave);
+  const lk = e.target.closest('[data-seg=pxlock] button'); if (lk && PX.role === 'J') { pxSet(st => { st.locked = lk.dataset.v === 'locked'; }); toast(PX.st.locked ? 'Room locked: no new spectators can join' : 'Spectators can join again'); return pxPanelPaint(); }
+  const kk = e.target.closest('[data-pxkick]'); if (kk) return pxKick(kk.dataset.pxkick);
   const dd = e.target.closest('[data-pxdocdel]'); if (dd) return pxDocDel(dd.dataset.pxdocdel);
   const so = e.target.closest('[data-seg=pxsounds] button'); if (so) { st.pxSounds = so.dataset.v !== 'off'; save(); if (st.pxSounds) pxChime(true); return; }
   const mr = e.target.closest('[data-seg=pxmirror] button'); if (mr) { st.pxMirror = mr.dataset.v !== 'off'; save(); return pxTiles(); }
@@ -874,7 +948,11 @@ document.addEventListener('click', e => {
   if (px === 'join') return pxJoin($('#pxCode').value, segVal($('[data-seg=pxrole2]', v)) || 'A');
   if (px === 'leave') return pxLeave();
   if (px === 'copy') return navigator.clipboard.writeText(pxFmtCode(PX.code)).then(() => toast('Room code copied'), () => toast(pxFmtCode(PX.code)));
-  if (px === 'flow') { if (pxFlow()) { ui.flowId = PX.fid; ui.sheetId = null; go('flow'); } return; }
+  if (px === 'flow') { PX.panel = PX.panel === 'flow' ? '' : 'flow'; return pxPanelPaint(); }
+  if (px === 'myflow') return pxOpenFlow(pxMyFlow(true));
+  if (px === 'roomflow') return pxOpenFlow(flows().find(x => x.share === pxShare(PX.code)));
+  if (px === 'shareflow' || px === 'shareflowsplit') return pxShareFlow(px === 'shareflowsplit');
+  if (px === 'unshareflow') return pxUnshareFlow();
   if (px === 'ballot') return pxBallotForm();
   if (px === 'mic') {
     if (!PX.local) return pxCallJoin(false);
@@ -908,7 +986,9 @@ document.addEventListener('change', e => {
   if (t.matches('[data-pxdev]')) { const k = t.dataset.pxdev; if (k === 'out') { S.settings.pxSpeaker = t.value; save(); $$('#pxTiles .pxtile:not(.me) video').forEach(v => v.setSinkId && v.setSinkId(t.value).catch(() => { })); return; } return pxSwitch(k, t.value); }
   if (t.matches('[data-pxname]')) { S.settings.shareName = t.value.trim(); save(); pxMe(false); pxTiles(); }
 });
-document.addEventListener('submit', e => { if (e.target.id === 'pxSchedF') { e.preventDefault(); pxSchedule(e.target); } });
+document.addEventListener('submit', e => {
+  if (e.target.id === 'pxChatF') { e.preventDefault(); const x = e.target.x.value.trim(); if (!x || !pxChatOK()) return;
+    shareSend(pxShare(PX.code), { t: 'pxchat', x }); (PX.chat = PX.chat || []).push({ by: shareName(), x, at: Date.now(), me: true }); e.target.x.value = ''; return pxPanelPaint(); } if (e.target.id === 'pxSchedF') { e.preventDefault(); pxSchedule(e.target); } });
 // a link from an invite (podium://practice/CODE in the app, join.html → app/#practice=CODE in the browser): open the room's
 // code on the Join card, ready to pick a role and join
 function pxFromLink(h) {
