@@ -376,8 +376,8 @@ function dropboxDirs() {
 function flowFolder() {
   const st = readJSONSync(STATE_FILE), custom = st.settings && st.settings.flowFolder;
   if (custom) return { dir: custom, base: custom, custom: true, ok: (() => { try { return fs.statSync(custom).isDirectory(); } catch { return false; } })() };
-  const db = dropboxDirs()[0];
-  return db ? { dir: path.join(db, 'Debate Desk', 'Flows'), base: db, custom: false, ok: true } : { dir: '', base: '', custom: false, ok: false };
+  const dir = path.join(PODIUM_HOME(), 'Flows'); // Documents/Podium/Flows
+  return { dir, base: PODIUM_HOME(), custom: false, ok: true };
 }
 
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -895,6 +895,10 @@ async function handleApi(req, res, u) {
     return send(res, 200, { ok: true, shim, dock });
   }
 
+  if (p === '/api/flows/pick' && m === 'POST') { // Choose… for the flows folder: saved as settings.flowFolder by the page
+    const d = await pickFolder('Choose a folder for your saved flows');
+    return send(res, 200, d ? { dir: path.resolve(d) } : { cancelled: true });
+  }
   if (p === '/api/flows/folder') {
     const f = flowFolder();
     return send(res, 200, { ...f, detected: dropboxDirs() });
@@ -914,7 +918,7 @@ async function handleApi(req, res, u) {
     const file = path.join(dir, safeFileName(flow.name));
     if (path.dirname(file) !== dir) return send(res, 400, { error: 'Bad file name' });
     fs.writeFileSync(file, buf);
-    return send(res, 200, { ok: true, path: file, where: f.custom ? f.dir : path.join('Dropbox', 'Debate Desk', 'Flows') });
+    return send(res, 200, { ok: true, path: file, where: f.custom ? f.dir : path.join('Documents', 'Podium', 'Flows') });
   }
 
   if (p === '/api/google/credentials' && m === 'POST') { // the OAuth client JSON Google gave you, picked in the setup drawer
@@ -2815,18 +2819,39 @@ async function sttApi(req, res, p, m) {
 const REC_CONF = path.join(DATA, 'recorder.json');
 const REC_EXT = ['.mp4', '.webm', '.m4a', '.ogg', '.mov'];
 const REC_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.mov': 'video/quicktime' };
-const recDefault = () => homeP(process.platform === 'darwin' ? 'Movies' : 'Videos', 'Podium Recordings');
+// Podium's own folder, Documents/Podium, with Drills (Drills → Record), Recordings (practice rounds) and Flows. Each page
+// can point its part somewhere else.
+const PODIUM_HOME = () => homeP('Documents', 'Podium');
+const recDefault = () => path.join(PODIUM_HOME(), 'Drills');
+const roundDefault = () => path.join(PODIUM_HOME(), 'Recordings');
+const OLD_REC = () => homeP(process.platform === 'darwin' ? 'Movies' : 'Videos', 'Podium Recordings');
+// Once: drill recordings from before the Podium folder move into Documents/Podium/Drills (same names, so notes and marks
+// stay attached). If they can't be moved, Drills keeps using the old folder.
+function recMigrate() {
+  const conf = readJSON(REC_CONF, {}) || {};
+  if (conf.moved || conf.dir) return;
+  conf.moved = 1;
+  try {
+    const old = OLD_REC(), files = fs.existsSync(old) ? fs.readdirSync(old).filter(n => !n.startsWith('.') && REC_EXT.includes(path.extname(n).toLowerCase())) : [];
+    if (files.length) { fs.mkdirSync(recDefault(), { recursive: true }); for (const n of files) if (!fs.existsSync(path.join(recDefault(), n))) fs.renameSync(path.join(old, n), path.join(recDefault(), n)); }
+  } catch { conf.dir = OLD_REC(); }
+  writeJSON(REC_CONF, conf);
+}
 const recDir = () => { const d = (readJSON(REC_CONF, {}) || {}).dir; return d && path.isAbsolute(d) ? d : recDefault(); };
+const roundDir = () => { const d = (readJSON(REC_CONF, {}) || {}).roundDir; return d && path.isAbsolute(d) ? d : roundDefault(); };
+const recDirFor = kind => kind === 'round' ? roundDir() : recDir();
 const recSafe = n => path.basename(String(n || '')).replace(/[^\w .,()'\-]+/g, '_').replace(/^\.+/, '').slice(0, 140).trim();
 // The team folder: a folder you and your partner share through Dropbox, Google Drive or OneDrive. Recordings you
 // share are copied into it; your cloud app moves the file, team sync (team.js) tells your partner what it is.
 const recTeamDir = () => { const d = (readJSON(REC_CONF, {}) || {}).teamDir; return d && path.isAbsolute(d) ? d : ''; };
 function recFile(name, team) {
-  const dir = team ? recTeamDir() : recDir(), n = recSafe(name);
-  if (!dir) return null;
+  const n = recSafe(name);
   if (!n || !REC_EXT.includes(path.extname(n).toLowerCase())) return null;
-  const f = path.join(dir, n);
-  return path.dirname(f) === dir ? f : null;
+  // a recording lives in the Drills folder or the practice round Recordings folder
+  const dirs = team ? [recTeamDir()] : [recDir(), roundDir()];
+  for (const dir of dirs.filter(Boolean)) { const f = path.join(dir, n); if (path.dirname(f) === dir && fs.existsSync(f)) return f; }
+  const f = dirs[0] && path.join(dirs[0], n);
+  return f && path.dirname(f) === dirs[0] ? f : null;
 }
 function recList(team) {
   const dir = team ? recTeamDir() : recDir(); let items = [];
@@ -2845,12 +2870,13 @@ function recList(team) {
   } catch { }
   // deleted recordings wait a day in .deleted (for Undo), then go for good
   try { const bin = path.join(dir, '.deleted'); for (const n of fs.readdirSync(bin)) { const f = path.join(bin, n); if (Date.now() - fs.statSync(f).mtimeMs > 864e5) fs.rmSync(f, { force: true }); } } catch { }
-  try {
-    items = fs.readdirSync(dir).filter(n => REC_EXT.includes(path.extname(n).toLowerCase()) && !n.startsWith('.'))
-      .map(n => { try { const st = fs.statSync(path.join(dir, n)); return st.isFile() ? { name: n, size: st.size, at: st.mtimeMs, audio: /\.(m4a|ogg)$/i.test(n) } : null; } catch { return null; } })
-      .filter(Boolean).sort((a, b) => b.at - a.at);
-  } catch { }
-  return team ? { dir, same: path.resolve(dir) === path.resolve(recDir()), items } : { dir, custom: dir !== recDefault(), items };
+  const read = (d, round) => { try { return fs.readdirSync(d).filter(n => REC_EXT.includes(path.extname(n).toLowerCase()) && !n.startsWith('.'))
+      .map(n => { try { const st = fs.statSync(path.join(d, n)); return st.isFile() ? { name: n, size: st.size, at: st.mtimeMs, audio: /\.(m4a|ogg)$/i.test(n), ...(round ? { round: true } : {}) } : null; } catch { return null; } })
+      .filter(Boolean); } catch { return []; } };
+  items = read(dir, false);
+  if (!team && path.resolve(roundDir()) !== path.resolve(dir)) { const have = new Set(items.map(x => x.name)); items.push(...read(roundDir(), true).filter(x => !have.has(x.name))); }
+  items.sort((a, b) => b.at - a.at);
+  return team ? { dir, same: path.resolve(dir) === path.resolve(recDir()), items } : { dir, custom: dir !== recDefault(), roundDir: roundDir(), roundCustom: roundDir() !== roundDefault(), home: PODIUM_HOME(), items };
 }
 function recReveal(f, isDir) {
   if (process.platform === 'darwin') execFile('open', isDir ? [f] : ['-R', f]);
@@ -2858,6 +2884,7 @@ function recReveal(f, isDir) {
   else execFile('xdg-open', [isDir ? f : path.dirname(f)]);
 }
 async function recApi(req, res, u, p, m) {
+  recMigrate();
   if (p === '/api/rec/list' && m === 'GET') return send(res, 200, recList());
   if (p === '/api/rec/team' && m === 'GET') return send(res, 200, recList(true));
   if (p === '/api/rec/team-folder' && m === 'POST') {
@@ -2916,7 +2943,7 @@ async function recApi(req, res, u, p, m) {
   if (p === '/api/rec/part' && m === 'POST') {
     const id = String(u.searchParams.get('id') || ''), ext = String(u.searchParams.get('ext') || '').toLowerCase();
     if (!/^[a-z0-9]{8,32}$/.test(id) || !REC_EXT.includes('.' + ext)) return send(res, 400, { error: 'Bad recording' });
-    const dir = recDir(); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
+    const dir = recDirFor(u.searchParams.get('kind')); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
     const f = path.join(dir, `.rec-${id}.${ext}.part`);
     try { const st = fs.existsSync(f) && fs.statSync(f); if (st && st.size > 4e9) return send(res, 200, { error: 'That recording is over 4 GB' }); } catch { }
     return new Promise(done => {
@@ -2929,7 +2956,7 @@ async function recApi(req, res, u, p, m) {
     });
   }
   if (p === '/api/rec/finish' && m === 'POST') {
-    const b = await readBody(req), id = String(b.id || ''), ext = String(b.ext || '').toLowerCase(), dir = recDir();
+    const b = await readBody(req), id = String(b.id || ''), ext = String(b.ext || '').toLowerCase(), dir = recDirFor(b.kind);
     if (!/^[a-z0-9]{8,32}$/.test(id) || !REC_EXT.includes('.' + ext)) return send(res, 400, { error: 'Bad recording' });
     const part = path.join(dir, `.rec-${id}.${ext}.part`);
     let size = 0; try { size = fs.statSync(part).size; } catch { return send(res, 200, { error: 'The recording’s file isn’t there' }); }
@@ -2942,7 +2969,7 @@ async function recApi(req, res, u, p, m) {
   }
   if (p === '/api/rec/save' && m === 'POST') {
     // the body is the recording itself, streamed to disk
-    const dir = recDir(); let n = recSafe(u.searchParams.get('name'));
+    const dir = recDirFor(u.searchParams.get('kind')); let n = recSafe(u.searchParams.get('name'));
     if (!n || !REC_EXT.includes(path.extname(n).toLowerCase())) return send(res, 400, { error: 'Bad file name' });
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
     const ext = path.extname(n), base = n.slice(0, -ext.length);
@@ -2969,13 +2996,14 @@ async function recApi(req, res, u, p, m) {
     // into a hidden .deleted folder first, so the page can offer Undo
     const f = recFile((await readBody(req)).name);
     if (!f || !fs.existsSync(f)) return send(res, 200, { error: 'That recording isn’t there any more' });
-    const bin = path.join(recDir(), '.deleted');
+    const bin = path.join(path.dirname(f), '.deleted');
     try { fs.mkdirSync(bin, { recursive: true }); const to = path.join(bin, path.basename(f)); fs.rmSync(to, { force: true }); fs.renameSync(f, to); const t = new Date(); fs.utimesSync(to, t, t); } catch (e) { return send(res, 200, { error: e.message }); }
     return send(res, 200, { ok: true });
   }
   if (p === '/api/rec/undelete' && m === 'POST') {
-    const f = recFile((await readBody(req)).name), from = f && path.join(recDir(), '.deleted', path.basename(f));
-    if (!from || !fs.existsSync(from) || fs.existsSync(f)) return send(res, 200, { error: 'Couldn’t put it back' });
+    const n = recSafe((await readBody(req)).name), dir = [recDir(), roundDir()].find(d => n && fs.existsSync(path.join(d, '.deleted', n)));
+    const f = dir && path.join(dir, n), from = dir && path.join(dir, '.deleted', n);
+    if (!from || path.dirname(f) !== dir || fs.existsSync(f)) return send(res, 200, { error: 'Couldn’t put it back' });
     try { fs.renameSync(from, f); } catch (e) { return send(res, 200, { error: e.message }); }
     return send(res, 200, { ok: true });
   }
@@ -3006,10 +3034,11 @@ async function recApi(req, res, u, p, m) {
   if (p === '/api/rec/folder' && m === 'POST') {
     const b = await readBody(req);
     const conf = readJSON(REC_CONF, {}) || {};
-    if (b.reset) { delete conf.dir; writeJSON(REC_CONF, conf); return send(res, 200, recList()); }
-    const d = await pickFolder('Choose a folder for your speech recordings');
+    const key = b.kind === 'round' ? 'roundDir' : 'dir';
+    if (b.reset) { delete conf[key]; writeJSON(REC_CONF, conf); return send(res, 200, recList()); }
+    const d = await pickFolder(b.kind === 'round' ? 'Choose a folder for your practice round recordings' : 'Choose a folder for your speech recordings');
     if (!d) return send(res, 200, { cancelled: true });
-    writeJSON(REC_CONF, { ...conf, dir: path.resolve(d) });
+    writeJSON(REC_CONF, { ...conf, [key]: path.resolve(d) });
     return send(res, 200, recList());
   }
   return send(res, 404, { error: 'Not found' });

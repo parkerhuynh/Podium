@@ -12,7 +12,7 @@
 VIEWS.push('practice');
 ICONS.practice = '<rect x="3" y="4" width="18" height="12" rx="1"/><circle cx="9" cy="9" r="2"/><circle cx="15" cy="9" r="2"/><path d="M6 14c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M12 14c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M8 20h8M12 16v4"/>';
 
-const PX = { code: null, role: '', st: null, v: 0, people: {}, fid: null, local: null, cam: false, mute: false, pcs: {}, remote: {}, rec: null, told: {}, joinT: 0, last: null };
+const PX = { code: null, role: '', st: null, v: 0, people: {}, fid: null, local: null, cam: false, mute: false, pcs: {}, remote: {}, rec: null, told: {}, joinT: 0, last: null, panel: 'people', docs: [] };
 const PX_ROLES = [['A', 'Aff'], ['N', 'Neg'], ['J', 'Judge'], ['W', 'Watch']];
 const PX_ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }];
 const pxRounds = () => (S.practice = Array.isArray(S.practice) ? S.practice : []);
@@ -26,7 +26,7 @@ const pxRec = () => PX.code && PX.st ? pxRounds().find(r => r.code === PX.code &
 const pxSpeech = i => pxF().speeches[i == null ? (PX.st ? PX.st.cur : 0) : i];
 // who's here: you plus everyone the relay has heard from lately
 function pxPeople() {
-  const here = SH.peers[pxShare(PX.code)] || {}, out = [{ id: SHARE_ME, name: shareName(), role: PX.role, call: !!PX.local, me: true }];
+  const here = SH.peers[pxShare(PX.code)] || {}, out = [{ id: SHARE_ME, name: shareName(), role: PX.role, call: !!PX.local, cam: !!PX.local && PX.cam, mute: PX.mute, me: true }];
   for (const [id, p] of Object.entries(PX.people)) if (here[id]) out.push({ id, ...p });
   return out;
 }
@@ -86,11 +86,11 @@ function practiceMsg(code, m) {
   if (!PX.code || code !== pxShare(PX.code)) return false;
   const known = !!PX.people[m.c];
   if (m.t === 'bye') { pxHangup(m.c); delete PX.people[m.c]; pxPaint(); return false; }
-  if (m.t === 'hello') { if (PX.st) shareSend(code, { t: 'pxs', st: PX.st, v: PX.v }); pxMe(false); return false; }
+  if (m.t === 'hello') { if (PX.st) shareSend(code, { t: 'pxs', st: PX.st, v: PX.v }); pxMe(false); for (const d of PX.docs) if (d.mine) shareSend(code, { t: 'pxdoc', doc: pxDocOut(d) }); return false; }
   if (!known && m.t !== 'pxme' && m.t !== 'here') pxMe(true);
   if (m.t === 'pxme') {
     const was = PX.people[m.c];
-    PX.people[m.c] = { name: m.n || 'Someone', role: m.role || 'W', call: !!m.call };
+    PX.people[m.c] = { name: m.n || 'Someone', role: m.role || 'W', call: !!m.call, cam: !!m.cam, mute: !!m.mute };
     if (!was) toast(`${m.n || 'Someone'} joined the practice round as ${pxRoleName(m.role).toLowerCase()}`);
     if (m.ask) pxMe(false);
     if (!m.call) pxHangup(m.c); else pxCallCheck();
@@ -103,9 +103,10 @@ function practiceMsg(code, m) {
     pxApply(); return true;
   }
   if (m.t === 'pxrtc') { if (m.to === SHARE_ME) pxSignal(m.c, m); return true; }
+  if (m.t === 'pxdoc') { pxDocIn(m.doc); return true; }
   return m.t.startsWith('px');
 }
-function pxMe(ask) { if (PX.code) shareSend(pxShare(PX.code), { t: 'pxme', role: PX.role, call: !!PX.local, ...(ask ? { ask: 1 } : {}) }); }
+function pxMe(ask) { if (PX.code) shareSend(pxShare(PX.code), { t: 'pxme', role: PX.role, call: !!PX.local, cam: !!PX.local && PX.cam, mute: PX.mute, ...(ask ? { ask: 1 } : {}) }); }
 function pxFindFlow() { const f = flows().find(x => x.share === pxShare(PX.code)); if (f) PX.fid = f.id; return f; }
 
 /* ---------- starting, joining and leaving ---------- */
@@ -144,7 +145,8 @@ async function pxLeave(quiet) {
   if (f) { delete f.share; delete SH.shadow[f.id]; }
   for (const x of flows()) if (x.share === share) delete x.share;
   shareSend(share, { t: 'bye' }); SH.codes.delete(share);
-  Object.assign(PX, { code: null, role: '', st: null, v: 0, people: {}, fid: null });
+  Object.assign(PX, { code: null, role: '', st: null, v: 0, people: {}, fid: null, docs: [] });
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => { });
   pxRemember(); save();
   $('#pxPill')?.remove();
   if (!quiet) toast('You left the practice round. It’s saved under Past practice rounds');
@@ -158,7 +160,8 @@ async function pxLeave(quiet) {
 async function pxMedia(video) {
   const br = typeof recBridge === 'function' && recBridge();
   if (br) { try { const st = await br.ask(video ? ['microphone', 'camera'] : ['microphone']); if (st && st.platform === 'darwin' && (st.microphone === 'denied' || st.microphone === 'restricted')) throw Object.assign(new Error('macOS has the microphone turned off for Podium'), { name: 'NotAllowedError' }); } catch (e) { if (e.name === 'NotAllowedError') throw e; } }
-  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: video ? { width: { ideal: 640 }, height: { ideal: 360 } } : false });
+  const st = S.settings;
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(st.pxMic ? { deviceId: { ideal: st.pxMic } } : {}) }, video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, ...(st.pxCam ? { deviceId: { ideal: st.pxCam } } : {}) } : false });
 }
 async function pxCallJoin(video) {
   if (!navigator.mediaDevices || !window.RTCPeerConnection) return toast('This browser can’t make calls. Use the Podium app, Chrome or Edge');
@@ -203,17 +206,138 @@ async function pxSignal(from, m) {
   } catch (e) { console.warn('call', e); }
 }
 function pxHangup(id) { const en = PX.pcs[id]; if (en) try { en.pc.close(); } catch { } delete PX.pcs[id]; delete PX.remote[id]; pxTiles(); }
+// Everyone in the room gets a tile, like a Meet call: their camera when it's on, otherwise a circle with their initial.
+// The <video> stays even with the camera off, because it also plays their sound.
 function pxTiles() {
   const g = $('#pxTiles'); if (!g) return;
-  const tiles = [];
-  if (PX.local) tiles.push({ id: 'me', name: shareName() + ' (you)', s: PX.local, me: true });
-  for (const p of pxPeople()) if (!p.me && p.call) tiles.push({ id: p.id, name: p.name, s: PX.remote[p.id], state: (PX.pcs[p.id] || {}).state });
-  const sig = tiles.map(t => t.id + (t.s ? t.s.id : '') + (t.state || '')).join('|') + PX.cam;
+  const tiles = pxPeople().map(p => ({ ...p, s: p.me ? PX.local : PX.remote[p.id], state: (PX.pcs[p.id] || {}).state }));
+  const sig = tiles.map(t => [t.id, t.s ? t.s.id : '', t.state || '', t.cam, t.mute, t.call, t.role, t.name].join(':')).join('|') + (S.settings.pxMirror === false);
+  g.dataset.n = Math.min(tiles.length, 9);
   if (g.dataset.sig === sig) return; g.dataset.sig = sig;
-  g.innerHTML = tiles.length ? tiles.map(t => `<figure class="pxtile ${t.me ? 'me' : ''}" data-tile="${esc(t.id)}"><video autoplay playsinline ${t.me ? 'muted' : ''}></video><figcaption>${esc(t.name)}${!t.me && !t.s ? ` · ${t.state === 'failed' ? 'couldn’t connect' : 'connecting…'}` : ''}</figcaption></figure>`).join('') : '<p class="note">No one is on the call yet. Join with your mic (and camera) to talk; or use Zoom or Discord and keep Podium for the flow, timer and ballot.</p>';
-  for (const t of tiles) { const v = $(`[data-tile="${CSS.escape(t.id)}"] video`, g); if (v && t.s) { v.srcObject = t.s; v.play().catch(() => { }); } }
+  const hue = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 360; };
+  g.innerHTML = tiles.map(t => `<figure class="pxtile ${t.me ? 'me' : ''} ${t.cam && t.s ? 'cam' : ''} ${t.me && S.settings.pxMirror === false ? 'nomirror' : ''}" data-tile="${esc(t.id)}">
+      <video autoplay playsinline ${t.me ? 'muted' : ''}></video>
+      <span class="pxav" style="--h:${hue(t.id)}" aria-hidden="true">${esc((t.name || '?').trim().charAt(0).toUpperCase())}</span>
+      <figcaption>${t.mute || !t.call ? `<i class="pxmuted" title="${t.call ? 'Muted' : 'Not on the call'}">${PX_IC.micoff}</i>` : ''}${esc(t.name)}${t.me ? ' (you)' : ''} <span class="pxrole r${t.role}">${esc(pxRoleName(t.role))}</span>${!t.me && t.call && PX.local && !t.s ? ` · ${t.state === 'failed' ? 'couldn’t connect' : 'connecting…'}` : ''}</figcaption></figure>`).join('');
+  for (const t of tiles) { const v = $(`[data-tile="${CSS.escape(t.id)}"] video`, g); if (v && t.s) { v.srcObject = t.s; if (!t.me && S.settings.pxSpeaker && v.setSinkId) v.setSinkId(S.settings.pxSpeaker).catch(() => { }); v.play().catch(() => { }); } }
+}
+// switch the mic or camera mid-call without dropping it
+async function pxSwitch(kind, id) {
+  S.settings[kind === 'audio' ? 'pxMic' : 'pxCam'] = id; save();
+  if (!PX.local) return;
+  const old = PX.local.getTracks().find(t => t.kind === kind); if (!old) return;
+  let nt; try { nt = (await navigator.mediaDevices.getUserMedia({ [kind]: { deviceId: { exact: id } } })).getTracks()[0]; } catch (e) { return toast('Couldn’t switch: ' + (e.message || e.name)); }
+  nt.enabled = old.enabled; PX.local.removeTrack(old); PX.local.addTrack(nt); old.stop();
+  for (const en of Object.values(PX.pcs)) { const snd = en.pc.getSenders().find(x => x.track === old || (x.track && x.track.kind === kind)); if (snd) snd.replaceTrack(nt).catch(() => { }); }
+  if (PX.rec && kind === 'audio') pxRecMix(new MediaStream([nt]));
+  PX.local = new MediaStream(PX.local.getTracks()); // a new id, so the tile picks up the new camera
+  pxTiles();
 }
 
+/* ---------- round docs: upload a speech doc and everyone in the room gets it ---------- */
+// The file goes through the same encrypted relay in pieces; whoever shared it hands it to people who join later.
+const PX_DOC_MAX = 8e6;
+const pxDocOut = d => ({ id: d.id, name: d.name, by: d.by, size: d.size, type: d.type, data: d.data });
+function pxDocIn(d) {
+  if (!d || !d.id || PX.docs.some(x => x.id === d.id) || typeof d.data !== 'string' || d.data.length > PX_DOC_MAX * 1.4) return;
+  PX.docs.push({ ...d, name: String(d.name || 'Doc').slice(0, 140) });
+  toast(`${d.by || 'Someone'} shared ${d.name}`);
+  if (ui.view === 'practice') renderPractice();
+}
+function pxDocUpload(files) {
+  for (const file of files) {
+    if (file.size > PX_DOC_MAX) { toast(`${file.name} is too big (8 MB at most)`); continue; }
+    const fr = new FileReader();
+    fr.onload = () => {
+      const d = { id: uid(), name: file.name, by: shareName(), size: file.size, type: file.type, data: String(fr.result).split(',')[1] || '', mine: true };
+      PX.docs.push(d); shareSend(pxShare(PX.code), { t: 'pxdoc', doc: pxDocOut(d) });
+      toast('Shared ' + file.name + ' with the room'); PX.panel = 'docs'; renderPractice();
+    };
+    fr.readAsDataURL(file);
+  }
+}
+const pxDocFile = d => new File([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))], d.name, { type: d.type || 'application/octet-stream' });
+function pxDocOpen(id) {
+  const d = PX.docs.find(x => x.id === id); if (!d) return;
+  if (/\.(docx|pdf|txt|md)$/i.test(d.name) && typeof cxOpenFile === 'function' && pageOn('cut')) { go('cut'); return cxOpenFile(pxDocFile(d)); }
+  pxDocSave(id);
+}
+function pxDocSave(id) {
+  const d = PX.docs.find(x => x.id === id); if (!d) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(pxDocFile(d)); a.download = d.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ---------- call settings: mic, camera, speaker, recordings folder ---------- */
+async function pxSettingsHTML() {
+  let devs = []; try { devs = await navigator.mediaDevices.enumerateDevices(); } catch { }
+  const st = S.settings, cur = k => PX.local && (PX.local.getTracks().find(t => t.kind === k) || { getSettings: () => ({}) }).getSettings().deviceId;
+  const pick = (kind, attr, val) => { const xs = devs.filter(d => d.kind === kind); return xs.length ? `<select ${attr}>${xs.map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === val ? 'selected' : ''}>${esc(d.label || (kind === 'audioinput' ? 'Microphone ' : kind === 'videoinput' ? 'Camera ' : 'Speaker ') + (i + 1))}</option>`).join('')}</select>` : '<p class="note">None found (or Podium isn’t allowed to see them yet: join the call first).</p>'; };
+  let rl = null; try { rl = await api('GET', '/api/rec/list'); } catch { }
+  return `<label><span class="lbl">Microphone</span>${pick('audioinput', 'data-pxdev="audio"', cur('audio') || st.pxMic)}</label>
+    <label><span class="lbl">Camera</span>${pick('videoinput', 'data-pxdev="video"', cur('video') || st.pxCam)}</label>
+    ${'setSinkId' in HTMLMediaElement.prototype ? `<label><span class="lbl">Speaker</span>${pick('audiooutput', 'data-pxdev="out"', st.pxSpeaker)}</label>` : ''}
+    <label><span class="lbl">Your video</span>${seg('pxmirror', [['on', 'Mirrored'], ['off', 'As others see it']], st.pxMirror === false ? 'off' : 'on')}</label>
+    <label><span class="lbl">Your name</span><input data-pxname value="${esc(st.shareName || '')}" placeholder="Your name"></label>
+    ${rl && rl.roundDir ? `<div><div class="lbl h">Round recordings save to</div><code class="pxpath">${esc(rl.roundDir)}</code>
+      <div class="actions"><button class="btn" data-px="recdir">Change…</button>${rl.roundCustom ? '<button class="btn" data-px="recdirreset">Use Podium’s Recordings folder</button>' : ''}</div>
+      <p class="note">Podium’s folder is ${esc(rl.home || 'Documents › Podium')}: Drills, Recordings and Flows. Drills and Flow each have their own Change… too.</p></div>` : ''}`;
+}
+
+/* ---------- the room: a big call like Google Meet, with a button bar and side panels ---------- */
+const PX_IC = {
+  mic: '<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  micoff: '<svg viewBox="0 0 24 24"><path d="M15 9.3V6a3 3 0 0 0-5.8-1M9 9v2a3 3 0 0 0 4.5 2.6M5 11a7 7 0 0 0 11.2 5.6M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18"/></svg>',
+  cam: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>',
+  camoff: '<svg viewBox="0 0 24 24"><path d="M16 10l5-3v10l-5-3M9 6h5a2 2 0 0 1 2 2v5M16 16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M3 3l18 18"/></svg>',
+  rec: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
+  full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  exitfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
+  end: '<svg viewBox="0 0 24 24"><path d="M3 14.5c5-4.7 13-4.7 18 0l-2.4 2.4-3.6-1.6v-2.6a12 12 0 0 0-6 0v2.6l-3.6 1.6z" fill="currentColor"/></svg>',
+  people: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.4.2 4 1.8 4.5 4.3"/></svg>',
+  timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>',
+  docs: '<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>',
+  flow: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/><path d="M9 4v16M15 4v16M3 10h18"/></svg>',
+  ballot: '<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M8.5 13l2 2 4-4.5"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
+};
+const pxBtn = (px, ic, label, cls = '', extra = '') => `<button class="pxb ${cls}" data-px="${px}" title="${esc(label)}" aria-label="${esc(label)}" ${extra}>${PX_IC[ic]}</button>`;
+function pxPanelHTML() {
+  const st = PX.st, F = pxF(), SN = F.sides || ['Aff', 'Neg'], tm = st.tm, over = st.cur >= F.speeches.length, ppl = pxPeople(), b = st.ballot, f = pxFlow();
+  const canBallot = PX.role === 'J' || PX.role === 'W' || !ppl.some(p => p.role === 'J');
+  const p = PX.panel;
+  if (p === 'people') return `<h3>People <span class="lbl">${ppl.length}</span></h3>
+    <div class="pxinvite"><span class="lbl">Room code</span><b class="pxcode">${esc(pxFmtCode(PX.code))}</b><button class="btn" data-px="copy">Copy code</button></div>
+    <ul class="pxplist">${ppl.map(p => `<li><span class="pxrole r${p.role}">${esc(pxRoleName(p.role))}</span> <span class="grow">${esc(p.name)}${p.me ? ' <span class="lbl">you</span>' : ''}</span>${p.call ? `<i class="pxmini">${p.mute ? PX_IC.micoff : PX_IC.mic}</i>` : ''}</li>`).join('')}</ul>
+    <label><span class="lbl">You are</span>${seg('pxme', PX_ROLES, PX.role)}</label>`;
+  if (p === 'timer') return `<h3>Timer</h3>
+    <div class="spchips pxchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === st.cur ? 'on' : i < st.cur ? 'done' : ''}" data-pxsp="${i}" title="${esc(n)} · ${m} min">${esc(n.replace('CX of ', 'CX '))}</button>`).join('')}<button class="spc end ${over ? 'on' : ''}" data-pxsp="${F.speeches.length}">Round over</button></div>
+    <div class="actions"><button class="btn solid" data-pxa="go" ${over ? 'disabled' : ''}>${tm && tm.k === 'speech' && tm.run ? 'Pause' : 'Start'} <kbd>Space</kbd></button><button class="btn" data-pxa="reset">Reset</button><button class="btn" data-pxa="back">‹ Back</button><button class="btn" data-pxa="next">Next ›</button></div>
+    ${F.prep ? `<div class="actions"><button class="btn dyprep ${tm && tm.k === 'A' && tm.run ? 'on' : ''}" data-pxa="A">${esc(SN[0])} prep <b id="pxPrepA">${pxMMSS(pxPrep('A'))}</b></button><button class="btn dyprep ${tm && tm.k === 'N' && tm.run ? 'on' : ''}" data-pxa="N">${esc(SN[1])} prep <b id="pxPrepN">${pxMMSS(pxPrep('N'))}</b></button></div>` : ''}
+    <p class="note">Anyone in the room can run the clock, and everyone’s runs with it. The shared flow follows the speech.</p>
+    <div class="actions"><button class="btn" data-px="flow" ${f ? '' : 'disabled'}>Open the shared flow</button></div>`;
+  if (p === 'docs') return `<h3>Round docs <span class="lbl">${PX.docs.length || ''}</span></h3>
+    <label class="btn solid pxupload">${PX_IC.up} Upload round docs<input type="file" id="pxDocIn" accept=".docx,.doc,.pdf,.txt,.md,.rtf" multiple hidden></label>
+    <p class="note">Speech docs, cards or the 1AC: everyone in the room gets a copy (8 MB each at most). Open one in Docs or save it.</p>
+    ${PX.docs.length ? `<ul class="pxdocs">${PX.docs.map(d => `<li><b>${esc(d.name)}</b><span class="lbl">${esc(d.by || '')} · ${recSize(d.size || 0)}</span><span class="actions"><button class="btn" data-pxdoc="${esc(d.id)}">Open</button><button class="link" data-pxdocsave="${esc(d.id)}">Save</button></span></li>`).join('')}</ul>` : '<p class="note">No docs yet.</p>'}`;
+  if (p === 'ballot') return `<h3>Ballot ${b ? `<span class="lbl">from ${esc(b.by)}</span>` : ''}</h3>
+    ${b ? `<div class="pxwin">${esc(b.win === 'A' ? SN[0] : SN[1])} wins</div>${b.pts.length ? `<ul class="pxptslist">${b.pts.map(p => `<li><span>${esc(p.name)} <span class="lbl">${esc(pxRoleName(p.side))}</span></span><b>${p.pts}</b></li>`).join('')}</ul>` : ''}${b.rfd ? `<p class="pxrfd">${esc(b.rfd)}</p>` : ''}` : `<p class="note">${over ? 'The round is over.' : 'At the end of the round,'} ${canBallot ? 'fill in the ballot: winner, speaker points and the RFD.' : 'the judge sends the ballot here.'}</p>`}
+    ${canBallot ? `<div class="actions"><button class="btn ${over && !b ? 'solid' : ''}" data-px="ballot">${b ? 'Change the ballot' : 'Fill in the ballot'}</button></div>` : ''}
+    <p class="note">Debaters get it in RFDs with the round’s recap.</p>`;
+  if (p === 'settings') return `<h3>Settings</h3><div class="pxset" id="pxSet"><p class="note">Loading…</p></div>`;
+  return '';
+}
+function pxPanelPaint() {
+  const el = $('#pxPanel'); if (!el) return;
+  if (!PX.panel) { el.hidden = true; return; }
+  el.hidden = false; el.innerHTML = `<button class="x" data-pxpanel="" aria-label="Close panel">×</button>` + pxPanelHTML();
+  if (PX.panel === 'settings') pxSettingsHTML().then(h => { const s = $('#pxSet'); if (s) s.innerHTML = h; });
+  $$('#v-practice .pxbr [data-pxpanel]').forEach(b => b.classList.toggle('on', b.dataset.pxpanel === PX.panel));
+}
 /* ---------- recording the round, like Drills → Record ---------- */
 // Your mic and everyone's call audio mixed into one track (and your camera when it's on), saved a second at a time to your
 // recordings folder like a Drills recording, with a mark at every speech. It's yours alone: nobody else gets the file.
@@ -238,7 +362,7 @@ async function pxRecStart() {
     if (!live.ok) return; const part = e.data;
     live.q = live.q.then(async () => {
       if (!live.ok) return;
-      try { const r = await fetch(`/api/rec/part?id=${live.id}&ext=${R.ext}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: part, signal: AbortSignal.timeout(20000) }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status); live.sent += part.size; }
+      try { const r = await fetch(`/api/rec/part?kind=round&id=${live.id}&ext=${R.ext}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: part, signal: AbortSignal.timeout(20000) }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status); live.sent += part.size; }
       catch { live.ok = false; }
     });
   };
@@ -259,9 +383,9 @@ async function pxRecStop() {
   const name = `Practice round ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${h}.${pad(at.getMinutes())}.${pad(at.getSeconds())} ${at.getHours() < 12 ? 'AM' : 'PM'}.${R.ext}`;
   let r = null;
   await Promise.race([R.live.q, new Promise(ok => setTimeout(() => { R.live.ok = false; ok(); }, 25000))]);
-  if (R.live.ok && R.live.sent === blob.size) r = await api('POST', '/api/rec/finish', { id: R.live.id, ext: R.ext, name }).catch(e => ({ error: e.message }));
+  if (R.live.ok && R.live.sent === blob.size) r = await api('POST', '/api/rec/finish', { id: R.live.id, ext: R.ext, name, kind: 'round' }).catch(e => ({ error: e.message }));
   if (!r || r.error) {
-    try { const res = await fetch('/api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal: AbortSignal.timeout(120000) }); r = await res.json(); }
+    try { const res = await fetch('/api/rec/save?kind=round&name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal: AbortSignal.timeout(120000) }); r = await res.json(); }
     catch (e) { r = { error: e.message }; }
   }
   if (!r || r.error) { // don't lose it
@@ -272,7 +396,7 @@ async function pxRecStop() {
   meta[r.name] = { sp: 'Practice round', ...(fid ? { for: 'f:' + fid } : {}), marks: R.marks, dur: Math.round((Date.now() - R.t0) / 100) / 10 };
   const rec = pxRec() || pxRounds()[0]; if (rec) (rec.recs = rec.recs || []).push(r.name);
   if (typeof REC !== 'undefined') REC.list = null;
-  save(); toast('Saved the recording: ' + recBase(r.name) + '. It’s in Drills → Record', 8000);
+  save(); toast('Saved the recording to your Recordings folder: ' + recBase(r.name) + '. It plays in Drills → Record too', 8000);
   if (ui.view === 'practice') renderPractice();
 }
 function pxOpenRec(name) { if (typeof REC !== 'undefined') { REC.sel = name; REC.list = null; } DR.tab = 'rec'; go('drills'); }
@@ -338,47 +462,54 @@ function pxLobbyHTML() {
 function pxRoomHTML() {
   const st = PX.st, code = PX.code;
   if (!st) return `<section class="dyp pxwait"><div class="pxcode">${esc(pxFmtCode(code))}</div><p>Looking for the room…</p><div class="actions"><button class="btn" data-px="leave">Cancel</button></div></section>`;
-  const F = pxF(), SN = F.sides || ['Aff', 'Neg'], tm = st.tm, over = st.cur >= F.speeches.length, sp = pxSpeech();
-  const ppl = pxPeople(), prep = tm && tm.k !== 'speech', b = st.ballot, f = pxFlow();
-  const canBallot = PX.role === 'J' || PX.role === 'W' || !ppl.some(p => p.role === 'J');
-  return `<div class="pxroom">
-    <div class="pxcol">
-      <section class="dyp pxtimer"><div class="hph"><b>${prep ? esc(SN[tm.k === 'A' ? 0 : 1]) + ' prep' : over ? 'Round over' : esc(sp[0]) + ' · ' + sp[1] + ' min'}</b><span class="lbl">Everyone’s clock</span></div>
-        <div class="dyclock" id="pxClock">${over && !prep ? '—' : pxMMSS(prep ? pxLeft(tm) : pxLeft(tm && tm.k === 'speech' ? tm : null))}</div>
-        <div class="spchips pxchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === st.cur ? 'on' : i < st.cur ? 'done' : ''}" data-pxsp="${i}" title="${esc(n)} · ${m} min">${esc(n.replace('CX of ', 'CX '))}</button>`).join('')}<button class="spc end ${over ? 'on' : ''}" data-pxsp="${F.speeches.length}">Round over</button></div>
-        <div class="actions"><button class="btn solid" data-pxa="go" ${over ? 'disabled' : ''}>${tm && tm.k === 'speech' && tm.run ? 'Pause' : 'Start'} <kbd>Space</kbd></button><button class="btn" data-pxa="reset">Reset</button><button class="btn" data-pxa="back">‹ Back</button><button class="btn" data-pxa="next">Next ›</button></div>
-        ${F.prep ? `<div class="actions"><button class="btn dyprep ${tm && tm.k === 'A' && tm.run ? 'on' : ''}" data-pxa="A">${esc(SN[0])} prep <b id="pxPrepA">${pxMMSS(pxPrep('A'))}</b></button><button class="btn dyprep ${tm && tm.k === 'N' && tm.run ? 'on' : ''}" data-pxa="N">${esc(SN[1])} prep <b id="pxPrepN">${pxMMSS(pxPrep('N'))}</b></button></div>` : ''}
-        <p class="note">Anyone in the room can run the clock. The shared flow follows the speech.</p></section>
-      <section class="dyp pxrecbox"><div class="hph"><b>Record this round</b>${PX.rec ? '<span class="pxdot">● REC <b id="pxRecT"></b></span>' : ''}</div>
-        <div class="actions">${PX.rec ? '<button class="btn solid" data-px="recstop">Stop and save</button>' : '<button class="btn" data-px="rec">● Record</button>'}</div>
-        <p class="note">Records your mic and everyone on the call${PX.cam ? ', with your camera' : ''}, with a mark at each speech. It’s saved to your recordings and shows up in Drills → Record.</p>
-        ${(pxRec() || {}).recs && pxRec().recs.length ? `<div class="actions">${pxRec().recs.map((n, i) => `<button class="btn" data-pxrec="${esc(n)}">▶ Recording ${i + 1}</button>`).join('')}</div>` : ''}</section>
+  const F = pxF(), SN = F.sides || ['Aff', 'Neg'], tm = st.tm, over = st.cur >= F.speeches.length, sp = pxSpeech(), prep = tm && tm.k !== 'speech';
+  const running = tm && tm.k === 'speech' && tm.run, vid = PX.local && PX.local.getVideoTracks().length, fs = !!document.fullscreenElement, n = pxPeople().length;
+  return `<div class="pxmeet" id="pxMeet">
+    <div class="pxstage">
+      <div class="pxmain">
+        <div class="pxtop"><span class="pxclockpill"><span id="pxClockLbl">${prep ? esc(SN[tm.k === 'A' ? 0 : 1]) + ' prep' : over ? 'Round over' : esc(sp[0])}</span> <b id="pxClock">${over && !prep ? '—' : pxMMSS(prep ? pxLeft(tm) : pxLeft(tm && tm.k === 'speech' ? tm : null))}</b></span>${PX.rec ? '<span class="pxrecpill"><i></i>REC <b id="pxRecT"></b></span>' : ''}</div>
+        <div class="pxgrid" id="pxTiles"></div>
+      </div>
+      <aside class="pxside" id="pxPanel" ${PX.panel ? '' : 'hidden'}></aside>
     </div>
-    <div class="pxcol">
-      <section class="dyp pxcall"><div class="hph"><b>Call</b><span class="lbl">${PX.local ? 'You’re on the call' : ''}</span></div>
-        <div class="pxtiles" id="pxTiles"></div>
-        <div class="actions">${PX.local ? `<button class="btn ${PX.mute ? 'on' : ''}" data-px="mute">${PX.mute ? 'Unmute' : 'Mute'}</button>${PX.local.getVideoTracks().length ? `<button class="btn" data-px="cam">${PX.cam ? 'Camera off' : 'Camera on'}</button>` : '<button class="btn" data-px="addcam">Turn on camera</button>'}<button class="btn" data-px="hangup">Leave the call</button>` : '<button class="btn solid" data-px="call">Join with mic + camera</button><button class="btn" data-px="callmic">Mic only</button>'}</div></section>
-      <section class="dyp pxballotbox"><div class="hph"><b>Ballot</b>${b ? `<span class="lbl">from ${esc(b.by)}</span>` : ''}</div>
-        ${b ? `<div class="pxwin">${esc(b.win === 'A' ? SN[0] : SN[1])} wins</div>${b.pts.length ? `<ul class="pxptslist">${b.pts.map(p => `<li><span>${esc(p.name)} <span class="lbl">${esc(pxRoleName(p.side))}</span></span><b>${p.pts}</b></li>`).join('')}</ul>` : ''}${b.rfd ? `<p class="pxrfd">${esc(b.rfd)}</p>` : ''}` : `<p class="note">${over ? 'The round is over.' : 'At the end of the round,'} ${canBallot ? 'fill in the ballot: winner, speaker points and the RFD.' : 'the judge sends the ballot here.'}</p>`}
-        ${canBallot ? `<div class="actions"><button class="btn ${over && !b ? 'solid' : ''}" data-px="ballot">${b ? 'Change the ballot' : 'Fill in the ballot'}</button></div>` : ''}</section>
-    </div>
-    <div class="pxcol">
-      <section class="dyp pxpeople"><div class="hph"><b>In the room</b><span class="lbl">${ppl.length}</span></div>
-        <ul>${ppl.map(p => `<li><span class="pxrole r${p.role}">${esc(pxRoleName(p.role))}</span> ${esc(p.name)}${p.me ? ' <span class="lbl">you</span>' : ''}${p.call ? ' <span title="On the call">🎙</span>' : ''}</li>`).join('')}</ul>
-        <label><span class="lbl">You are</span>${seg('pxme', PX_ROLES, PX.role)}</label></section>
-      <section class="dyp"><div class="hph"><b>Shared flow</b></div>
-        <p class="note">Everyone flows the same round, live${f ? '' : ' (it’s on its way from the room)'}. The clock above follows you there.</p>
-        <div class="actions"><button class="btn solid" data-px="flow" ${f ? '' : 'disabled'}>Open the flow</button></div></section>
+    <div class="pxbar">
+      <div class="pxbl"><b id="pxNow"></b><span>|</span><span>${esc(pxFmtCode(code))}</span></div>
+      <div class="pxbc">
+        ${pxBtn('mic', PX.local && !PX.mute ? 'mic' : 'micoff', PX.local ? (PX.mute ? 'Turn on microphone' : 'Turn off microphone') : 'Join the call with your microphone', PX.local && !PX.mute ? '' : 'off')}
+        ${pxBtn('cam', vid && PX.cam ? 'cam' : 'camoff', vid && PX.cam ? 'Turn off camera' : 'Turn on camera', vid && PX.cam ? '' : 'off')}
+        ${pxBtn(PX.rec ? 'recstop' : 'rec', 'rec', PX.rec ? 'Stop recording and save' : 'Record this round', PX.rec ? 'recon' : '')}
+        ${pxBtn('go', running ? 'pause' : 'play', running ? 'Pause the speech timer (Space)' : 'Start the speech timer (Space)', running ? 'on' : '', over ? 'disabled' : '')}
+        ${pxBtn('next', 'next', 'Next speech (→)')}
+        ${pxBtn('upload', 'up', 'Upload round docs')}
+        ${pxBtn('full', fs ? 'exitfull' : 'full', fs ? 'Exit full screen' : 'Full screen')}
+        <button class="pxb end" data-px="leave" title="Leave the room" aria-label="Leave the room">${PX_IC.end}</button>
+      </div>
+      <div class="pxbr">
+        <button class="pxb flat" data-pxpanel="people" title="People" aria-label="People">${PX_IC.people}<span class="pxbadge">${n}</span></button>
+        <button class="pxb flat" data-pxpanel="timer" title="Timer and speeches" aria-label="Timer and speeches">${PX_IC.timer}</button>
+        <button class="pxb flat" data-pxpanel="docs" title="Round docs" aria-label="Round docs">${PX_IC.docs}${PX.docs.length ? `<span class="pxbadge">${PX.docs.length}</span>` : ''}</button>
+        <button class="pxb flat" data-pxpanel="ballot" title="Ballot" aria-label="Ballot">${PX_IC.ballot}${st.ballot ? '<span class="pxbadge">✓</span>' : ''}</button>
+        <button class="pxb flat" data-px="flow" title="Open the shared flow" aria-label="Open the shared flow">${PX_IC.flow}</button>
+        <button class="pxb flat" data-pxpanel="settings" title="Settings: mic, camera, speaker, where recordings save" aria-label="Settings">${PX_IC.gear}</button>
+      </div>
     </div>
   </div>`;
 }
+
 function renderPractice() {
   const v = $('#v-practice'); if (!v) return;
   const inRoom = !!PX.code;
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Online, with your partner, the other team or a coach</div><h1>Practice rounds</h1></div>
-    ${inRoom ? `<div class="tools"><span class="pxcode sm" title="Room code">${esc(pxFmtCode(PX.code))}</span><button class="btn" data-px="copy">Copy code</button><button class="btn" data-px="leave">Leave the room</button></div>` : ''}</header>
+  v.classList.toggle('pxin', inRoom && !!PX.st);
+  // in a call, redraw the bar and panel only: the video tiles stay put so nobody's picture blinks
+  if (inRoom && PX.st && $('#pxMeet', v)) {
+    const t = document.createElement('div'); t.innerHTML = pxRoomHTML();
+    for (const sel of ['.pxtop', '.pxbar']) $(sel, v).replaceWith($(sel, t));
+    if (PX.panel !== 'settings' || $('#pxPanel', v).hidden) pxPanelPaint();
+    pxTiles(); pxPaint(); return;
+  }
+  v.innerHTML = inRoom && PX.st ? pxRoomHTML() : `<header class="vh"><div><div class="lbl">Online, with your partner, the other team or a coach</div><h1>Practice rounds</h1></div></header>
     ${inRoom ? pxRoomHTML() : pxLobbyHTML()}`;
-  if (inRoom) pxTiles();
+  if (inRoom && PX.st) { pxPanelPaint(); pxTiles(); }
   pxPaint();
 }
 RENDERERS.practice = renderPractice;
@@ -398,6 +529,7 @@ function pxPaint() {
   const c = $('#pxClock'); if (c && !(st.cur >= F.speeches.length && !prep)) { c.textContent = pxMMSS(left); c.classList.toggle('low', !!tm && tm.run && left <= 30000); }
   for (const k of ['A', 'N']) { const el = $('#pxPrep' + k); if (el) el.textContent = pxMMSS(pxPrep(k)); }
   const rt = $('#pxRecT'); if (rt && PX.rec) rt.textContent = mmss((Date.now() - PX.rec.t0) / 1000);
+  const now = $('#pxNow'); if (now) now.textContent = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   if (ui.view === 'practice') { pill && pill.remove(); return; }
   if (!pill) { pill = document.createElement('button'); pill.id = 'pxPill'; pill.className = 'pxpill'; pill.title = 'Back to the practice round'; pill.onclick = () => go('practice'); document.body.appendChild(pill); }
   pill.innerHTML = `<span class="lbl">Practice</span> ${esc(label)} <b>${pxMMSS(left)}</b>${PX.rec ? ' <span class="pxdot">●</span>' : ''}`;
@@ -412,6 +544,10 @@ document.addEventListener('click', e => {
   const sp = e.target.closest('[data-pxsp]'); if (sp) return pxAct(sp.dataset.pxsp);
   const rec = e.target.closest('[data-pxrec]'); if (rec) return pxOpenRec(rec.dataset.pxrec);
   const fl = e.target.closest('[data-pxflow]'); if (fl) { ui.flowId = fl.dataset.pxflow; return go('flow'); }
+  const pn = e.target.closest('[data-pxpanel]'); if (pn) { PX.panel = pn.dataset.pxpanel === PX.panel ? '' : pn.dataset.pxpanel; return pxPanelPaint(); }
+  const dc = e.target.closest('[data-pxdoc]'); if (dc) return pxDocOpen(dc.dataset.pxdoc);
+  const ds = e.target.closest('[data-pxdocsave]'); if (ds) return pxDocSave(ds.dataset.pxdocsave);
+  const mr = e.target.closest('[data-seg=pxmirror] button'); if (mr) { st.pxMirror = mr.dataset.v !== 'off'; save(); return pxTiles(); }
   const del = e.target.closest('[data-pxdel]'); if (del) { const r = pxRounds().find(x => x.id === del.dataset.pxdel); if (r) undoable('Removed the practice round', ['practice'], () => { S.practice = pxRounds().filter(x => x !== r); renderPractice(); }); return; }
   const rb = e.target.closest('[data-seg=pxme] button'); if (rb) { PX.role = rb.dataset.v; pxRemember(); pxMe(false); return pxApply(); }
   const lr = e.target.closest('[data-seg=pxrole] button, [data-seg=pxrole2] button'); if (lr) { st.pxRole = lr.dataset.v; save(); return; }
@@ -423,15 +559,30 @@ document.addEventListener('click', e => {
   if (px === 'copy') return navigator.clipboard.writeText(pxFmtCode(PX.code)).then(() => toast('Room code copied'), () => toast(pxFmtCode(PX.code)));
   if (px === 'flow') { if (pxFlow()) { ui.flowId = PX.fid; ui.sheetId = null; go('flow'); } return; }
   if (px === 'ballot') return pxBallotForm();
-  if (px === 'call') return pxCallJoin(true);
-  if (px === 'callmic') return pxCallJoin(false);
-  if (px === 'addcam') { pxCallLeave(true); return pxCallJoin(true); }
-  if (px === 'hangup') return pxCallLeave();
-  if (px === 'mute') { PX.mute = !PX.mute; PX.local.getAudioTracks().forEach(t => { t.enabled = !PX.mute; }); return renderPractice(); }
-  if (px === 'cam') { PX.cam = !PX.cam; PX.local.getVideoTracks().forEach(t => { t.enabled = PX.cam; }); return renderPractice(); }
+  if (px === 'mic') {
+    if (!PX.local) return pxCallJoin(false);
+    PX.mute = !PX.mute; PX.local.getAudioTracks().forEach(t => { t.enabled = !PX.mute; }); pxMe(false); return renderPractice();
+  }
+  if (px === 'cam') {
+    if (!PX.local) return pxCallJoin(true);
+    if (!PX.local.getVideoTracks().length) { const m = PX.mute; pxCallLeave(false); // the others hang up, then connect again with video
+      return pxCallJoin(true).then(() => { if (m && PX.local) { PX.mute = true; PX.local.getAudioTracks().forEach(t => { t.enabled = false; }); pxMe(false); renderPractice(); } }); }
+    PX.cam = !PX.cam; PX.local.getVideoTracks().forEach(t => { t.enabled = PX.cam; }); pxMe(false); return renderPractice();
+  }
+  if (px === 'go' || px === 'next') return pxAct(px);
+  if (px === 'upload') { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.docx,.doc,.pdf,.txt,.md,.rtf'; i.onchange = () => pxDocUpload([...i.files]); return i.click(); }
+  if (px === 'full') { const m = $('#pxMeet'); return document.fullscreenElement ? document.exitFullscreen().catch(() => { }) : m && m.requestFullscreen().catch(() => toast('Full screen isn’t allowed here')); }
+  if (px === 'recdir' || px === 'recdirreset') return api('POST', '/api/rec/folder', { kind: 'round', ...(px === 'recdirreset' ? { reset: true } : {}) }).then(r => { if (r.cancelled) return; if (r.error) return toast(r.error); toast('Round recordings now save to ' + r.roundDir); pxPanelPaint(); }).catch(e => toast(e.message));
   if (px === 'rec') return pxRecStart();
   if (px === 'recstop') return pxRecStop();
 });
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.closest('#v-practice')) return;
+  if (t.id === 'pxDocIn') return pxDocUpload([...t.files]);
+  if (t.matches('[data-pxdev]')) { const k = t.dataset.pxdev; if (k === 'out') { S.settings.pxSpeaker = t.value; save(); $$('#pxTiles .pxtile:not(.me) video').forEach(v => v.setSinkId && v.setSinkId(t.value).catch(() => { })); return; } return pxSwitch(k, t.value); }
+  if (t.matches('[data-pxname]')) { S.settings.shareName = t.value.trim(); save(); pxMe(false); pxTiles(); }
+});
+document.addEventListener('fullscreenchange', () => { if (ui.view === 'practice' && PX.code) renderPractice(); });
 document.addEventListener('keydown', e => {
   if (ui.view !== 'practice' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable]') || drawer.classList.contains('on')) return;
   if (e.key === 'Enter' && e.target.id === 'pxCode') return;
