@@ -1,4 +1,5 @@
 [
+  {"v": "4.3.4", "date": "2026-12-17", "items": ["Home: File checklists moved under Tournaments, the same width. Tournament countdowns have rounded corners like the other boxes, and Speaking says “no drill streak yet” so it doesn’t look like it disagrees with your days-in-a-row count."]},
   {"v": "4.3.3", "date": "2026-12-17", "items": ["Drills: the speed-reading progress bar shows again, thicker, below the card instead of tucked under it.", "Settings is a bit narrower, so it covers less of the page."]},
   {"v": "4.3.2", "date": "2026-12-17", "items": ["Home, redone: your week’s numbers sit in one strip instead of four boxes, then two columns: Tasks and Tournaments on the left, Pick up where you left off, Speaking and File checklists on the right. “Jump to” is gone (the sidebar has every page)."]},
   {"v": "4.3.1", "date": "2026-12-17", "items": ["Home: took away the row of quick-action tiles at the top; “Jump to” is back in its box."]},
