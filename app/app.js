@@ -1836,7 +1836,7 @@ function moveMonth(n) {
 
 /* ================= beta warning (shown once, before the terms) ================= */
 // opened from a practice round share link (the browser version, no download): straight to the round, no intro screens
-window.PX_GUEST = (() => { try { const g = /^#practice=[A-Za-z0-9-]+&as=[WP]$/.test(location.hash); if (g) sessionStorage.setItem('px-guest', '1'); return g || !!sessionStorage.getItem('px-guest'); } catch { return false; } })();
+window.PX_GUEST = (() => { try { const g = /^#practice=[A-Za-z0-9-]+&as=[WJP]$/.test(location.hash); if (g) sessionStorage.setItem('px-guest', '1'); return g || !!sessionStorage.getItem('px-guest'); } catch { return false; } })();
 function askBeta() {
   if (S.settings.betaSeen || window.PX_GUEST) return askTerms();
   const box = document.createElement('div');
