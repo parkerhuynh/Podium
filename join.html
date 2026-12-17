@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join a practice round · Podium</title>
+<meta name="description" content="Join a Podium practice round in the app or right in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect x='100' y='100' width='824' height='824' rx='185'/%3E%3Cpath d='M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z' fill='%23fff' fill-rule='evenodd'/%3E%3Cpath d='M332 320 712 270 712 304 332 354Z' fill='%230a84ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+<style id="pt">
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:pt-out .38s cubic-bezier(.4,0,.6,1) both}
+::view-transition-new(root){animation:pt-in .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pt-out{to{opacity:0;transform:translateX(-60px)}}
+@keyframes pt-in{from{opacity:0;transform:translateX(60px)}}
+html.pt-js body>*{animation:pt-in .5s cubic-bezier(.2,.8,.2,1) backwards}
+html.pt-js.pt-leave body>*{animation:pt-out .3s cubic-bezier(.4,0,.6,1) forwards}
+@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root),html.pt-js body>*{animation:none!important}}
+</style>
+<script>
+(function(){var vt='onpagereveal' in window&&CSS.supports&&CSS.supports('view-transition-name:a');
+if(vt)return;var h=document.documentElement;h.classList.add('pt-js');
+addEventListener('pageshow',function(){h.classList.remove('pt-leave')});
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');
+if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||a.target||a.hasAttribute('download'))return;
+var u=new URL(a.href,location.href);if(u.origin!==location.origin||u.pathname===location.pathname||!/\.html$|\/$/.test(u.pathname))return;
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+e.preventDefault();h.classList.add('pt-leave');setTimeout(function(){location.href=a.href},290)});})();
+</script>
+</head>
+<body>
+<header><div class="wrap top"><a class="brand" href="index.html"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo" width="26" height="26"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg>Podium</a><nav class="nav" aria-label="Site"><a href="index.html">Home</a><a href="setup.html">Get it running</a><a href="disclaimer.html">Credits</a></nav></div></header>
+<main class="wrap doc">
+  <section>
+  <p class="m">// practice round</p>
+  <h1>Join the <span>round.</span></h1>
+  <p class="lead">Room <b id="code" style="font-family:ui-monospace,monospace;letter-spacing:.08em">…</b></p>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;margin:0 0 20px"><a class="btn" id="web" href="app/">Join in your browser</a><a class="btn ghost" id="app" href="podium://practice/">Open in the Podium app</a></div>
+  <p class="lead" style="font-size:16px">The browser works on any computer or phone (Chrome, Edge or Safari) with nothing to download. If you have Podium on your Mac or PC, open it in the app instead. No room code in the link? Ask whoever invited you, then open Podium → Practice rounds → Join.</p>
+  <p class="lead" style="font-size:16px">Don’t have Podium yet? <a href="https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-arm64.dmg">Mac (Apple silicon)</a>, <a href="https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-x64.dmg">Mac (Intel)</a> or <a href="https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-Setup.exe">Windows</a>, free.</p>
+  </section>
+</main>
+<script>
+(function(){var m=/^#([A-Za-z0-9-]{3,12})(?:&as=([WP]))?$/.exec(location.hash);if(!m)return;
+var c=m[1].replace(/-/g,'').toUpperCase(),as=m[2]||'P';
+document.getElementById('code').textContent=c.slice(0,3)+'-'+c.slice(3);
+document.getElementById('web').href='app/#practice='+c+'&as='+as;
+document.getElementById('app').href='podium://practice/'+c;})();
+</script>
+<footer class="wrap foot">
+  <div><p class="m">Podium 4.4.3</p><p>Plan, research and flow your season.</p><p><a href="https://github.com/parkerhuynh/Podium/releases/latest">Download</a> · <a href="setup.html">Get it running</a> · <a href="https://github.com/parkerhuynh/Podium">GitHub</a></p></div>
+  <div><p class="m">legal</p><p><a href="terms.html">Terms of Service</a></p><p><a href="privacy.html">Privacy Policy</a></p><p><a href="cookies.html">Cookies</a></p><p><a href="disclaimer.html">Disclaimers and credits</a></p></div>
+  <div><p class="m">card data</p><p>Card search runs on the open <b>openCaselist</b> archive and live openCaselist, plus <b>Logos</b> and <b>Haku</b>.</p></div>
+  <div><p class="m">contact</p><p><a href="https://github.com/parkerhuynh/Podium/issues">GitHub Issues</a></p><p>Bugs, ideas or takedown requests.</p></div>
+  <p class="small">Podium is an independent student project, not affiliated with openCaselist, Logos, Haku, Tabroom, Google, Dropbox, GitHub or any debate league. Check every card against its source before you read it.</p>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>
