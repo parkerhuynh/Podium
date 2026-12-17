@@ -71,3 +71,9 @@ html[data-ui=classic] .drawer[data-kind=settings] .settabs .seg button,html[data
 .dkbtn.rec{outline:2px solid #1a73e8;opacity:1}
 /* Doc settings: color pickers as swatches, two per row */
 .drawer[data-kind=cxdocset] input[type=color]{width:44px;height:28px;padding:0;border:1px solid var(--line,#ccc);border-radius:6px;background:none;cursor:pointer}
+/* Settings: a short plain-language hint under a setting's name; each group is a card with its heading */
+.sethint{display:block;font-size:12px;line-height:1.35;opacity:.62;margin:-1px 0 6px;font-weight:400;text-transform:none;letter-spacing:0}
+.drawer[data-kind=settings] [data-st]>.lbl.h:first-child{font-size:13px;font-weight:650;opacity:.9;margin:0 0 6px;text-transform:none;letter-spacing:0}
+.drawer[data-kind=settings] div[data-st]:not([hidden]){border:1px solid color-mix(in srgb,var(--fg) 11%,transparent);border-radius:12px;padding:12px 14px 4px;margin-bottom:12px}
+.drawer[data-kind=settings] div[data-st] label{margin-bottom:10px}
+.drawer[data-kind=settings] div[data-st] .note{border-left:0;padding-left:0}
