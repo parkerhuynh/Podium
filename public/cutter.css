@@ -244,4 +244,11 @@ html[data-theme=dark] .cxed .fc1{color:#ff7b7b}html[data-theme=dark] .cxed .fc2{
 .cxed.pen{cursor:text}
 /* a tighter ribbon so Doc / Card / Check fit on the same row at the right on a laptop screen */
 .cxribbon{gap:4px;padding:6px 8px}.cxfontsel{max-width:100px}.cxreadbtn{min-width:44px}
-@media (max-width:1460px){.cxmenus{flex-direction:row;gap:4px}}
+/* one band: nothing wraps; Doc / Card / Check / More sit in two rows of two at the right */
+#v-cut .cxribbon{flex-wrap:nowrap}
+#v-cut .cxribbon>*{flex-shrink:0}
+.cxmenus{display:grid;grid-template-columns:auto auto;gap:2px 3px;align-content:center}
+.cxmorein{flex-direction:row!important;flex-wrap:wrap;gap:6px;padding:8px!important;width:max-content;max-width:min(560px,calc(100vw - 40px))}
+.cxmorein>*{flex-shrink:0}
+.cxmenuin.cxmorein button{display:inline-flex;justify-content:center;align-items:center;gap:4px;border:1px solid color-mix(in srgb,var(--fg) 15%,transparent);border-radius:4px;background:var(--bg);padding:3px 8px;font:12px var(--sans,inherit)}
+.cxmenuin.cxmorein .cxmenuin button{border:0;justify-content:space-between}

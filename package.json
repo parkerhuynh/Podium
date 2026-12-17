@@ -1,6 +1,6 @@
 {
   "name": "debate-desk",
-  "version": "4.4.6",
+  "version": "4.4.7",
   "private": true,
   "description": "Local, minimal to-do list, calendar (Google Calendar sync), debate research map and work tracker.",
   "main": "server.js",
