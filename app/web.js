@@ -12,7 +12,7 @@
    Nothing here uses Claude. */
 (function () {
 'use strict';
-const VERSION = '4.3.4';
+const VERSION = '4.3.5';
 window.PODIUM_WEB = { version: VERSION };
 document.documentElement.classList.add('web');
 const BASE = new URL('./', document.currentScript ? document.currentScript.src : location.href);
@@ -223,6 +223,17 @@ async function route(url, init) {
     case '/api/caselist/record':
     case '/api/caselist/top': return json({ error: 'Top teams needs the desktop app: Extinction.GG doesn’t answer web pages.' });
     case '/api/caselist/status': case '/api/tabroom/status': return json({ signedIn: false, web: true });
+    // Tabroom's public pairings pages, read by Podium Cloud (browsers can't read tabroom.com): Sync from Tabroom works here too
+    case '/api/tabroom/rounds': case '/api/tabroom/round': {
+      const b = await bodyJSON(init), base = typeof cloudUrl === 'function' ? cloudUrl() : '';
+      if (!base) return json({ error: 'Couldn’t reach Podium Cloud, which reads Tabroom for the browser version. Check your connection.' });
+      const tid = (String(b.link || b.tourn || '').match(/tourn_id=(\d+)/) || String(b.link || b.tourn || '').match(/^\s*(\d{3,9})\s*$/) || [])[1];
+      if (!tid) return json({ error: 'Paste the tournament’s Tabroom link (it has tourn_id= in it).' });
+      try {
+        const r = await fetch(`${base}/tab/${p === '/api/tabroom/round' ? `round?tid=${tid}&rid=${encodeURIComponent(b.round || '')}` : `rounds?tid=${tid}`}`);
+        return json(await r.json());
+      } catch { return json({ error: 'Couldn’t reach Podium Cloud, which reads Tabroom for the browser version.' }); }
+    }
     case '/api/caselist/archive': if (m === 'GET') return json({ seasons: [], web: true }); break;
     case '/api/search/status': return json(await sStatus());
     case '/api/search/scan': sScanAll(); return json({ ok: true });
