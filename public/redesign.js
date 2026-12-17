@@ -125,3 +125,25 @@
     put('Cards go everywhere', { view: 'cut', el: '.cxstatus', title: 'Edit docs together', body: 'In a team workspace, teammates who open the same doc edit it with you live: you see their cursors with their names, and their typing shows up as they type. Comment on a card (the card bar’s Comment button) to leave notes for your team; a bubble beside the tag shows how many.' });
   }
 })();
+
+/* Docs ribbon: always one band, two buttons tall. Groups that don't fit the window move, in order from the right,
+   into a More menu next to Doc / Card / Check (the ribbon's clicks are handled for the whole page, so the moved copies work). */
+(function () {
+  if (typeof renderCut !== 'function') return;
+  function fit() {
+    const rib = document.querySelector('#v-cut .cxribbon'), nav = rib && rib.querySelector('.cxmenus'); if (!rib || !nav) return;
+    rib.querySelector('.cxmore')?.remove();
+    const items = [...rib.children].filter(x => x !== nav && x.id !== 'cxImgIn');
+    items.forEach(x => { x.style.display = ''; });
+    if (rib.scrollWidth <= rib.clientWidth + 1) return;
+    nav.insertAdjacentHTML('beforeend', '<details class="cxmenu cxmore"><summary title="More ribbon buttons">More</summary><div class="cxmenuin cxmorein" role="menu"></div></details>');
+    const box = nav.querySelector('.cxmorein'), moved = [];
+    for (let i = items.length - 1; i > 0 && rib.scrollWidth > rib.clientWidth + 1; i--) { items[i].style.display = 'none'; moved.unshift(items[i]); }
+    moved.forEach(x => { const c = x.cloneNode(true); c.style.display = ''; box.appendChild(c); });
+  }
+  const rc0 = renderCut;
+  window.renderCut = renderCut = function () { const r = rc0.apply(this, arguments); try { fit(); } catch (e) { console.error(e); } return r; };
+  if (RENDERERS.cut) RENDERERS.cut = renderCut;
+  let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { try { fit(); } catch { } }, 120); });
+  window.cxRibbonFit = fit;
+})();
