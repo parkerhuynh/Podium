@@ -127,6 +127,7 @@ async function onShareMsg(topic, data) {
   SH.peers[code] = SH.peers[code] || {};
   const seenBefore = !!SH.peers[code][m.c];
   SH.peers[code][m.c] = { name: m.n || 'Partner', seen: Date.now() };
+  if (code.startsWith('PR') && typeof practiceMsg === 'function' && practiceMsg(code, m)) return; // practice rooms: practice.js
   if (code.startsWith('team:')) { if (m.t === 'bye') delete SH.peers[code][m.c]; else teamMsg(m); return paintTeam(); } // team sync: team.js
   if (m.t === 'hello') { // someone joined: hand them the rounds under this code
     for (const f of sharedFlows(code)) shareSend(code, { t: 'flow', flow: f });
