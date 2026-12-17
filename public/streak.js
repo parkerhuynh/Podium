@@ -42,7 +42,7 @@ function pkCard() {
   return `<div class="pkcard">
       <div class="pkring"><svg class="hring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="${R}"/><circle class="on" cx="27" cy="27" r="${R}" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}"/></svg>
         <span><b>${pkMin(secs)}${g ? ` of ${g}` : ''} min</b><span class="lbl">${g ? (secs >= g * 60 ? 'today’s goal met' : 'drills today') : 'drills today'}</span></span></div>
-      <div class="pkstreak"><span class="hbig ${st.cur ? 'fire' : ''}">${st.cur}</span><span><b>day${st.cur === 1 ? '' : 's'}</b><span class="lbl">${st.cur ? 'drill streak' : 'start a streak today'}${st.best > st.cur ? ` · best ${st.best}` : ''}</span></span></div>
+      <div class="pkstreak"><span class="hbig ${st.cur ? 'fire' : ''}">${st.cur}</span><span><b>day${st.cur === 1 ? '' : 's'}</b><span class="lbl">${st.cur ? 'drill streak' : 'no drill streak yet'}${st.best > st.cur ? ` · best ${st.best}` : ''}</span></span></div>
       <div class="pkdays" aria-label="Your streak, one square a day">${last.map(x => `<i class="${x.met ? 'on' : x.s ? 'some' : ''} ${x.day === td ? 'td' : ''} ${x.fut ? 'fut' : ''}" title="${esc(fmtDate(x.day))}${x.fut ? '' : `: ${pkMin(x.s)} min`}"></i>`).join('')}</div>
     </div>`;
 }
