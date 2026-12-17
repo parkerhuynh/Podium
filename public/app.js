@@ -1558,44 +1558,53 @@ function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
   openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
     <div class="settabs">${seg('settab', [['look', 'Look'], ['pages', 'Pages'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
-    <label data-st="look"><span class="lbl">Your name (Home says hello)</span><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
-    ${typeof pxAvatarHTML === 'function' ? `<div data-st="look"><span class="lbl">Profile picture (shows on your tile in practice round calls)</span>${pxAvatarHTML()}</div>` : ''}
-    <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
-    <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
-    <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
-    <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
-    <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
-    <label data-st="look"><span class="lbl">Page colors: each page takes its sidebar color</span>${seg('pgcolor', [['on', 'On'], ['off', 'Off']], S.settings.pageColor === false ? 'off' : 'on')}</label>
-    <label data-st="look"><span class="lbl">Page wash: a fade of the page's color at the top</span>${seg('pgwash', [['off', 'Off'], ['on', 'On']], S.settings.pageWash ? 'on' : 'off')}</label>
-    <label data-st="look"><span class="lbl">Page buttons: the default blue, or each page's color</span>${seg('pgbtn', [['blue', 'Blue'], ['page', 'Page color']], S.settings.pageBtn ? 'page' : 'blue')}</label>
-    <label data-st="look"><span class="lbl">Hide the sidebar until I point at it</span>${seg('navpin', [['off', 'On Flow, Card search and Docs'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
-    <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
-    <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
-    <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
-      <label><span class="lbl">Docs: cut cards with Verbatim’s keys, send them to your speech doc, Flow, Notes and Word</span>${seg('pgcut', [['on', 'On'], ['off', 'Off']], pageOn('cut') ? 'on' : 'off')}</label>
-      <label><span class="lbl">Research map: a whiteboard for arguments, with templates</span>${seg('pgmap', [['off', 'Off'], ['on', 'On']], pageOn('map') ? 'on' : 'off')}</label>
-      <label><span class="lbl">Card library (experimental): every card in your folder sorted by side, kind, year, author and argument</span>${seg('pglib', [['on', 'On'], ['off', 'Off']], pageOn('library') ? 'on' : 'off')}</label>
-      <label><span class="lbl">Docs: F3 condense marks the old paragraph breaks with ¶</span>${seg('pgpil', [['off', 'Off'], ['on', 'On']], S.settings.cutPilcrows ? 'on' : 'off')}</label></div>
-    <div data-st="cards"><div class="lbl h">Cards</div>
-      <label><span class="lbl">Connected folder: Card search, Files, Docs and Flow all search it. Podium reads it once and keeps it up to date.</span><span>${esc((S.settings.searchFolders || []).join(', ') || 'None yet')} <button class="btn" type="button" data-pwfolders>${(S.settings.searchFolders || []).length ? 'Change…' : 'Connect a folder…'}</button></span></label>
-      <label><span class="lbl">Your initials, added to the end of cites you write in Docs</span><input id="setInit" value="${esc(S.settings.cutInitials || '')}" maxlength="12" placeholder="e.g. AB"></label>
-      <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
-      <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label></div>
+    <div data-st="look"><div class="lbl h">You</div>
+      <label><span class="lbl">Your name</span><small class="sethint">Home greets you by it.</small><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
+      ${typeof pxAvatarHTML === 'function' ? `<div><span class="lbl">Profile picture</span><small class="sethint">Shows on your tile in practice round calls.</small>${pxAvatarHTML()}</div>` : ''}
+    </div>
+    <div data-st="look"><div class="lbl h">Theme</div>
+      <label><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
+      <div><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
+      <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
+      <label><span class="lbl">Background</span><div class="swatches" data-seg="bgc">${Object.entries(BGS).map(([k, v]) => `<button type="button" class="acsw bgsw ${(S.settings.bgc || 'plain') === k ? 'on' : ''}" data-v="${k}" style="--sw:${isDark() ? v[2] : v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
+      <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
+      <label><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
+      <label><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
+    </div>
+    <div data-st="look"><div class="lbl h">Page colors</div>
+      <label><span class="lbl">Page colors</span><small class="sethint">Each page uses its color from the sidebar.</small>${seg('pgcolor', [['on', 'On'], ['off', 'Off']], S.settings.pageColor === false ? 'off' : 'on')}</label>
+      <label><span class="lbl">Page wash</span><small class="sethint">A soft fade of the page’s color at the top.</small>${seg('pgwash', [['off', 'Off'], ['on', 'On']], S.settings.pageWash ? 'on' : 'off')}</label>
+      <label><span class="lbl">Button color</span>${seg('pgbtn', [['blue', 'Blue'], ['page', 'Page color']], S.settings.pageBtn ? 'page' : 'blue')}</label>
+    </div>
+    <div data-st="look"><div class="lbl h">Sidebar and layout</div>
+      <label><span class="lbl">Sidebar width</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
+      <label><span class="lbl">Auto-hide the sidebar</span><small class="sethint">It slides out when you point at the left edge.</small>${seg('navpin', [['off', 'On Flow, Card search and Docs'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
+      <label><span class="lbl">Sidebar position</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
+      <label><span class="lbl">Full view</span><small class="sethint">Hide the sidebar on every page. F turns it on and off.</small>${seg('full', [['off', 'Off'], ['on', 'On']], S.settings.full ? 'on' : 'off')}</label>
+      <label><span class="lbl">Compact spacing</span><small class="sethint">Tighter layout for small screens.</small>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
+    </div>
     <div data-st="look"><div class="lbl h">Accessibility</div>
       <label><span class="lbl">Text size</span>${seg('tsize', [['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']], String(S.settings.textSize || 1))}</label>
-      <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
-      <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
+      <label><span class="lbl">High contrast</span><small class="sethint">No faded text, thicker lines.</small>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
+      <label><span class="lbl">Reduce motion</span><small class="sethint">Fewer animations and no timer flashing.</small>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
+    <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
+      <label><span class="lbl">Docs</span><small class="sethint">Cut cards with Verbatim’s keys and send them to your speech doc, Flow, Notes and Word.</small>${seg('pgcut', [['on', 'On'], ['off', 'Off']], pageOn('cut') ? 'on' : 'off')}</label>
+      <label><span class="lbl">Research map</span><small class="sethint">A whiteboard for arguments, with templates.</small>${seg('pgmap', [['off', 'Off'], ['on', 'On']], pageOn('map') ? 'on' : 'off')}</label>
+      <label><span class="lbl">Card library (experimental)</span><small class="sethint">Every card in your folder, sorted by side, kind, year, author and argument.</small>${seg('pglib', [['on', 'On'], ['off', 'Off']], pageOn('library') ? 'on' : 'off')}</label></div>
+    <div data-st="cards"><div class="lbl h">Card folder</div>
+      <label><span class="lbl">Connected folder</span><small class="sethint">Card search, Files, Docs and Flow all search it. Podium keeps it up to date.</small><span>${esc((S.settings.searchFolders || []).join(', ') || 'None yet')} <button class="btn" type="button" data-pwfolders>${(S.settings.searchFolders || []).length ? 'Change…' : 'Connect a folder…'}</button></span></label></div>
+    <div data-st="cards"><div class="lbl h">Docs</div>
+      <label><span class="lbl">Your initials</span><small class="sethint">Added to the end of cites you write in Docs.</small><input id="setInit" value="${esc(S.settings.cutInitials || '')}" maxlength="12" placeholder="e.g. AB"></label>
+      <label><span class="lbl">Mark old paragraph breaks with ¶</span><small class="sethint">When F3 condenses a card.</small>${seg('pgpil', [['off', 'Off'], ['on', 'On']], S.settings.cutPilcrows ? 'on' : 'off')}</label></div>
+    <div data-st="cards"><div class="lbl h">How cards look</div>
+      <label><span class="lbl">Card font</span><small class="sethint">How cards look and copy.</small>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
+      <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label></div>
     <div data-st="about"><div class="lbl h">Account</div><p class="note">${S.settings.account ? `Signed in as <b>${esc(S.settings.account.email || S.settings.account.name || 'your account')}</b>. Your Podium syncs to every device you sign in on.` : 'Not signed in. Sign in or make an account to use Podium on more than one device.'}</p><div class="actions">${S.settings.account ? '<button class="btn" data-wsa="signout">Sign out</button>' : '<button class="btn solid" data-wsa="signin">Sign in or make an account</button>'}</div>
       <div class="lbl h" style="margin-top:16px">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="replayintro">Replay first-launch intro</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div>
       <label style="margin-top:12px"><span class="lbl">Play the first-launch intro every time Podium opens</span>${seg('introalways', [['off', 'Off'], ['on', 'On']], S.settings.introAlways ? 'on' : 'off')}</label></div>
-    <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Save your settings to a file to move them to another computer or share them with a teammate, then import that file. It holds your look, fonts, colors, card, Flow, tasks, prefs and RFD settings and your Flow macros. It never holds your name, sign-ins, team code, folders or calendars, and none of your tasks, flows or other work.</p>
+    <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Move your look and preferences to another computer or a teammate: export a file here, import it there. Your name, sign-ins, team code, folders and work are never in it.</p>
       <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
-    <div data-st="look"><div class="lbl h">Layout</div>
-      <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
-      <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
-      <label><span class="lbl">Background</span><div class="swatches" data-seg="bgc">${Object.entries(BGS).map(([k, v]) => `<button type="button" class="acsw bgsw ${(S.settings.bgc || 'plain') === k ? 'on' : ''}" data-v="${k}" style="--sw:${isDark() ? v[2] : v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
-      <label><span class="lbl">Full view: hide the sidebar on every page (key: F)</span>${seg('full', [['off', 'Off'], ['on', 'On']], S.settings.full ? 'on' : 'off')}</label></div>
     <div data-st="flow"><div class="lbl h">Flow</div><p class="note">Flow has its own settings: the gear on the Flow page.</p>
       <div class="actions" style="margin-top:8px"><button class="btn" data-a="flowset">Open Flow settings</button></div></div>
     <div data-st="tasks"><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
