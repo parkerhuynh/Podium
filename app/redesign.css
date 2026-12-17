@@ -77,3 +77,12 @@ html[data-ui=classic] .drawer[data-kind=settings] .settabs .seg button,html[data
 .drawer[data-kind=settings] div[data-st]:not([hidden]){border:1px solid color-mix(in srgb,var(--fg) 11%,transparent);border-radius:12px;padding:12px 14px 4px;margin-bottom:12px}
 .drawer[data-kind=settings] div[data-st] label{margin-bottom:10px}
 .drawer[data-kind=settings] div[data-st] .note{border-left:0;padding-left:0}
+/* Sidebar: less dead space so every page fits without scrolling on a laptop; items keep their size and even spacing */
+html:not(.navtop):not(.slimnav) .nav .brand{padding-bottom:16px}
+html:not(.navtop):not(.slimnav) .navgrp{padding-top:10px;padding-bottom:3px}
+html:not(.navtop) .nav .ver{display:none}
+html:not(.navtop) .nav .gbox:empty{display:none}
+html:not(.navtop) .nav .navfoot{padding:6px 0 12px;margin-top:6px}
+html:not(.navtop):not(.slimnav) .nav{padding-top:16px}
+html:not(.navtop):not(.slimnav) .nav .v{padding-top:7px;padding-bottom:7px}
+html.compact:not(.navtop) .nav .v{padding-top:5px;padding-bottom:5px}
