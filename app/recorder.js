@@ -1,6 +1,6 @@
 /* ================= Drills > Record: a speech recorder, like Photo Booth ================= */
 // Record yourself with the camera and mic (or the mic only), watch it back, and every recording is saved
-// straight to a folder on this computer (Movies/Podium Recordings on a Mac, Videos/Podium Recordings on
+// straight to a folder on this computer (Documents/Podium/Drills, or a folder you choose; older copies used Movies/Videos 'Podium Recordings' on
 // Windows, or a folder you choose). Nothing is uploaded anywhere and it uses no Claude.
 const REC = { mode: null, stream: null, mr: null, chunks: [], t0: 0, civ: 0, list: null, sel: null, count: 0, saving: false, err: null, devs: { cams: [], mics: [] }, meter: null };
 const recUA = navigator.userAgent, recMac = /Mac/.test(navigator.platform || recUA), recWin = /Win/.test(navigator.platform || recUA);
@@ -275,7 +275,7 @@ function recHTML() {
             ${recThHTML(x, i)}
             <span class="recmeta"><b>${esc(recBase(x.name))}</b>${recSharedAs(x.name) ? '<span class="rectag">Shared with team</span>' : ''}${recTags(x.name) ? `<span class="rectag">${recTags(x.name)}</span>` : ''}<span class="lbl">${recWhen(x.at)} · ${recSize(x.size)}</span></span></button>`).join('')}</div>
       ${REC.list ? `<div class="recdir"><span class="lbl">Saved in</span><code title="${esc(REC.list.dir)}">${esc(REC.list.dir)}</code>
-        <div class="actions"><button class="link" data-rec="folder">Open folder</button><button class="link" data-rec="pick">Change…</button>${REC.list.custom ? '<button class="link" data-rec="unpick">Use the default</button>' : ''}</div></div>` : ''}
+        <div class="actions"><button class="link" data-rec="folder">Open folder</button><button class="link" data-rec="pick">Change…</button>${REC.list.custom ? '<button class="link" data-rec="unpick">Use Podium’s Drills folder</button>' : ''}</div></div>` : ''}
       ${recWpmChart()}
     </aside>
   </div>`;
