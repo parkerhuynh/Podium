@@ -30,7 +30,8 @@ function rmDue(now = Date.now()) {
 function rmText(t, r, at) {
   const p = t.me ? (r.pairs || []).find(x => x.aff === t.me || x.neg === t.me) : null;
   const mins = Math.max(0, Math.round((at - Date.now()) / 60000));
-  const title = `${r.name} ${mins ? `starts in ${mins} minute${mins === 1 ? '' : 's'}` : 'is starting'} (${rmTime(at)})`;
+  const when = typeof tRoundWhen === 'function' ? tRoundWhen(t, r) : rmTime(at);
+  const title = `${r.name} ${mins ? `starts in ${mins} minute${mins === 1 ? '' : 's'}` : 'is starting'} (${when || rmTime(at)})`;
   let body = t.name;
   if (p) {
     const aff = p.aff === t.me, sn = typeof sideNames === 'function' ? sideNames({ format: (S.settings || {}).flowFormat || 'hs' }) : ['Aff', 'Neg'];
@@ -42,10 +43,13 @@ function rmNotify(t, r, at) {
   const { title, body } = rmText(t, r, at);
   toast(`${title}: ${body}`, 15000);
   if (typeof beep === 'function') try { beep(2); } catch { }
+  if (typeof paPushOn === 'function' && paPushOn()) return; // Podium Cloud pushes this one to the phone (pairalerts.js)
+  const open = () => { if (typeof openDay === 'function') { DY.tid = t.id; openDay(); } else { tu.id = t.id; go('tourn'); } };
+  if (typeof podNotify === 'function') return podNotify(title, body, 'podium-round-' + r.id, open);
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
       const n = new Notification(title, { body, tag: 'podium-round-' + r.id, icon: '/icon-192.png' });
-      n.onclick = () => { try { window.focus(); } catch { } if (typeof openDay === 'function') { DY.tid = t.id; openDay(); } else { tu.id = t.id; go('tourn'); } n.close(); };
+      n.onclick = () => { try { window.focus(); } catch { } open(); n.close(); };
     }
   } catch { }
 }
