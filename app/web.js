@@ -12,7 +12,7 @@
    Nothing here uses Claude. */
 (function () {
 'use strict';
-const VERSION = '4.4.7';
+const VERSION = '4.4.8';
 window.PODIUM_WEB = { version: VERSION };
 document.documentElement.classList.add('web');
 const BASE = new URL('./', document.currentScript ? document.currentScript.src : location.href);
