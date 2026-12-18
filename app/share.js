@@ -165,7 +165,7 @@ function flatFlow(f) {
   // what you're typing right now goes out too
   const e = ui.fedit;
   if (e && curFlow() && curFlow().id === f.id) {
-    const sh = curSheet(f), td = typeof tdAt === 'function' && tdAt(e.r, e.vc), ct = td && td.querySelector('.ct');
+    const sh = editSheet(e) || curSheet(f), td = typeof tdAt === 'function' && tdAt(e.r, e.vc), ct = td && td.querySelector('.ct');
     if (ct) { const t = readCell(ct); if (t) o[`s:${sh.id}:cells:${e.k}`] = t; else delete o[`s:${sh.id}:cells:${e.k}`]; }
   }
   return o;
@@ -180,7 +180,7 @@ function diffFlat(a, b) {
 function applyFlat(f, set, del) {
   const sheet = id => { let sh = f.sheets.find(s => s.id === id); if (!sh) { sh = normSheet({ ...newSheet('', 'A'), id }); f.sheets.push(sh); } return sh; };
   let structural = false;
-  const editing = ui.fedit && curFlow() && curFlow().id === f.id ? `s:${curSheet(f).id}:cells:${ui.fedit.k}` : null;
+  const editing = ui.fedit && curFlow() && curFlow().id === f.id ? `s:${ui.fedit.sid || curSheet(f).id}:cells:${ui.fedit.k}` : null;
   for (const k of del) {
     const p = k.split(':');
     if (p[0] === 'f') delete f[p[1]];

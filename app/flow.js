@@ -750,12 +750,18 @@ function startEdit(initial) {
   if (ui.fedit) commitEdit();
   const c = visCols(f, sh)[s.ac], k = cellKey(s.ar, c), ct = td.querySelector('.ct');
   pushUndo(sh);
-  ui.fedit = { r: s.ar, vc: s.ac, k, quick: initial != null, orig: sh.cells[k] || '' };
+  ui.fedit = { r: s.ar, vc: s.ac, k, fid: f.id, sid: sh.id, quick: initial != null, orig: sh.cells[k] || '' };
   s.br = s.ar; s.bc = s.ac; paintSel(false);
   td.classList.add('editing');
   ct.contentEditable = 'plaintext-only';
   if (initial != null) { ct.textContent = initial; storeCell(sh, k, initial); flowEdited(); }
   setCaretEnd(ct);
+}
+// The sheet the open box belongs to. Switching sheets renders (and so saves the box) after ui.sheetId has already
+// moved on, so the current sheet is the wrong place to save it: that wrote the text over the same box on the other sheet.
+function editSheet(e = ui.fedit) {
+  const f = e && flows().find(x => x.id === e.fid), sh = f && f.sheets.find(x => x.id === e.sid);
+  return sh ? normSheet(sh) : null;
 }
 function storeCell(sh, k, t) {
   if (t) sh.cells[k] = t; else { delete sh.cells[k]; delete sh.marks[k]; delete sh.star[k]; delete sh.ext[k]; delete sh.head[k]; }
@@ -764,13 +770,13 @@ function commitEdit(silent) {
   const e = ui.fedit; if (!e) return;
   ui.fedit = null;
   const td = tdAt(e.r, e.vc), ct = td && td.querySelector('.ct');
-  if (ct) { const sh = curSheet(curFlow()), t = readCell(ct); storeCell(sh, e.k, t); if (t === e.orig) dropNoopUndo(sh); ct.contentEditable = 'false'; ct.removeAttribute('contenteditable'); td.classList.remove('editing'); flowEdited(); }
+  if (ct && editSheet(e)) { const sh = editSheet(e), t = readCell(ct); storeCell(sh, e.k, t); if (t === e.orig) dropNoopUndo(sh); ct.contentEditable = 'false'; ct.removeAttribute('contenteditable'); td.classList.remove('editing'); flowEdited(); }
   if (!silent) { refreshDrops(true); const g = $('#gridScroll'); g && g.focus({ preventScroll: true }); syncBar(); }
 }
 function cancelEdit() {
   const e = ui.fedit; if (!e) return;
-  const sh = curSheet(curFlow()), td = tdAt(e.r, e.vc);
-  storeCell(sh, e.k, e.orig); if (td) td.querySelector('.ct').textContent = e.orig;
+  const sh = editSheet(e), td = tdAt(e.r, e.vc);
+  if (sh) storeCell(sh, e.k, e.orig); if (td) td.querySelector('.ct').textContent = e.orig;
   commitEdit();
 }
 // Enter after writing: next line. If that line already has something in this column, open a new line under this one.
@@ -1545,8 +1551,8 @@ function bindGridPointer(v) {
     const el = e.target;
     if (el.matches('[data-shname]')) { el.size = Math.max(4, el.value.length); return; }
     if (el.classList.contains('ct') && ui.fedit) {
-      const sh = curSheet(curFlow()), t = readCell(el);
-      if (t) sh.cells[ui.fedit.k] = t; else delete sh.cells[ui.fedit.k];
+      const sh = editSheet(), t = readCell(el);
+      if (sh) { if (t) sh.cells[ui.fedit.k] = t; else delete sh.cells[ui.fedit.k]; }
       const inp = $('#fInput'); if (inp) { inp.value = t; growBar(); }
       flowEdited();
     }
