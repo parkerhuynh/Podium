@@ -354,11 +354,11 @@ function wsManage() {
     <div class="actions"><button class="btn" data-wsa="squad">Squad dashboard</button><button class="btn" id="wsCopyMine" title="Adds your tournaments, docs, flows, notes, RFDs and the rest; nothing here is replaced">Copy my own Podium here</button></div>
     <hr><p class="note">Leaving takes this workspace off this computer. It stays on Podium Cloud for everyone else, and you can join again with the code.</p>
     <div class="actions"><button class="btn danger" id="wsLeave">Leave this workspace</button></div>`, 'ws');
-  $('#wsCopyMine').onclick = () => { if (confirm(`Copy everything from your own Podium into ${r.name || 'this workspace'}? Your teammates will see it. Nothing here gets replaced.`)) wsCopyMine(); };
+  $('#wsCopyMine').onclick = async () => { if (await pdAsk(`Copy your own Podium into ${r.name || 'this workspace'}?`, { body: 'Your teammates will see everything you copy. Nothing here gets replaced.', ok: 'Copy it' })) wsCopyMine(); };
   $('#wsCopy').onclick = () => navigator.clipboard.writeText(wsFmtCode(r.code)).then(() => toast('Invite code copied'), () => toast('Couldn’t copy. Select the code and copy it.'));
   $('#wsName').addEventListener('change', e => { const n = e.target.value.trim(); if (!n) return; r.name = n; S.wsMeta = Object.assign({}, S.wsMeta, { name: n }); save(); wsPaintBtn(); });
   $('#wsLeave').onclick = async () => {
-    if (!confirm(`Leave ${r.name || 'this workspace'}? It comes off this computer; your team keeps it.`)) return;
+    if (!await pdAsk(`Leave ${r.name || 'this workspace'}?`, { body: 'It comes off this computer. Your team keeps it.', ok: 'Leave', danger: true })) return;
     S.settings.workspaces = wsList().filter(w => w.id !== r.id); save();
     try { localStorage.removeItem(wsMetaKey()); } catch { }
     if (WS.room) WS.room.close();
@@ -407,11 +407,11 @@ async function wsFirstOpen(start) {
    carry on offline and asks again next time. */
 let acctWait = null;
 const GOOGLE_G = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="#4285F4" stroke="none" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" stroke="none" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" stroke="none" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" stroke="none" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>`;
-function acctDone(r) {
+async function acctDone(r) {
   if (!r || !r.code) return false;
   const last = S.settings.lastAccount;
   // someone else's data may still be here after they signed out: don't fold it into a new account without asking
-  if (last && last !== r.email && !confirm(`This device still has Podium data from ${last}. Signing in as ${r.email} adds that data to ${r.email}'s Podium too. Continue?`)) return false;
+  if (last && last !== r.email && !await pdAsk(`Add ${last}’s data to this account?`, { body: `This device still has Podium data from ${last}. Signing in as ${r.email} adds that data to ${r.email}’s Podium too.`, ok: 'Sign in and add it' })) return false;
   S.settings.account = { email: r.email || '', name: r.name || '', code: wsNormCode(r.code), at: Date.now() };
   S.settings.lastAccount = r.email || '';
   if (!(S.settings.userName || '').trim() && r.name) { S.settings.userName = String(r.name).split(/\s+/)[0].slice(0, 40); S.settings.nameAsked = true; }
@@ -490,7 +490,7 @@ function acctGate(mode) {
     const btn = $('[type=submit]', f); btn.disabled = true; err(mode === 'signup' ? 'Making your account…' : 'Signing in…');
     const r = await acctPassword(mode, email, pw, mode === 'signup' ? f.name.value.trim() : '');
     btn.disabled = false;
-    if (r && r.code) { if (!acctDone(r)) err(''); return; }
+    if (r && r.code) { if (!await acctDone(r)) err(''); return; }
     if (r && r.offline && !offline) { offline = true; const em = email; paint(); box.querySelector('[name=email]').value = em; }
     err((r && r.error) || 'Something went wrong. Try again.');
   });
@@ -508,7 +508,7 @@ async function acctGateSoon() {
 }
 async function acctSignOut() {
   const a = S.settings.account; if (!a) return;
-  if (!confirm(`Sign out of ${a.email || 'your account'} on this device? Your data stays here and in your account, and Podium asks you to sign in again.`)) return;
+  if (!await pdAsk(`Sign out of ${a.email || 'your account'}?`, { body: 'Your data stays on this device and in your account. Podium asks you to sign in again.', ok: 'Sign out' })) return;
   if (WS.rec && WS.rec.personal && WS.room) WS.room.close();
   try { localStorage.removeItem('podium-wsync:'); } catch { }
   S.settings.lastAccount = a.email || S.settings.lastAccount || '';

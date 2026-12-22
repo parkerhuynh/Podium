@@ -795,11 +795,16 @@ function cxToSpeech(atEnd) {
   toast(`Sent to “${sp.name}”${after ? ' at your cursor' : ''}.${cxCheckOff('')}`);
 }
 function cxDelDoc(d) {
-  if (!d || !confirm(`Delete “${d.name}”? This can’t be undone. Download it as Word first if you want a copy.`)) return;
-  const cur = d.id === S.cutDocId;
+  if (!d) return;
+  const cur = d.id === S.cutDocId, at = cutDocs().indexOf(d), sp = S.cutSpeech === d.id;
+  if (cur) cxStore(); // so Undo brings back the last thing you typed too
   S.cutDocs = cutDocs().filter(x => x !== d); if (S.cutSpeech === d.id) S.cutSpeech = '';
   if (cur) { S.cutDocId = ''; cx.docId = ''; }
   save(); renderCut();
+  toast(`Deleted “${d.name}”`, 8000, () => {
+    cxStore(); cutDocs().splice(at, 0, d); d.updated = Date.now(); if (sp) S.cutSpeech = d.id; if (cur) S.cutDocId = d.id;
+    cx.docId = ''; save(); renderView(); toast('Put back');
+  });
 }
 function cxNewDoc() { const d = { id: uid(), name: 'New doc', html: '', created: Date.now(), updated: Date.now() }; cutDocs().push(d); S.cutDocId = d.id; save(); renderCut(); setTimeout(() => { $('#cxName')?.select(); }); }
 // Doc settings (Doc → Doc settings…): font, sizes and heading looks, kept in S.settings.cutDoc.

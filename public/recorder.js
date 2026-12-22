@@ -85,7 +85,7 @@ async function recShare(n) {
   await recTeamLoad(); drBody();
 }
 async function recUnshare(tr) {
-  if (!confirm(`Stop sharing “${tr.title}”? It comes out of the team folder for everyone. ${tr.owner === shareName() ? 'Your own copy stays in your recordings.' : 'The copy on ' + tr.owner + '’s computer stays.'}`)) return;
+  if (!await pdAsk(`Stop sharing “${tr.title}”?`, { body: `It comes out of the team folder for everyone. ${tr.owner === shareName() ? 'Your own copy stays in your recordings.' : 'The copy on ' + tr.owner + '’s computer stays.'}`, ok: 'Stop sharing', danger: true })) return;
   const r = await api('POST', '/api/rec/team-unshare', { name: tr.file }).catch(e => ({ error: e.message }));
   if (r.error) toast(r.error);
   S.teamRecs = teamRecs().filter(x => x !== tr);

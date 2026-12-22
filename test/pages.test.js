@@ -89,3 +89,37 @@ test('the tour and the pop-up menus stay on screen at every text size', { skip }
   await ctx.close();
   assert.deepEqual(errs, []);
 });
+
+test('names and "are you sure?" use Podium’s own box, not browser pop-ups', { skip: !chromium && 'Playwright isn’t installed' }, async () => {
+  const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}), errs = [];
+  try {
+    const page = await (await browser.newContext()).newPage(); page.on('pageerror', e => errs.push(String(e && e.stack || e)));
+    await page.addInitScript(() => { window.prompt = window.confirm = () => { throw new Error('browser pop-up'); }; }); // the desktop app has no prompt()
+    await page.goto(P.home());
+    await page.waitForFunction(() => typeof go === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
+    // Rename a board; page keys typed in the box stay in the box
+    await page.evaluate(() => { S.settings.showMap = true; addBoard('Old name'); go('map'); document.querySelector('#boardRen').click(); });
+    await page.locator('.askbox input').pressSequentially('Board 1'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => curBoard().name === 'Board 1'); assert.equal(await page.evaluate(() => ui.view), 'map');
+    // New board, cancelled then made
+    const n = await page.evaluate(() => S.boards.length), make = () => page.evaluate(() => { newBoardFromTemplate(Object.keys(TEMPLATES)[0]); });
+    await make(); await page.keyboard.press('Escape'); await page.waitForSelector('.askbox', { state: 'detached' });
+    assert.equal(await page.evaluate(() => S.boards.length), n);
+    await make(); await page.click('.askbox [data-yes]'); await page.waitForFunction(n => S.boards.length === n + 1, n);
+    // + Pairing asks for both teams at once
+    await page.evaluate(() => { S.tourns = [{ id: 'tq', name: 'Q', teams: [], rounds: [{ id: 'r', name: 'Round 1', pairs: [] }], bracket: { wins: {} } }]; tu.id = 'tq'; tu.tab = 'rounds'; go('tourn'); });
+    await page.click('#v-tourn [data-tn=addpair]'); await page.locator('.askbox input').nth(0).fill('Lincoln HP'); await page.click('.askbox [data-yes]');
+    assert.equal(await page.locator('.askbox').count(), 1, 'stays open until both teams are filled in');
+    await page.locator('.askbox input').nth(1).fill('Westwood AB'); await page.click('.askbox [data-yes]');
+    await page.waitForFunction(() => S.tourns[0].rounds[0].pairs[0]?.neg === 'Westwood AB');
+    // deleting a doc asks nothing, and Undo brings it back
+    await page.evaluate(() => { S.cutDocs = [{ id: 'd1', name: 'Speech', html: '<p>words</p>' }, { id: 'd2', name: 'Other', html: '' }]; S.cutDocId = 'd1'; go('cut'); cxDelDoc(S.cutDocs[0]); });
+    assert.deepEqual(await page.evaluate(() => S.cutDocs.map(d => d.id)), ['d2']);
+    await page.click('.tundo');
+    assert.deepEqual(await page.evaluate(() => [S.cutDocs.map(d => d.id), S.cutDocId, /words/.test(S.cutDocs[0].html)]), [['d1', 'd2'], 'd1', true]);
+    // Flow's settings are in Settings, and still work
+    await page.evaluate(() => openFlowSettings()); await page.click('[data-seg=fcx] [data-v=on]');
+    assert.equal(await page.evaluate(() => S.settings.flowCx && ui.drawer), 'settings');
+  } finally { await browser.close(); }
+  assert.deepEqual(errs, []);
+});

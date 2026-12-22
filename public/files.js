@@ -21,10 +21,12 @@ function fmark(html) {
 }
 // Card text: \u0001…\u0002 marks what's highlighted in the Word file.
 
+// Search and the Card library are the two halves of this page (the library is power.js).
+const fsTabs = on => seg('fstab', [['files', 'Search'], ['library', 'Card library']], on);
 function renderFiles() {
   const v = $('#v-files'), st = fs_.stat;
   const folders = st ? st.folders : [];
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Every file and card in your connected folder</div><h1>Files</h1></div></header>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Every file and card in your connected folder</div><h1>Files</h1></div><div class="row">${fsTabs('files')}</div></header>
     <div class="fsbar">
       <input id="fsQ" class="fsq" type="search" placeholder="Search file names, tags, cites and card text" value="${esc(fs_.q)}" autocomplete="off" spellcheck="false" aria-label="Search files and cards">
       ${seg('fskind', [['all', 'All'], ['cards', 'Cards'], ['files', 'Files']], fs_.kind)}
@@ -161,8 +163,9 @@ document.addEventListener('keydown', e => {
   if (e.target.matches?.('[data-fopen]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-fpos],[data-fscan],[data-ffolders],[data-fpick],[data-funfold],[data-faddpath],[data-faddsug],[data-fopen],[data-fcopy],[data-fcut],[data-fofile],[data-freveal],[data-fin],[data-fclear],[data-seg="fskind"] button');
+  const t = e.target.closest('[data-fpos],[data-fscan],[data-ffolders],[data-fpick],[data-funfold],[data-faddpath],[data-faddsug],[data-fopen],[data-fcopy],[data-fcut],[data-fofile],[data-freveal],[data-fin],[data-fclear],[data-seg="fskind"] button,[data-seg="fstab"] button');
   if (!t) return;
+  if (t.closest('[data-seg="fstab"]')) return go(t.dataset.v);
   const r = fs_.res, item = i => r && (fs_.all || r.results)[+i];
   if (t.closest('[data-seg="fskind"]')) { fs_.kind = t.dataset.v; return fsearch(); }
   if (t.dataset.fpos !== undefined) { fs_.pos = t.dataset.fpos; $$('#v-files [data-fpos]').forEach(b => b.classList.toggle('on', b === t)); return fsearch(); }

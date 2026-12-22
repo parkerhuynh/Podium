@@ -244,8 +244,8 @@ VIEWS.push('library');
 const FACETS = [['side', 'Side', { aff: 'Aff', neg: 'Neg', unsure: 'Not sure' }], ['kind', 'Kind'], ['year', 'Year'], ['author', 'Author'], ['arg', 'Argument']];
 function renderLibrary() {
   const v = $('#v-library'); if (!v) return; const L = PW.lib;
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Research · experimental</div><h1>Card library</h1></div></header>
-    <p class="note pwlibnote">Every card in your folder, sorted by side, kind of argument, year, author and argument, worked out from its file name, headings and cite. It’s experimental: sorting is a best guess, so a card can land in the wrong pile.</p>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Every card in your connected folder, sorted</div><h1>Files</h1></div><div class="row">${fsTabs('library')}</div></header>
+    <p class="note pwlibnote">Sorted by side, kind of argument, year and author, from each card’s file name, headings and cite. It’s experimental, so a card can land in the wrong pile.</p>
     <div class="fsbar"><input id="pwLQ" class="fsq" type="search" placeholder="Narrow by words in the tag, cite or argument" value="${esc(L.q)}" autocomplete="off" spellcheck="false" aria-label="Narrow the library"></div>
     <div class="pwlib"><aside class="pwfacets" id="pwFacets" aria-label="Sort by"></aside><div class="pwlist fsres" id="pwList"></div></div>`;
   libLoad();
@@ -291,6 +291,4 @@ document.addEventListener('click', async e => {
   if (await copyCard(full)) toast('Card copied. Paste it into your speech doc.');
 });
 RENDERERS.library = renderLibrary;
-// The library has no page key: it sits at the end of the key order, so the other pages keep theirs.
-const lb = $('.nav .v[data-view="library"]'); if (lb) { lb.dataset.ord = 99; if (typeof applyPages === 'function') applyPages(); }
 })();

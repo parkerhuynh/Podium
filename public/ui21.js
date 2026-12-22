@@ -167,6 +167,7 @@ function cmdkItems() {
   add('Do', 'Find a tournament on Tabroom', 'Upcoming', () => { tu.id = 'upcoming'; go('tourn'); });
   add('Do', 'Start a file checklist', 'DA, CP, K, T…', () => { go('tasks'); setTimeout(() => $('#fcType')?.focus(), 30); });
   add('Do', 'Settings', '', () => openAppSettings());
+  add('Do', 'Card library', 'Files', () => go('library'), '', 'browse cards folder side author year');
   add('Do', 'Switch light or dark', '', () => $('#themeBtn').click());
   add('Do', (S.settings.compact ? 'Turn off' : 'Turn on') + ' compact mode', 'Tighter spacing', () => { S.settings.compact = !S.settings.compact; save(); applyA11y(); });
   add('Do', 'Full view', 'Hide the sidebar', () => toggleFull(), 'F');

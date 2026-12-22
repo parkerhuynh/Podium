@@ -402,7 +402,7 @@ RENDERERS.drills = renderDrills;
     if (a === 'tall') return drTestPick(drPassage().length);
     if (a === 'tcancel') { DR.test = null; return drBody(); }
     if (a === 'tnew') { DR.pass = null; return drBody(); }
-    if (a === 'tclear') { if (confirm('Clear your WPM test history?')) { drS().tests = []; save(); drBody(); } return; }
+    if (a === 'tclear') return undoable('Cleared your speed test history', ['drill'], () => { drS().tests = []; drBody(); });
   });
   v.addEventListener('input', e => { if (e.target.id === 'drWpm') { drS().wpm = +e.target.value; $('#drWpmV').textContent = e.target.value; drShow(); } });
   v.addEventListener('change', e => { if (e.target.id === 'drWpm') save(); if (e.target.id === 'drFile') drLoadFile(e.target.files[0]); });

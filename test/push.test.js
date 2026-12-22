@@ -113,7 +113,7 @@ test('the app alerts when a Tabroom sync brings your pairing, and again when its
       judge = 'Pat Lee';
       await tSync(S.tourns[0], true);
       await tSync(S.tourns[0], true);
-      return { toasts: window.__toasts.filter(x => /pairing/.test(x)), html: (tu.id = 't1', go('tourn'), document.querySelector('#v-tourn').innerHTML.includes('data-tpair')) };
+      return { toasts: window.__toasts.filter(x => /pairing/.test(x)), html: (tu.id = 't1', tEdit(tcur()), document.querySelector('#drawer').innerHTML.includes('data-tpair')) };
     });
     assert.equal(out.toasts.length, 2, JSON.stringify(out.toasts));
     assert.match(out.toasts[0], /^Round 2 pairings are out: Neg vs Example AB · Room 204 · Judge Jane Smith · 12:45\sPM–2:45\sPM$/);

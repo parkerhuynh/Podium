@@ -414,8 +414,8 @@ function pxDocGone(id, by) {
   if (by) toast(`${by} removed ${d.name}`);
   if (ui.view === 'practice') renderPractice();
 }
-function pxDocDel(id) {
-  const d = PX.docs.find(x => x.id === id); if (!d || !confirm(`Remove ${d.name} for everyone in the room?`)) return;
+async function pxDocDel(id) {
+  const d = PX.docs.find(x => x.id === id); if (!d || !await pdAsk(`Remove ${d.name}?`, { body: 'It goes away for everyone in the room.', ok: 'Remove', danger: true })) return;
   shareSend(pxShare(PX.code), { t: 'pxdocdel', id }); pxDocGone(id); toast('Removed ' + d.name);
 }
 const pxDocFile = d => new File([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))], d.name, { type: d.type || 'application/octet-stream' });

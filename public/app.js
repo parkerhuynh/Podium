@@ -40,6 +40,28 @@ function undoable(msg, keys, fn) {
   toast(msg, 8000, () => { for (const [k, v] of Object.entries(snap)) S[k] = v === undefined ? undefined : JSON.parse(v); save(); closeDrawer(); renderView(); toast('Put back'); });
 }
 
+// Podium's own question box (the desktop app has no browser prompt()). Answers true or false; with `fields`
+// ([label, value, placeholder] each) it answers the typed values, or null if you cancel or leave one empty.
+function pdAsk(title, { body = '', ok = 'OK', danger, fields } = {}) {
+  return new Promise(res => {
+    const box = document.createElement('dialog'); box.className = 'askbox'; box.setAttribute('aria-labelledby', 'askH');
+    box.innerHTML = `<form method="dialog" autocomplete="off"><h2 id="askH">${esc(title)}</h2>${body ? `<p>${esc(body)}</p>` : ''}
+      ${(fields || []).map(([l, v, ph]) => `<label><span class="lbl">${esc(l)}</span><input value="${esc(v || '')}" placeholder="${esc(ph || '')}" maxlength="80" spellcheck="false" required></label>`).join('')}
+      <div class="actions"><button type="button" class="btn" data-no>Cancel</button><button class="btn ${danger ? 'danger' : 'solid'}" data-yes>${esc(ok)}</button></div></form>`;
+    let ans = fields ? null : false;
+    box.addEventListener('keydown', e => e.stopPropagation()); // page keys stay quiet while it's open
+    box.addEventListener('click', e => { if (e.target === box || e.target.closest('[data-no]')) box.close(); });
+    $('form', box).addEventListener('submit', e => {
+      e.preventDefault(); e.stopPropagation();
+      const v = $$('input', box).map(i => i.value.trim()), empty = v.indexOf(''); if (empty >= 0) return $$('input', box)[empty].focus();
+      ans = fields ? v : true; box.close();
+    });
+    box.addEventListener('close', () => { box.remove(); res(ans); });
+    document.body.append(box); box.showModal();
+    const i = $('input', box); if (i) i.select(); else $(danger ? '[data-no]' : '[data-yes]', box).focus();
+  });
+}
+
 function seg(name, opts, val) {
   return `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 }
@@ -242,9 +264,9 @@ function labelNavKeys() {
   navPages().forEach((b, i) => { const k = NAV_KEYS[i] || '', kb = $('kbd', b), n = $('span', b)?.textContent || ''; if (kb) kb.textContent = k; b.title = k ? `${n} (${k})` : n; });
 }
 // Settings → Pages: Docs is on unless turned off; the Research map is off unless turned on.
-const pageOn = v => v === 'map' ? !!(S.settings || {}).showMap : v === 'cut' ? (S.settings || {}).cutter !== false : v === 'library' ? (S.settings || {}).showLibrary !== false : true;
+const pageOn = v => v === 'map' ? !!(S.settings || {}).showMap : v === 'cut' ? (S.settings || {}).cutter !== false : true;
 function applyPages() {
-  for (const v of ['map', 'cut', 'library']) { const b = $(`.nav .v[data-view="${v}"]`); if (b) b.hidden = !pageOn(v); }
+  for (const v of ['map', 'cut']) { const b = $(`.nav .v[data-view="${v}"]`); if (b) b.hidden = !pageOn(v); }
   labelNavKeys();
 }
 // On a short window (or with larger text) the sidebar scrolls: keep this button above its fixed bottom row.
@@ -253,10 +275,12 @@ function navShow(b) {
   const r = b.getBoundingClientRect(), top = n.getBoundingClientRect().top, end = $('.navfoot', n).getBoundingClientRect().top, z = uiZoom();
   if (r.bottom > end - 8) n.scrollTop += (r.bottom - end + 8) / z; else if (r.top < top) n.scrollTop -= (top - r.top + 60) / z;
 }
+// the sidebar button a page sits under, when it isn't its own: the Card library is a tab of Files
+const navOf = v => v === 'library' ? 'files' : v;
 function go(v) {
   if (v === 'prep') v = pageOn('cut') ? 'cut' : 'home'; // the old Debate prep page is now Docs
   ui.view = v;
-  $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === navOf(v)));
   navShow($('.nav .v.on'));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   pageColor(v);
@@ -266,7 +290,7 @@ function go(v) {
 const RENDERERS = {};
 // Page colors (Settings → Look): each page wears its sidebar group's color; the icon by its title comes from the sidebar.
 function pageColor(v) {
-  const h = document.documentElement, b = $(`.nav .v[data-view="${v === 'day' ? 'tourn' : v}"]`), svg = b && $('svg', b);
+  const h = document.documentElement, b = $(`.nav .v[data-view="${v === 'day' ? 'tourn' : navOf(v)}"]`), svg = b && $('svg', b);
   h.dataset.pg = b && b.dataset.g != null ? b.dataset.g : '-1';
   const ico = svg ? svg.innerHTML : '';
   h.style.setProperty('--pgicon', ico ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="square">${ico}</svg>`)}")` : 'none');
@@ -944,7 +968,7 @@ function openGoogleSettings() {
   drawer.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'sync') sync();
-    if (a === 'disc' && confirm('Disconnect Google Calendar? Your tasks stay here.')) {
+    if (a === 'disc' && await pdAsk('Disconnect Google Calendar?', { body: 'Your tasks stay here.', ok: 'Disconnect' })) {
       await api('POST', '/api/google/disconnect'); G.connected = false; G.events = []; closeDrawer(); renderView();
     }
   };
@@ -1057,8 +1081,8 @@ function buildMapBoard(map) {
   save(); return list.length;
 }
 function addBoard(name) { const b = { id: uid(), name, view: { x: 120, y: 110, k: 1 } }; S.boards.push(b); ui.boardId = b.id; return b; }
-function newBoardFromTemplate(key) {
-  const t = TEMPLATES[key]; const name = prompt('Name this board', t.name === 'Blank board' ? 'New board' : t.name); if (!name) return;
+async function newBoardFromTemplate(key) {
+  const t = TEMPLATES[key], [name] = await pdAsk('Name this board', { ok: 'Create', fields: [['Name', t.name === 'Blank board' ? 'New board' : t.name]] }) || []; if (!name) return;
   const b = addBoard(name), ids = {};
   t.nodes.forEach(([k, type, title, x, y, body]) => { const id = uid(); ids[k] = id; S.nodes.push({ id, boardId: b.id, type, title, body: body || '', url: '', x, y }); });
   t.edges.forEach(([a, c, kind]) => S.edges.push({ id: uid(), boardId: b.id, from: ids[a], to: ids[c], kind: kind || 'link', label: '' }));
@@ -1605,8 +1629,7 @@ function openAppSettings() {
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
     <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
       <label><span class="lbl">Docs</span><small class="sethint">Cut cards with Verbatim’s keys and send them to your speech doc, Flow, Notes and Word.</small>${seg('pgcut', [['on', 'On'], ['off', 'Off']], pageOn('cut') ? 'on' : 'off')}</label>
-      <label><span class="lbl">Research map</span><small class="sethint">A whiteboard for arguments, with templates.</small>${seg('pgmap', [['on', 'On'], ['off', 'Off']], pageOn('map') ? 'on' : 'off')}</label>
-      <label><span class="lbl">Card library (experimental)</span><small class="sethint">Every card in your folder, sorted by side, kind, year, author and argument.</small>${seg('pglib', [['on', 'On'], ['off', 'Off']], pageOn('library') ? 'on' : 'off')}</label></div>
+      <label><span class="lbl">Research map</span><small class="sethint">A whiteboard for arguments, with templates.</small>${seg('pgmap', [['on', 'On'], ['off', 'Off']], pageOn('map') ? 'on' : 'off')}</label></div>
     <div data-st="cards"><div class="lbl h">Card folder</div>
       <label><span class="lbl">Connected folder</span><small class="sethint">Card search, Files, Docs and Flow all search it. Podium keeps it up to date.</small><span>${esc((S.settings.searchFolders || []).join(', ') || 'None yet')} <button class="btn" type="button" data-pwfolders>${(S.settings.searchFolders || []).length ? 'Change…' : 'Connect a folder…'}</button></span></label></div>
     <div data-st="cards"><div class="lbl h">Docs</div>
@@ -1620,8 +1643,7 @@ function openAppSettings() {
       <label style="margin-top:12px"><span class="lbl">Play the first-launch intro every time Podium opens</span>${seg('introalways', [['on', 'On'], ['off', 'Off']], S.settings.introAlways ? 'on' : 'off')}</label></div>
     <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Move your look and preferences to another computer or a teammate: export a file here, import it there. Your name, sign-ins, team code, folders and work are never in it.</p>
       <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
-    <div data-st="flow"><div class="lbl h">Flow</div><p class="note">Flow has its own settings, also under More on the Flow page.</p>
-      <div class="actions" style="margin-top:8px"><button class="btn" data-a="flowset">Open Flow settings</button></div></div>
+    ${flowSetHTML()}
     <div data-st="tasks"><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
@@ -1643,6 +1665,7 @@ function openAppSettings() {
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); save(); applyA11y(); applyHl(); });
+  bindFlowSet();
   segSet('logo', v => { S.settings.logo = v === 'blue' ? 'blue' : 'classic'; });
   segSet('tsize', v => { S.settings.textSize = Number(v); });
   segSet('hc', v => { S.settings.contrast = v === 'on'; });
@@ -1653,7 +1676,6 @@ function openAppSettings() {
   segSet('slimnav', v => { S.settings.slimNav = v === 'on'; });
   segSet('navtop', v => { S.settings.navTop = v === 'on'; });
   segSet('pgcut', v => { S.settings.cutter = v === 'on'; if (ui.view === 'cut') renderView(); });
-  segSet('pglib', v => { S.settings.showLibrary = v === 'on'; if (ui.view === 'library' && v !== 'on') go('home'); });
   segSet('pgmap', v => { S.settings.showMap = v === 'on'; if (ui.view === 'map' && v !== 'on') go('home'); });
   segSet('pgpil', v => { S.settings.cutPilcrows = v === 'on'; });
   $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
@@ -1684,10 +1706,9 @@ function openAppSettings() {
     if (a === 'replayintro') { closeDrawer(); return typeof pdBootReplay === 'function' && pdBootReplay(); }
     if (a === 'keys') return openKeys();
     if (a === 'setexport') return exportSettings();
-    if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'rollback') {
-      if (!confirm(`Go back to Podium v${G.update?.previous}? Podium restarts. Turn off automatic updates too if you want to stay there.`)) return;
+      if (!await pdAsk(`Go back to Podium v${G.update?.previous}?`, { body: 'Podium restarts. Turn off automatic updates too if you want to stay there.', ok: 'Go back' })) return;
       await settle(); const r = await api('POST', '/api/rollback').catch(e => ({ ok: false, error: e.message }));
       if (!r.ok) return toast(r.error || 'Couldn’t go back');
       toast(`Going back to v${r.version}…`);
@@ -1696,7 +1717,7 @@ function openAppSettings() {
     }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
-    if (used(id) && !confirm(`Move everything in “${catName(id)}” to “${cats().find(c => c.id !== id).name}”?`)) return;
+    if (used(id) && !await pdAsk(`Remove “${catName(id)}”?`, { body: `Everything in it moves to “${cats().find(c => c.id !== id).name}”.`, ok: 'Remove', danger: true })) return;
     S.settings.cats = cats().filter(c => c.id !== id); const to = cats()[0].id;
     S.tasks.forEach(t => { if (t.cat === id) { t.cat = to; t.dirty = true; } }); S.sessions.forEach(s => { if (s.cat === id) s.cat = to; });
     if (S.timer && S.timer.cat === id) S.timer.cat = to;
@@ -1749,7 +1770,7 @@ function bindStatic() {
   });
   $('#boardSel').onchange = e => { ui.boardId = e.target.value; ui.sel = null; closeDrawer(); renderMap(); };
   $('#boardNew').onclick = openTemplates;
-  $('#boardRen').onclick = () => { const b = curBoard(); const name = prompt('Rename board', b.name); if (name) { b.name = name; save(); renderMap(); } };
+  $('#boardRen').onclick = async () => { const b = curBoard(), [name] = await pdAsk('Rename board', { ok: 'Rename', fields: [['Name', b.name]] }) || []; if (name) { b.name = name; save(); renderMap(); } };
   $('#boardDel').onclick = () => {
     const b = curBoard();
     undoable(`Deleted the board ${b.name}`, ['nodes', 'edges', 'tasks', 'boards'], () => {
