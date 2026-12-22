@@ -143,6 +143,35 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
 #boot.done .bt-burst{animation:btBurst .9s .35s cubic-bezier(.2,.8,.2,1) forwards}
 @keyframes btBurst{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(4.5)}}
 #boot.done .bt-lb{stroke:rgba(255,255,255,0);transition:stroke .4s}
+/* phones: everything sits in the middle of the screen, and the card, the steps and Start all fit on it */
+@media (max-width:700px),(max-height:600px){
+  #boot{grid-template-columns:100%;overflow:clip}
+  #boot .bt-stage{width:100%;box-sizing:border-box;padding:12px}
+  #boot .bt-stage::before,#boot .bt-stage::after,#boot .bt-hint,#boot .bt-start kbd{display:none}
+  #boot .bt-logo{margin:-28px 0}
+  #boot h1{margin-top:8px}
+  #boot .bt-steps{gap:14px;margin:16px 0 14px;letter-spacing:.1em}
+  #boot .bt-card{width:min(580px,100%);padding:14px 16px 16px}
+  #boot .bt-start{margin-top:18px;height:48px;flex:none}
+}
+@media (max-width:700px) and (max-height:600px){
+  #boot .bt-cite{display:none}
+  #boot .bt-tag{margin-bottom:6px;font-size:14px}
+  #boot .bt-body,#boot .bt-card .x{font-size:12.5px}
+  #boot .bt-body{line-height:1.45}
+  #boot .bt-log{top:calc(50% + 4px);line-height:1.7}
+}
+@media (max-height:480px){
+  #boot h1,#boot .bt-cite,#boot .bt-note{display:none}
+  #boot .bt-logo{margin:-34px 0 -38px}
+  #boot .bt-steps{margin:10px 0 12px}
+  #boot .bt-card{width:min(720px,100%);padding:10px 16px 12px}
+  #boot .bt-body,#boot .bt-card .x{font-size:12.5px}
+  #boot .bt-body{line-height:1.4}
+  #boot .bt-start{margin-top:12px;height:42px}
+  #boot .bt-log{font-size:10px;line-height:1.6;top:calc(50% - 10px)}
+  #boot .bt-pct{bottom:36px}#boot .bt-bar{bottom:26px}
+}
 @media (prefers-reduced-motion: reduce){
   #boot *,#boot *::before,#boot *::after{animation:none!important;transition:none!important}
   #boot .bt-grid{opacity:.35}#boot .bt-steps,#boot .bt-card,#boot .bt-hint,#boot h1 span,#boot .bt-stage::before,#boot .bt-stage::after{opacity:1}
