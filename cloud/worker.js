@@ -19,26 +19,34 @@ const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')
 const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 
 export default {
+  // When something here breaks, or the free plan's daily limit is used up (storage then throws until midnight UTC), say
+  // so in an answer the app can read. Cloudflare's own error page can't be read by it and looks like no internet.
   async fetch(req, env) {
-    const u = new URL(req.url);
-    if (u.pathname === '/v' || u.pathname === '/v/') return new Response(VIEWER, {
-      headers: {
-        'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
-        'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: https:; base-uri 'none'; form-action 'none'",
-      },
-    });
-    const m = u.pathname.match(/^\/r\/([0-9a-f]{64})$/);
-    if (m) {
-      if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 });
-      return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(req);
+    try { return await route(req, env); } catch (e) {
+      console.error(e && e.stack || e);
+      return gjson({ error: /free tier|exceeded/i.test(String(e && e.message)) ? 'Podium Cloud has reached its limit for today. It works again after midnight UTC. Your work is still saved on this device.' : 'Podium Cloud is having trouble right now. Try again in a few minutes.' }, 503);
     }
-    if (u.pathname.startsWith('/auth/')) return auth(req, env, u);
-    if (u.pathname.startsWith('/push/')) return push(req, env, u);
-    if (u.pathname.startsWith('/tab/')) return tab(u);
-    if (u.pathname === '/') return new Response('Podium Cloud is running.', { headers: { 'content-type': 'text/plain' } });
-    return new Response('Not found', { status: 404 });
   },
 };
+async function route(req, env) {
+  const u = new URL(req.url);
+  if (u.pathname === '/v' || u.pathname === '/v/') return new Response(VIEWER, {
+    headers: {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: https:; base-uri 'none'; form-action 'none'",
+    },
+  });
+  const m = u.pathname.match(/^\/r\/([0-9a-f]{64})$/);
+  if (m) {
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 });
+    return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(req);
+  }
+  if (u.pathname.startsWith('/auth/')) return auth(req, env, u);
+  if (u.pathname.startsWith('/push/')) return push(req, env, u);
+  if (u.pathname.startsWith('/tab/')) return tab(u);
+  if (u.pathname === '/') return new Response('Podium Cloud is running.', { headers: { 'content-type': 'text/plain' } });
+  return new Response('Not found', { status: 404 });
+}
 
 /* ---------- Sign in with Google: your personal Podium on every device ----------
    The app makes a secret n, opens /auth/start?n=… in a browser, and asks /auth/poll?n=… until it answers. Google sends

@@ -442,8 +442,16 @@ async function acctPassword(mode, email, password, name) {
   if (!cloudUrl()) return { error: 'Podium can’t reach Podium Cloud right now. Check your internet and try again.', offline: true };
   try {
     const r = await fetch(`${cloudUrl()}/auth/password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, email, password, name }), signal: AbortSignal.timeout(20000) });
-    return await r.json();
-  } catch { return { error: 'Podium can’t reach Podium Cloud right now. Check your internet and try again.', offline: true }; }
+    const j = await r.json(); return r.status >= 500 ? { ...j, offline: true } : j;
+  } catch { return { error: await cloudWhy(), offline: true }; }
+}
+// Why a request to Podium Cloud failed. A plain request whose answer we can't read still tells "it answered, with an
+// error" apart from "this network never got there".
+async function cloudWhy() {
+  if (navigator.onLine === false) return 'You’re offline. Connect to the internet and try again.';
+  try { await fetch(cloudUrl() + '/', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) }); }
+  catch { return `This network can’t reach Podium Cloud. Some school and work networks block it. Try another network or a phone hotspot, or ask for ${cloudUrl().replace(/^https?:\/\//, '')} to be allowed.`; }
+  return 'Podium Cloud is having trouble right now. It isn’t your internet. Try again in a few minutes.';
 }
 function acctGate(mode) {
   if ($('#acctGate')) return;

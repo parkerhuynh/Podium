@@ -32,7 +32,8 @@ function renderFiles() {
     <div class="fspos" role="group" aria-label="Filter by position">${FPOS.map(([k, n]) => `<button class="chip ${fs_.pos === k ? 'on' : ''}" data-fpos="${k}">${n}</button>`).join('')}</div>
     <div class="fsstat lbl">${!st ? 'Loading…' : st.scan && st.scan.running && !st.files ? `Reading files… ${st.scan.done} of ${st.scan.total || '?'}`
       : st.scan && st.scan.running ? `${st.files} file${st.files === 1 ? '' : 's'} · ${st.cards} card${st.cards === 1 ? '' : 's'} · checking for new and changed files${st.scan.total ? ` (${st.scan.done} of ${st.scan.total})` : '…'}`
-      : `${st.files} file${st.files === 1 ? '' : 's'} · ${st.cards} card${st.cards === 1 ? '' : 's'} in ${folders.length} folder${folders.length === 1 ? '' : 's'} · updated ${fago(st.at)}`}
+      : `${st.files} file${st.files === 1 ? '' : 's'} · ${st.cards} card${st.cards === 1 ? '' : 's'} in ${folders.length} folder${folders.length === 1 ? '' : 's'} · updated ${fago(st.at)}${st.nameOnly ? ` · ${st.nameOnly} older file${st.nameOnly === 1 ? '' : 's'} found by name only (your folders are very big)` : ''}`}
+      ${st && st.scan && st.scan.error && !st.scan.running ? `<span role="alert">${esc(st.scan.error)}</span>` : ''}
       ${fs_.folder ? `<span class="fsin">in ${esc(fs_.folder.split(/[\\/]/).pop())} <button class="link" data-fclear>show all</button></span>` : ''}
       <span class="grow"></span>
       <button class="link" data-fscan ${st && st.scan && st.scan.running ? 'disabled' : ''}>Rescan</button>

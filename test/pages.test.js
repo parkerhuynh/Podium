@@ -55,3 +55,20 @@ test('every page opens with no script errors', { skip }, async () => {
   await ctx.close();
   assert.deepEqual(errs, []);
 });
+
+test('when sign-in fails, Podium says whether it is the network or Podium Cloud', { skip }, async () => {
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', cloudUrl: 'https://cloud.test' } });
+  const { ctx, page } = await open(() => { });
+  await page.goto(P.home());
+  await page.waitForFunction(() => typeof acctPassword === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
+  const tryIt = () => page.evaluate(() => acctPassword('signin', 'a@b.co', 'password1'));
+  let r = await tryIt(); // nothing gets out
+  assert.match(r.error, /This network can’t reach Podium Cloud.*cloud\.test/); assert.ok(r.offline);
+  // Cloudflare's own error page: no permission for the app to read it
+  await ctx.route('https://cloud.test/**', x => x.fulfill({ status: 500, contentType: 'text/html', body: 'error code: 1101' }));
+  r = await tryIt(); assert.match(r.error, /isn’t your internet/); assert.ok(r.offline);
+  // Podium Cloud's own answer when it breaks or is over its limit
+  await ctx.route('https://cloud.test/auth/password', x => x.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }, body: '{"error":"Podium Cloud has reached its limit for today."}' }));
+  r = await tryIt(); assert.match(r.error, /limit for today/); assert.ok(r.offline);
+  await ctx.close();
+});
