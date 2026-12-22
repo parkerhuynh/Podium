@@ -16,7 +16,7 @@ async function startPodium(opts = {}) {
   const data = opts.data || fs.mkdtempSync(path.join(os.tmpdir(), 'podium-test-data-'));
   const root = opts.root || ROOT;
   const env = { ...process.env, PORT: String(port), PODIUM_DATA: data, PODIUM_SELFTEST: '1', DD_NO_AUTOUPDATE: '1', ...(opts.env || {}) };
-  delete env.PODIUM_SHELL;
+  if (!(opts.env || {}).PODIUM_SHELL) delete env.PODIUM_SHELL;
   for (const [k, v] of Object.entries(env)) if (v === undefined || v === null) delete env[k];
   let log = '';
   const child = spawn(process.execPath, [path.join(root, 'server.js'), ...(opts.args || [])], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
