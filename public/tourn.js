@@ -161,9 +161,10 @@ function tBodyHTML(t) {
       <button class="link" data-tn="edit">Details</button>
       <button class="link" data-tn="archive">${t.archived ? 'Take out of Past' : 'Move to Past'}</button>
     </div>
-    ${tTopHereHTML(t, st)}${tDayHTML(t)}${tPrepHTML(t)}
+    ${tDayHTML(t)}${(t.rounds || []).length ? '' : tPrepHTML(t)}
     ${seg('tntab', TTABS, tu.tab)}
-    <div class="tnpane">${tu.tab === 'standings' ? tStandHTML(t, st) : tu.tab === 'bracket' ? tBracketHTML(t, st) : tu.tab === 'stats' ? tStatsHTML(t, st) : tRoundsHTML(t)}</div>`;
+    <div class="tnpane">${tu.tab === 'standings' ? tStandHTML(t, st) : tu.tab === 'bracket' ? tBracketHTML(t, st) : tu.tab === 'stats' ? tStatsHTML(t, st) : tRoundsHTML(t)}</div>
+    ${(t.rounds || []).length ? tPrepHTML(t) : ''}${tTopHereHTML(t, st)}`; // rounds first; the checklist leads only until there are some
 }
 // The ranked teams entered here (Extinction.GG), best first; each opens its team profile.
 function tTopHereHTML(t, st) {
@@ -185,15 +186,12 @@ function tFlowFor(t, r, p) {
 }
 function tRoundsHTML(t) {
   const rs = t.rounds || [];
-  return `<div class="row tnadd"><button class="btn" data-tn="paste">Paste pairings</button><button class="btn" data-tn="addround">Add rounds manually</button>
-      <span class="note">${t.tabroom ? 'Pairings come from Tabroom as they’re posted (every few minutes during the tournament, or press Sync from Tabroom). ' + (ui.tabAuth && ui.tabAuth.signedIn ? 'You’re signed in to Tabroom, so winners, ballots and schools come in too.' : 'Tabroom keeps results behind a login: sign in to Tabroom to get them, or click who won here.') : 'On Tabroom: open the round’s pairings, select the table (headers too), copy, and paste here. Or link the tournament in Details to pull pairings on their own.'}</span></div>
-    <label class="tnrem"><input type="checkbox" data-trrem ${tRemindOn() ? 'checked' : ''}> Remind me ${tRemindMin()} minutes before each round starts${t.tabroom ? ' (start times come from Tabroom; you can change them)' : ' (set each round’s start time)'}</label>
-    ${typeof paSwitchesHTML === 'function' ? paSwitchesHTML() : ''}
-    ${rs.length ? '' : '<div class="empty">No rounds yet.</div>'}
+  return `<div class="row tnadd"><button class="btn" data-tn="paste">Paste pairings</button><button class="btn" data-tn="addround">Add rounds manually</button></div>
+    ${rs.length ? '' : `<div class="empty">No rounds yet. ${!t.tabroom ? 'Paste them from Tabroom, or link the tournament in Details and pairings come in on their own.' : 'Pairings come in from Tabroom as they’re posted. ' + (ui.tabAuth && ui.tabAuth.signedIn ? 'You’re signed in, so results come in too.' : 'Sign in to Tabroom to get results too.')}</div>`}
     ${rs.slice().reverse().map(r => `<div class="tnround" data-tr="${r.id}">
       <div class="tnrh"><b>${esc(r.name)}</b>${r.elim ? '<span class="chip on">elim</span>' : ''}<span class="lbl">${r.pairs.filter(p => p.win).length}/${r.pairs.length} decided</span>
         <label class="tnat" title="When the round starts. Podium reminds you ${tRemindMin()} minutes before."><span class="lbl">Starts</span><input type="datetime-local" data-trat value="${esc(r.at || '')}" aria-label="When ${esc(r.name)} starts"></label>
-        <span class="grow"></span><button class="link" data-tn="addpair">+ Pairing</button><button class="link" data-tn="rmround">Delete round</button></div>
+        <span class="grow"></span><button class="link" data-tn="addpair">+ Pairing</button><button class="link del" data-tn="rmround">Delete round</button></div>
       <table class="tntab"><thead><tr><th>Aff</th><th>Neg</th><th>Judge</th><th>Room</th><th>Winner</th><th>Ballots</th><th>Speaks A / N</th><th></th></tr></thead><tbody>
       ${r.pairs.map(p => { const fl = tFlowFor(t, r, p); return `<tr data-tp="${p.id}" class="${p.aff === t.me || p.neg === t.me ? 'mine' : ''}">
         <td>${tTeam(t, p.aff)}</td><td>${tTeam(t, p.neg)}</td><td>${typeof jdLinks === 'function' ? jdLinks(p.judge) : esc(p.judge)}</td><td>${esc(p.room)}</td>
@@ -464,7 +462,10 @@ function tEdit(t) {
       <label><span class="lbl">Your team’s code (as Tabroom writes it)</span><input name="me" value="${esc(d.me || '')}" placeholder="e.g. Lincoln HP"></label>
       <label><span class="lbl">Tabroom link (optional: pairings come in on their own)</span><input name="tab" value="${esc(d.tabroom ? 'https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=' + d.tabroom.id : '')}" placeholder="Paste the tournament’s Tabroom link"></label>
       <div id="tnTabEv">${d.tabroom && d.tabroom.events ? tEventPick(d.tabroom.events, d.tabroom.event) : ''}</div>
-      <div class="actions"><button class="btn solid">${isNew ? 'Add' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-tn="deltourn">Delete tournament</button>'}</div>
+      ${isNew ? '' : `<div><div class="lbl h">Alerts for every tournament</div>
+        <label class="tnrem"><input type="checkbox" data-trrem ${tRemindOn() ? 'checked' : ''}> Remind me ${tRemindMin()} minutes before each round starts</label>
+        ${typeof paSwitchesHTML === 'function' ? paSwitchesHTML() : ''}</div>`}
+      <div class="actions"><button class="btn solid">${isNew ? 'Add' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn danger" data-tn="deltourn">Delete tournament</button>'}</div>
     </form>`, 'tourn');
   // a Tabroom link: fill in the name and pick the event
   $('#tnForm [name=tab]').addEventListener('change', async e => {
@@ -522,10 +523,10 @@ function tPastePairings(t, manual) {
     save(); closeDrawer(); tu.tab = 'rounds'; renderTourn(); toast(`${pairs.length} debate${pairs.length === 1 ? '' : 's'} added`);
   };
 }
-function tAddPair(t, r) {
-  const aff = prompt('Aff team code'); if (!aff) return; const neg = prompt('Neg team code'); if (!neg) return;
-  r.pairs.push({ id: uid(), aff: aff.trim(), neg: neg.trim(), judge: '', room: '', win: '', ballots: '', spk: {} });
-  for (const c of [aff.trim(), neg.trim()]) if (!t.teams.some(e => e.code === c)) t.teams.push({ code: c, school: '' });
+async function tAddPair(t, r) {
+  const [aff, neg] = await pdAsk('Add a pairing', { ok: 'Add', fields: [['Aff team code', '', 'e.g. Lincoln HP'], ['Neg team code', '', 'e.g. Westwood AB']] }) || []; if (!aff) return;
+  r.pairs.push({ id: uid(), aff, neg, judge: '', room: '', win: '', ballots: '', spk: {} });
+  for (const c of [aff, neg]) if (!t.teams.some(e => e.code === c)) t.teams.push({ code: c, school: '' });
   save(); renderTourn();
 }
 const tEventPick = (evs, sel) => `<label><span class="lbl">Event on Tabroom</span><select id="tnEvent">${(evs || []).map(e => `<option ${e === sel ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></label>`;
@@ -791,20 +792,20 @@ async function openTabLogin(t) {
 // One place to delete tournaments and flows.
 function openManage(which) {
   const ts = tourns(), fs = typeof flows === 'function' ? flows() : (S.flows || []);
-  const row = (kind, id, name, sub) => `<label class="mgrow"><input type="checkbox" data-mg="${kind}:${id}"><span><b>${esc(name)}</b><span class="lbl">${esc(sub)}</span></span><button type="button" class="link" data-mgdel="${kind}:${id}">Delete</button></label>`;
+  const row = (kind, id, name, sub) => `<label class="mgrow"><input type="checkbox" data-mg="${kind}:${id}"><span><b>${esc(name)}</b><span class="lbl">${esc(sub)}</span></span><button type="button" class="link del" data-mgdel="${kind}:${id}">Delete</button></label>`;
   openDrawer(`<div class="lbl">Manage</div><h2>Delete tournaments and flows</h2>
     <p class="note">Tick the ones to delete, or press Delete on one. Flows saved to Dropbox stay there.</p>
     <div class="mgsec ${which === 'flows' ? 'second' : ''}"><div class="lbl h">Tournaments (${ts.length}) <button class="link" data-mgall="t">select all</button></div>
       ${ts.map(t => row('t', t.id, t.name, [t.date, (t.rounds || []).length + ' rounds', t.me].filter(Boolean).join(' · '))).join('') || '<p class="note">None.</p>'}</div>
     <div class="mgsec"><div class="lbl h">Flows (${fs.length}) <button class="link" data-mgall="f">select all</button></div>
       ${fs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0)).map(f => row('f', f.id, typeof flowTitle === 'function' ? flowTitle(f) : f.tournament || 'Round', [f.date, f.side === 'N' ? 'Neg' : 'Aff', f.share ? 'shared' : ''].filter(Boolean).join(' · '))).join('') || '<p class="note">None.</p>'}</div>
-    <div class="actions"><button class="btn solid" data-mgdo>Delete selected</button></div>`, 'manage');
-  const del = keys => {
+    <div class="actions"><button class="btn danger" data-mgdo>Delete selected</button></div>`, 'manage');
+  const del = async keys => {
     if (!keys.length) return toast('Tick what to delete first');
     const nt = keys.filter(k => k[0] === 't').length, nf = keys.length - nt;
     const ids = new Set(keys.map(k => k.slice(2)));
     const shared = (S.flows || []).filter(f => ids.has(f.id) && f.share).length;
-    if (shared && !confirm(`${shared} of these flow${shared === 1 ? ' is' : 's are'} shared with a partner. Deleting stops sharing, and Undo won’t turn it back on. Delete?`)) return;
+    if (shared && !await pdAsk(`Delete ${shared === 1 ? 'a shared flow' : shared + ' shared flows'}?`, { body: 'Deleting stops sharing with your partner, and Undo won’t turn it back on.', ok: 'Delete', danger: true })) return;
     undoable(`Deleted ${[nt ? nt + ' tournament' + (nt === 1 ? '' : 's') : '', nf ? nf + ' flow' + (nf === 1 ? '' : 's') : ''].filter(Boolean).join(' and ')}`, ['tourns', 'flows'], () => {
     S.tourns = tourns().filter(t => !ids.has(t.id));
     if (nf) {

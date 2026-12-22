@@ -191,7 +191,8 @@ test('round reminders: 15 minutes before a round, once', { skip }, async () => {
   if (await box.count()) {
     await box.fill('2030-01-01T09:00'); await box.dispatchEvent('change');
     assert.equal(await page.evaluate(() => S.tourns[0].rounds[0].at), '2030-01-01T09:00');
-    await page.locator('#v-tourn [data-trrem]').uncheck();
+    await page.locator('#v-tourn [data-tn=edit]').last().click();
+    await page.locator('#drawer [data-trrem]').uncheck();
     assert.equal(await page.evaluate(() => S.settings.roundRemind), false);
   } else assert.fail('no Starts box on the rounds tab');
   await ctx.close();

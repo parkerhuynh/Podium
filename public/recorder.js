@@ -85,7 +85,7 @@ async function recShare(n) {
   await recTeamLoad(); drBody();
 }
 async function recUnshare(tr) {
-  if (!confirm(`Stop sharing “${tr.title}”? It comes out of the team folder for everyone. ${tr.owner === shareName() ? 'Your own copy stays in your recordings.' : 'The copy on ' + tr.owner + '’s computer stays.'}`)) return;
+  if (!await pdAsk(`Stop sharing “${tr.title}”?`, { body: `It comes out of the team folder for everyone. ${tr.owner === shareName() ? 'Your own copy stays in your recordings.' : 'The copy on ' + tr.owner + '’s computer stays.'}`, ok: 'Stop sharing', danger: true })) return;
   const r = await api('POST', '/api/rec/team-unshare', { name: tr.file }).catch(e => ({ error: e.message }));
   if (r.error) toast(r.error);
   S.teamRecs = teamRecs().filter(x => x !== tr);
@@ -235,7 +235,7 @@ function recHTML() {
           ${recTeamOn() || recSharedAs(sel) ? (recSharedAs(sel) ? '<button class="btn" data-rec="unshare">Shared ✓ · Stop sharing</button>' : '<button class="btn" data-rec="share" title="Copy it to the folder you share with your team">Share with team</button>') : ''}
           <button class="btn" data-rec="rename">Rename</button>
           <button class="btn" data-rec="reveal">${recMac ? 'Show in Finder' : recWin ? 'Show in Explorer' : 'Show in folder'}</button>
-          <button class="btn" data-rec="del">Delete</button>
+          <button class="btn danger" data-rec="del">Delete</button>
         </div>${recReviewHTML(sel)}` : `<div class="recbar">
           ${seg('recmode', [['video', recIc(REC_IC.cam) + ' Camera + mic'], ['audio', recIc(REC_IC.mic) + ' Mic only']], r.mode)}
           <span class="grow"></span>

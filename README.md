@@ -81,7 +81,7 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
 
 ## Using it
 - **Your Podium account:** Podium asks you to make a free account when it starts (email and password, or Continue with Google). Sign in with the same account on your phone or another computer and your Podium is there too. Sign in and out from the workspace menu under the logo, Settings → About, or ⌘K. Team workspaces (the same menu) give your team one shared Podium, encrypted before it leaves your computer.
-- **Scouting (under Plan):** one sheet per tournament with Neg and Aff tabs. Teams come from the tournament's Tabroom entries (or a pasted table), and you fill in positions, affs and advantages, who scouted them and Done. **Stats** counts new positions and affs and groups teams reading the same thing. Import and export Excel, CSV or Google Sheets.
+- **Scouting (under Tournaments):** one sheet per tournament with Neg and Aff tabs. Teams come from the tournament's Tabroom entries (or a pasted table), and you fill in positions, affs and advantages, who scouted them and Done. **Stats** counts new positions and affs and groups teams reading the same thing. Import and export Excel, CSV or Google Sheets.
 - **Home (H):** where Podium opens, saying good morning (or afternoon, or evening) with your name: it asks once the first time, and you can change it in Settings → Look. A strip on top shows your debate hours against your weekly goal, tasks done this week, your streak of days and your average speaking speed. Under it: Today's and overdue tasks (add one right there), countdowns to your next tournaments, prep steps coming due, your file checklists, your last flow and quick jumps. On a tournament day, your next round comes first with a button that starts its flow already filled in.
 - **⌘F (Ctrl+F) finds on this page:** marks every match on the page you're on (and an open side panel); Enter and Shift+Enter step through them, Esc closes it.
 - **⌘K (Ctrl+K) finds anything:** pages, actions (new round, cut a card, new task…), tournaments, flows, checklists, boards and open tasks. Type, ↑↓, Enter.
@@ -123,7 +123,7 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
 - **Team sync** (bottom left of the sidebar): one code keeps your debate tasks, file checklists, research maps and tournaments the same on your computer and your partner's. **Make a team code**, give it to your partner, and they press **Join**. Pick what to sync. Whatever your partner changed last shows their name ("checked by Alex"), and **What your partner did** lists their changes. It uses the same encrypted relay as shared flows; personal, school and work tasks stay on your computer. Both of you need Podium open for changes to travel.
   **What's new:** after each update Podium shows what changed; click the version at the bottom of the sidebar to see the full changelog (`public/changelog.json`). Add an entry there with each version bump.
   **Share with your partner:** press **Share** on the Flow page to get a code for the round. Your partner opens Share, enters the code under **Join a partner** and picks either **Same flow** (you both edit one round, live) or **My own round** (each of you flows your own round; both show up in each other's round list and stay in sync). Changes go through a public relay (HiveMQ's free MQTT broker), encrypted with the code first, so the relay can't read them. Anyone with the code can read and edit, so only give it to your partner. Both of you need Podium open.
-  **Flow settings:** the gear on the Flow page: default event, column width, text size, the dropped list, extending, timer beeps, Dropbox saving and CardMirror.
+  **Flow settings:** Settings → Flow (or More on the Flow page): default event, column width, text size, the dropped list, extending, timer beeps, Dropbox saving and CardMirror.
   **⌘/Ctrl+Shift+V from Verbatim or CardMirror:** copy a block, tags or analytics in your doc, click a box on the flow and press ⌘/Ctrl+Shift+V. The block's heading comes in as a bold header box with each tag (plus author and year) and analytic under it; card text is skipped. The first time, the browser asks to let Podium read the clipboard.
   **Advantages:** each advantage has its own sheet. **+ Advantage** adds one, and flowing a 1AC with **Flow a doc** makes one per advantage. Rename the sheet you're on by typing on its tab (Enter to go back to the flow, Esc to undo); double-click a tab for its other options. Delete any single sheet with the × on its tab.
   **Pop out timer** opens the speech and prep timer in a small window that stays on top of your other windows.
@@ -160,3 +160,11 @@ between a phone and a computer.
 server's API on a throwaway data folder, the auto-update against a fake GitHub, and (if Playwright is installed)
 every page in a real browser with no script errors. The "Tests" workflow runs them on every pull request, and a
 release is only built when they pass. Errors the server survives are noted in `data/crash.log`.
+
+## Error codes and problem reports
+
+Messages about sign-in, sync, saving, updates and Files end in a code, such as `(NET-2)`. The whole list, with what each
+one means, is `ERRS` at the top of `public/errors.js`. After a crash, or from Settings → About → **Send a problem
+report**, Podium shows a report with private things taken out; nothing is sent until you press Send. Reports go to Podium
+Cloud (`cloud/reports.js`). To read them, set the `PODIUM_REPORTS_KEY` repository secret to a long password, run the
+"Podium Cloud" workflow, and open `<Podium Cloud address>/reports`.

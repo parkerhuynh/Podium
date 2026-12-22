@@ -389,7 +389,7 @@
           if (getComputedStyle(s).position === 'static') s.style.position = 'relative';
           s.classList.add('segslide'); s.appendChild(g);
         }
-        const sr = s.getBoundingClientRect(), nr = nb.getBoundingClientRect(), e = 1 - Math.pow(1 - k, 3), m = (a, b) => a + (b - a) * e;
+        const sr = s.getBoundingClientRect(), nr = nb.getBoundingClientRect(), e = 1 - Math.pow(1 - k, 3), z = uiZoom(), m = (a, b) => a + (b / z - a) * e;
         Object.assign(g.style, { left: m(from.left, nr.left - sr.left) - s.clientLeft + 'px', top: m(from.top, nr.top - sr.top) - s.clientTop + 'px', width: m(from.width, nr.width) + 'px', height: m(from.height, nr.height) + 'px' });
       }
       if (k < 1 && (nb || now - t0 < 150)) requestAnimationFrame(step); else { g.remove(); s && s.classList.remove('segslide'); }
@@ -399,8 +399,8 @@
   document.addEventListener('click', e => {
     const b = e.target.closest?.('.seg button'); if (!b || calm()) return;
     const sg = b.closest('.seg'), old = sg.querySelector(':scope > button.on'); if (!old || old === b) return;
-    const o = old.getBoundingClientRect(), r = sg.getBoundingClientRect(), to = b.getBoundingClientRect();
+    const o = old.getBoundingClientRect(), r = sg.getBoundingClientRect(), to = b.getBoundingClientRect(), z = uiZoom();
     // where the highlight starts, measured from the pill's corner
-    slide({ left: o.left - r.left, top: o.top - r.top, width: o.width, height: o.height }, sg.dataset.seg, to.left + to.width / 2, to.top + to.height / 2);
+    slide({ left: (o.left - r.left) / z, top: (o.top - r.top) / z, width: o.width / z, height: o.height / z }, sg.dataset.seg, to.left + to.width / 2, to.top + to.height / 2);
   }, true);
 })();

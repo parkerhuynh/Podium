@@ -324,7 +324,7 @@ function pfDbHTML() {
   const by = { name: (a, b) => (a.last || '').localeCompare(b.last || '') || (a.first || '').localeCompare(b.first || ''), avg: (a, b) => (b.avg ?? -1) - (a.avg ?? -1), times: (a, b) => b.hist.length - a.hist.length, recent: (a, b) => ((b.hist[0] || {}).s?.date || '').localeCompare((a.hist[0] || {}).s?.date || '') };
   list.sort(by[pu.dsort] || by.name);
   const head = `<div class="tnhead"><div class="tnstat"><b>${all.length}</b><span>judges</span></div><div class="tnstat"><b>${pfSheets().length}</b><span>pref sheets</span></div>
-    <span class="grow"></span>${pu.dpick.size ? `<span class="pfpickbar"><b>${pu.dpick.size} ticked</b><button class="btn" data-pf="dbdel">Delete everywhere</button><button class="link" data-pf="dbunpick">Clear</button></span>` : ''}<button class="link" data-pf="dbadd">Add a judge</button><button class="link" data-pf="dbexport">Export</button></div>`;
+    <span class="grow"></span>${pu.dpick.size ? `<span class="pfpickbar"><b>${pu.dpick.size} ticked</b><button class="btn danger" data-pf="dbdel">Delete everywhere</button><button class="link" data-pf="dbunpick">Clear</button></span>` : ''}<button class="link" data-pf="dbadd">Add a judge</button><button class="link" data-pf="dbexport">Export</button></div>`;
   if (!all.length) return head + `<div class="emptyx"><b>Your judge database fills itself.</b><span>Every judge you put on a pref sheet shows up here, with where you preffed them at each tournament, plus your own notes and tags.</span>
     <div class="actions"><button class="btn solid" data-pf="new">New pref sheet</button><button class="btn" data-pf="dbadd">Add a judge by hand</button></div></div>`;
   return head + `<div class="pftools"><input id="pfDq" type="search" placeholder="Find a judge, school, note or tag" value="${esc(pu.dq)}" aria-label="Find a judge">
@@ -356,7 +356,7 @@ function pfSettings(s, isDefaults) {
       <section class="pfsec"><div class="pfsech">Columns to show</div>
         <div class="pfchecks two">${PF_COLS.map(([k, n]) => `<label class="pfchk"><input type="checkbox" name="col_${k}" ${(d.cols || {})[k] !== false ? 'checked' : ''}> ${n}</label>`).join('')}</div></section>
       <div class="actions"><button class="btn solid">${isNew ? 'Add sheet' : 'Save'}</button>
-        ${!isDefaults && s.id ? '<button type="button" class="btn" data-pfd="asdefault">Use for new sheets</button><button type="button" class="btn" data-pfd="dup">Duplicate</button><button type="button" class="btn" data-pfd="del">Delete</button>' : ''}</div>
+        ${!isDefaults && s.id ? '<button type="button" class="btn" data-pfd="asdefault">Use for new sheets</button><button type="button" class="btn" data-pfd="dup">Duplicate</button><button type="button" class="btn danger" data-pfd="del">Delete</button>' : ''}</div>
     </form>`, 'prefs');
   const f = $('#pfForm');
   let pending = null; // judges from an imported sheet or PDF, added when you press Add sheet
@@ -530,7 +530,7 @@ function pfJudge(key, s, j) {
     <label><span class="lbl">Paradigm link (optional)</span><input id="pfJu" value="${esc(e.url)}" placeholder="https://www.tabroom.com/index/paradigm.html?judge_person_id=…"></label>
     <div class="lbl h" style="margin-top:20px">Every time you’ve preffed them</div>
     ${e.hist.length ? `<table class="tntab"><tbody>${e.hist.map(h => `<tr><td><button class="link" data-pfgo="${h.s.id}" data-pfgj="${h.j.id}">${esc(h.s.name || 'Untitled')}</button> <span class="lbl">${esc(h.s.date || '')}</span></td><td>${esc(h.place)}</td><td>${pfBar(h.score)}</td></tr>${h.j.notes ? `<tr><td colspan="3" class="lbl pfhn">${esc(h.j.notes)}</td></tr>` : ''}`).join('')}</tbody></table>` : '<p class="note">Not on any pref sheet yet.</p>'}
-    ${e.hist.length || pfPerson(key) ? `<div class="actions" style="margin-top:20px">${s && j ? '<button class="btn" data-pfjrm>Remove from this sheet</button>' : ''}<button class="btn" data-pfjdel>Delete judge everywhere</button></div>` : ''}`, 'prefjudge');
+    ${e.hist.length || pfPerson(key) ? `<div class="actions" style="margin-top:20px">${s && j ? '<button class="btn danger" data-pfjrm>Remove from this sheet</button>' : ''}<button class="btn danger" data-pfjdel>Delete judge everywhere</button></div>` : ''}`, 'prefjudge');
   const person = () => { let p = pfPerson(key); if (!p) { p = { id: key, first: e.first, last: e.last, school: e.school, notes: '', tags: [], url: '' }; pfPeople().push(p); } return p; };
   const live = () => { if (ui.view === 'prefs') { const y = $('#v-prefs').scrollTop; renderPrefs(); $('#v-prefs').scrollTop = y; } else if (ui.view === 'judge') renderView(); };
   $('#pfJt').addEventListener('change', ev => { person().tags = [...new Set(ev.target.value.split(',').map(x => x.trim()).filter(Boolean))]; save(); live(); });
@@ -609,7 +609,7 @@ function pfManageSheets() {
     <p class="note">Tick the sheets to delete, or press Delete on one. Your notes and tags on judges stay in All judges. Undo puts a sheet back.</p>
     <div class="mgsec"><div class="lbl h">Pref sheets (${list.length}) <button class="link" data-pfms="all">select all</button></div>
       ${list.map(s => `<label class="mgrow"><input type="checkbox" data-pfmg="${s.id}"><span><b>${esc(s.name || 'Untitled')}</b><span class="lbl">${esc([s.date, s.judges.length + ' judges', s.mode === 'tiers' ? s.tiers.length + ' tiers' : 'ordinals'].filter(Boolean).join(' · '))}</span></span><button type="button" class="link" data-pfmone="${s.id}">Delete</button></label>`).join('') || '<p class="note">None.</p>'}</div>
-    <div class="actions"><button class="btn solid" data-pfms="go">Delete selected</button></div>`, 'prefsheets');
+    <div class="actions"><button class="btn danger" data-pfms="go">Delete selected</button></div>`, 'prefsheets');
   drawer.onclick = e => {
     const one = e.target.closest('[data-pfmone]'); if (one) { e.preventDefault(); return pfDeleteSheets([one.dataset.pfmone]); }
     const a = e.target.closest('[data-pfms]')?.dataset.pfms; if (!a) return;

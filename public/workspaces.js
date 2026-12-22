@@ -262,7 +262,7 @@ async function wsOpen(rec) {
     ack: m => { delete WS.pend[m.k]; },
     up: on => { WS.up = on; wsPaintBtn(); },
     peers: m => { WS.peers = Math.max(0, (m.rw || 1) - 1); wsPaintBtn(); },
-    err: m => { const n = WS.kn[m.k]; if (n) { delete WS.shadow[n]; delete WS.pend[m.k]; } toast(m.error === 'full' ? 'This team workspace is full on Podium Cloud (about 900 MB). Delete big docs or recordings to make room.' : 'Something was too big to sync. Try removing big pictures from it.', 7000); },
+    err: m => { const n = WS.kn[m.k]; if (n) { delete WS.shadow[n]; delete WS.pend[m.k]; } toast(perr(m.error === 'full' ? 'SYNC-2' : 'SYNC-1'), 7000); },
   }, meta.seq || 0);
   wsPaintBtn();
 }
@@ -293,8 +293,8 @@ function wsMenu() {
     <button role="menuitem" data-wsa="new">${ic('plus')} New team workspace…</button><button role="menuitem" data-wsa="join">Join with an invite code…</button>${acct ? '<hr><button role="menuitem" data-wsa="signout">Sign out</button>' : ''}`;
   const b = $('#wsBtn'), r = b.getBoundingClientRect();
   document.body.append(m);
-  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = (r.bottom + 4) + 'px';
-  if (r.bottom + 4 + m.offsetHeight > innerHeight) m.style.top = Math.max(8, r.top - m.offsetHeight - 4) + 'px';
+  const h = m.offsetHeight * uiZoom();
+  placeFixed(m, r.left, r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4);
   setTimeout(() => m.querySelector('button')?.focus(), 0);
 }
 document.addEventListener('click', e => {
@@ -354,11 +354,11 @@ function wsManage() {
     <div class="actions"><button class="btn" data-wsa="squad">Squad dashboard</button><button class="btn" id="wsCopyMine" title="Adds your tournaments, docs, flows, notes, RFDs and the rest; nothing here is replaced">Copy my own Podium here</button></div>
     <hr><p class="note">Leaving takes this workspace off this computer. It stays on Podium Cloud for everyone else, and you can join again with the code.</p>
     <div class="actions"><button class="btn danger" id="wsLeave">Leave this workspace</button></div>`, 'ws');
-  $('#wsCopyMine').onclick = () => { if (confirm(`Copy everything from your own Podium into ${r.name || 'this workspace'}? Your teammates will see it. Nothing here gets replaced.`)) wsCopyMine(); };
+  $('#wsCopyMine').onclick = async () => { if (await pdAsk(`Copy your own Podium into ${r.name || 'this workspace'}?`, { body: 'Your teammates will see everything you copy. Nothing here gets replaced.', ok: 'Copy it' })) wsCopyMine(); };
   $('#wsCopy').onclick = () => navigator.clipboard.writeText(wsFmtCode(r.code)).then(() => toast('Invite code copied'), () => toast('Couldn’t copy. Select the code and copy it.'));
   $('#wsName').addEventListener('change', e => { const n = e.target.value.trim(); if (!n) return; r.name = n; S.wsMeta = Object.assign({}, S.wsMeta, { name: n }); save(); wsPaintBtn(); });
   $('#wsLeave').onclick = async () => {
-    if (!confirm(`Leave ${r.name || 'this workspace'}? It comes off this computer; your team keeps it.`)) return;
+    if (!await pdAsk(`Leave ${r.name || 'this workspace'}?`, { body: 'It comes off this computer. Your team keeps it.', ok: 'Leave', danger: true })) return;
     S.settings.workspaces = wsList().filter(w => w.id !== r.id); save();
     try { localStorage.removeItem(wsMetaKey()); } catch { }
     if (WS.room) WS.room.close();
@@ -388,7 +388,7 @@ function wsStarter() {
   (S.cutDocs = Array.isArray(S.cutDocs) ? S.cutDocs : []).push({ id: id(), name: 'Team shell (sample)', created: Date.now(), updated: Date.now(),
     html: '<h1>1AC</h1><h2>Advantage 1: Water</h2><h4>Aquifers are running dry now.</h4><p><b>Rivera 26</b> [Maria Rivera, hydrologist, “Groundwater Outlook,” Sample Journal, 3/2026]</p><p>Across the plains, <u>aquifers <span class="hl">are being drained faster than they refill</span></u>, and <u><span class="hl">wells are going dry</span></u> in farm towns.</p>' +
       '<h3>AT: Tech solves</h3><h4 class="an">Tech can’t outpace the drawdown: our card says refill takes decades.</h4>' });
-  if (typeof newSheet === 'function') (S.flows = S.flows || []).unshift({ id: id(), created: Date.now(), format: (S.settings || {}).flowFormat || 'hs', layout: 2, cur: 0, prep: {}, tournament: t.name, round: '1', opp: 'Sample Team', judge: '', date: td, side: 'aff', sheets: [newSheet('Advantage 1', 'A'), newSheet('Topicality', 'N')] });
+  if (typeof newSheet === 'function') (S.flows = S.flows || []).unshift({ id: id(), created: Date.now(), format: (S.settings || {}).flowFormat || 'hs', layout: 2, cur: 0, prep: {}, tournament: t.name, round: '1', opp: 'Sample Team', judge: '', date: td, side: 'A', sheets: [newSheet('Advantage 1', 'A'), newSheet('Topicality', 'N')] });
   (S.notes = S.notes || []).unshift({ id: id(), title: 'How we use this workspace (sample)', created: Date.now(), updated: Date.now(), html: '<h2>How we use this workspace</h2><ul><li>Docs: one shell per side, cards go under the right block.</li><li>Flows: start one from Tournaments so the round fills in.</li><li>RFDs: log every ballot the night of the tournament.</li></ul><p>Delete the samples once you’re set up.</p>' });
   for (const title of ['Add your team’s real tournaments (sample)', 'Invite your partner and coach with the invite code (sample)']) (S.tasks = S.tasks || []).push({ id: id(), title, date: td, time: '', dur: 30, cat: 'debate', notes: '', done: false, nodeId: '', created: Date.now(), dirty: true });
   save();
@@ -407,11 +407,11 @@ async function wsFirstOpen(start) {
    carry on offline and asks again next time. */
 let acctWait = null;
 const GOOGLE_G = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="#4285F4" stroke="none" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" stroke="none" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" stroke="none" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" stroke="none" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>`;
-function acctDone(r) {
+async function acctDone(r) {
   if (!r || !r.code) return false;
   const last = S.settings.lastAccount;
   // someone else's data may still be here after they signed out: don't fold it into a new account without asking
-  if (last && last !== r.email && !confirm(`This device still has Podium data from ${last}. Signing in as ${r.email} adds that data to ${r.email}'s Podium too. Continue?`)) return false;
+  if (last && last !== r.email && !await pdAsk(`Add ${last}’s data to this account?`, { body: `This device still has Podium data from ${last}. Signing in as ${r.email} adds that data to ${r.email}’s Podium too.`, ok: 'Sign in and add it' })) return false;
   S.settings.account = { email: r.email || '', name: r.name || '', code: wsNormCode(r.code), at: Date.now() };
   S.settings.lastAccount = r.email || '';
   if (!(S.settings.userName || '').trim() && r.name) { S.settings.userName = String(r.name).split(/\s+/)[0].slice(0, 40); S.settings.nameAsked = true; }
@@ -424,13 +424,13 @@ function acctDone(r) {
 }
 async function acctSignIn() {
   if (!cloudUrl()) await cloudFind();
-  if (!cloudUrl()) return toast('Podium can’t reach Podium Cloud right now. Check your internet and try again.');
+  if (!cloudUrl()) return toast(perr(navigator.onLine === false ? 'NET-1' : 'NET-3'), 6000);
   const n = cHex(cRand(24)), w = window.open(`${cloudUrl()}/auth/start?n=${n}`, '_blank');
-  if (!w && !window.podium) toast('Your browser blocked the sign-in window. Allow pop-ups for Podium and try again.');
+  if (!w && !window.podium) return toast(perr('SIGN-5'), 7000);
   toast('Finish signing in with Google in the window that opened.', 8000);
   clearInterval(acctWait); const t0 = Date.now();
   acctWait = setInterval(async () => {
-    if (Date.now() - t0 > 10 * 60 * 1000) return clearInterval(acctWait);
+    if (Date.now() - t0 > 10 * 60 * 1000) { clearInterval(acctWait); return toast(perr('SIGN-6'), 8000); }
     let r; try { r = await (await fetch(`${cloudUrl()}/auth/poll?n=${n}`, { cache: 'no-store' })).json(); } catch { return; }
     if (!r || !r.code) return;
     clearInterval(acctWait); acctDone(r);
@@ -439,11 +439,20 @@ async function acctSignIn() {
 // mode 'signup' | 'signin'. Answers the account, or { error }.
 async function acctPassword(mode, email, password, name) {
   if (!cloudUrl()) await cloudFind();
-  if (!cloudUrl()) return { error: 'Podium can’t reach Podium Cloud right now. Check your internet and try again.', offline: true };
+  if (!cloudUrl()) return { error: perr(navigator.onLine === false ? 'NET-1' : 'NET-3'), offline: true };
   try {
     const r = await fetch(`${cloudUrl()}/auth/password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, email, password, name }), signal: AbortSignal.timeout(20000) });
-    return await r.json();
-  } catch { return { error: 'Podium can’t reach Podium Cloud right now. Check your internet and try again.', offline: true }; }
+    const j = await r.json(); if (r.ok) return j;
+    return { error: cloudErr(j), offline: r.status >= 500 };
+  } catch { return { error: await cloudWhy(), offline: true }; }
+}
+// Why a request to Podium Cloud failed. A plain request whose answer we can't read still tells "it answered, with an
+// error" apart from "this network never got there".
+async function cloudWhy() {
+  if (navigator.onLine === false) return perr('NET-1');
+  try { await fetch(cloudUrl() + '/', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) }); }
+  catch { return perr('NET-2', cloudUrl().replace(/^https?:\/\//, '')); }
+  return perr('CLOUD-2');
 }
 function acctGate(mode) {
   if ($('#acctGate')) return;
@@ -490,7 +499,7 @@ function acctGate(mode) {
     const btn = $('[type=submit]', f); btn.disabled = true; err(mode === 'signup' ? 'Making your account…' : 'Signing in…');
     const r = await acctPassword(mode, email, pw, mode === 'signup' ? f.name.value.trim() : '');
     btn.disabled = false;
-    if (r && r.code) { if (!acctDone(r)) err(''); return; }
+    if (r && r.code) { if (!await acctDone(r)) err(''); return; }
     if (r && r.offline && !offline) { offline = true; const em = email; paint(); box.querySelector('[name=email]').value = em; }
     err((r && r.error) || 'Something went wrong. Try again.');
   });
@@ -508,7 +517,7 @@ async function acctGateSoon() {
 }
 async function acctSignOut() {
   const a = S.settings.account; if (!a) return;
-  if (!confirm(`Sign out of ${a.email || 'your account'} on this device? Your data stays here and in your account, and Podium asks you to sign in again.`)) return;
+  if (!await pdAsk(`Sign out of ${a.email || 'your account'}?`, { body: 'Your data stays on this device and in your account. Podium asks you to sign in again.', ok: 'Sign out' })) return;
   if (WS.rec && WS.rec.personal && WS.room) WS.room.close();
   try { localStorage.removeItem('podium-wsync:'); } catch { }
   S.settings.lastAccount = a.email || S.settings.lastAccount || '';

@@ -54,6 +54,19 @@ function noteCrash(kind, err) {
   try { const st = fs.statSync(CRASH_LOG); if (st.size > 1e6) fs.renameSync(CRASH_LOG, CRASH_LOG + '.old'); } catch { }
   try { fs.appendFileSync(CRASH_LOG, line, { mode: 0o600 }); } catch { }
 }
+// What the page's problem report is made from (public/errors.js): the events in crash.log and the desktop app's app.log,
+// and the line Node prints when it runs out of memory (it has no time, so only from the last few starts). This only goes to Podium's own page, which takes private things out.
+const CRASH_SEEN = path.join(DATA, 'crash-seen.json'); // up to when you've already been asked
+function crashEvents() {
+  const tail = f => { let fd; try { fd = fs.openSync(f, 'r'); const n = fs.fstatSync(fd).size, b = Buffer.alloc(Math.min(n, 100000)); fs.readSync(fd, b, 0, b.length, n - b.length); return b.toString('utf8'); } catch { return ''; } finally { if (fd !== undefined) fs.closeSync(fd); } };
+  const events = [CRASH_LOG, ...(DESKTOP ? [path.join(ROOT, '..', 'app.log')] : [])].flatMap(f => tail(f).split(/^(?=\d{4}-\d\d-\d\dT[\d:.]+Z )/m)
+    .map(l => /^(\S+Z) ([\s\S]+)$/.exec(l)).filter(Boolean).map(m => ({ at: Date.parse(m[1]), text: m[2].trim().slice(0, 4000) }))).sort((a, b) => a.at - b.at).slice(-60);
+  const fatal = DESKTOP ? tail(path.join(ROOT, '..', 'server.log')).split(' is running → ').slice(-3).join('\n').split('\n').filter(l => /^FATAL ERROR:/.test(l)).pop() : '';
+  const mb = f => { try { return Math.ceil(fs.statSync(f).size / 1e6); } catch { return 0; } };
+  const seen = readJSONSync(CRASH_SEEN);
+  return { events, fatal, seen: { at: +seen.at || 0, titles: Array.isArray(seen.titles) ? seen.titles : [] },
+    info: { version: PKG.version, os: `${process.platform} ${process.arch} ${os.release()}`, memory: Math.round(os.totalmem() / 2 ** 30), data: mb(STATE_FILE), index: mb(path.join(DATA, 'search-index-3.json')) } };
+}
 process.on('uncaughtException', err => {
   noteCrash('uncaught error', err);
   if (err && err.code === 'EADDRINUSE') return; // the port handler below deals with these
@@ -201,22 +214,25 @@ function swapIn(dir, from, to) {
 let updating = false;
 // Download the newest released code, try it, and swap it in. Your data/ folder and google-credentials.json are never touched.
 async function applyUpdate() {
-  if (updating) throw new Error('Already updating');
+  const as = upd => e => { throw Object.assign(e, { upd }); }; // which step failed, for the message's code ('' = nothing went wrong)
+  if (updating) throw Object.assign(new Error('Already updating'), { upd: '' });
   updating = true;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'debate-desk-'));
   try {
-    const want = await latestVersion();
-    if (!want || !newer(want, PKG.version)) throw new Error(pendingVersion ? `Podium ${pendingVersion} is still being built. Try again in a few minutes.` : 'Already up to date');
-    const r = await fetch(ZIP_URL.replace('{v}', want), { signal: AbortSignal.timeout(60000) });
-    if (!r.ok) throw new Error('Download failed (' + r.status + ')');
+    const want = await latestVersion().catch(as('UPD-1'));
+    if (!want || !newer(want, PKG.version)) throw Object.assign(new Error(pendingVersion ? `Podium ${pendingVersion} is still being built. Try again in a few minutes.` : 'Already up to date'), { upd: '' });
+    const r = await fetch(ZIP_URL.replace('{v}', want), { signal: AbortSignal.timeout(60000) }).catch(as('UPD-1'));
+    if (!r.ok) throw Object.assign(new Error('Download failed (' + r.status + ')'), { upd: 'UPD-2' });
     const zip = path.join(tmp, 'dd.zip');
-    fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+    fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer().catch(as('UPD-2'))));
     const out = path.join(tmp, 'x'); fs.mkdirSync(out);
-    if (process.platform === 'win32') execFileSync('tar', ['-xf', zip, '-C', out]);
-    else execFileSync('unzip', ['-q', zip, '-d', out]);
+    try {
+      if (process.platform === 'win32') execFileSync('tar', ['-xf', zip, '-C', out]);
+      else execFileSync('unzip', ['-q', zip, '-d', out]);
+    } catch (e) { as('UPD-2')(e); }
     const dirs = fs.readdirSync(out).map(d => path.join(out, d)).filter(d => fs.statSync(d).isDirectory());
     const src = dirs.find(d => fs.existsSync(path.join(d, 'server.js')) && fs.existsSync(path.join(d, 'package.json')));
-    if (!src) throw new Error('The download doesn’t look like Podium');
+    if (!src) throw Object.assign(new Error('The download doesn’t look like Podium'), { upd: 'UPD-2' });
     const v = readJSONSync(path.join(src, 'package.json')).version;
     if (!v || !newer(v, PKG.version)) throw new Error('Already up to date');
     if (v !== want && !process.env.UPDATE_ZIP_URL) throw new Error(`The download is ${v}, not ${want}`);
@@ -224,8 +240,8 @@ async function applyUpdate() {
     fs.rmSync(STAGE_DIR, { recursive: true, force: true });
     fs.cpSync(src, STAGE_DIR, { recursive: true, filter: f => !KEEP.has(path.relative(src, f).split(path.sep)[0]) });
     for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(STAGE_DIR, f), 0o755); } catch { }
-    await verifyStaged(STAGE_DIR, v);
-    swapIn(STAGE_DIR, PKG.version, v);
+    await verifyStaged(STAGE_DIR, v).catch(as('UPD-3'));
+    try { swapIn(STAGE_DIR, PKG.version, v); } catch (e) { as('UPD-4')(e); }
     if (process.platform === 'darwin' && hasMacApp() && !DESKTOP) try { installMacApp(); } catch { }
     return v;
   } finally {
@@ -712,7 +728,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/search/scan' && m === 'POST') { runSearchScan(); return send(res, 200, { ok: true }); }
   if (p === '/api/search' && m === 'GET') return send(res, 200, runSearch(u.searchParams.get('q'), u.searchParams.get('pos') || '', u.searchParams.get('kind') || 'all', u.searchParams.get('folder') || ''));
   if (p === '/api/search/library' && m === 'GET') return send(res, 200, cardLibrary(Object.fromEntries(u.searchParams)));
-  if (p === '/api/search/card' && m === 'GET') { const c = searchCard(u.searchParams.get('file') || '', +u.searchParams.get('ci')); return c ? send(res, 200, c) : send(res, 404, { error: 'That card isn’t in the index any more. Rescan.' }); }
+  if (p === '/api/search/card' && m === 'GET') { const c = await openCard(u.searchParams.get('file') || '', +u.searchParams.get('ci')); return c ? send(res, 200, c) : send(res, 404, { error: 'That card isn’t in the index any more. Rescan.' }); }
   if (p === '/api/search/open' && m === 'POST') {
     const { file, reveal } = await readBody(req), f = String(file || '');
     // Only documents the search found (never a program), and no shell in between, so odd file names can't run anything.
@@ -832,6 +848,13 @@ async function handleApi(req, res, u) {
   }
   if (p.startsWith('/api/caselist/')) { const r = await clRoute(p, m, u, req, res); if (r !== false) return r; }
 
+  if (p === '/api/crash' && m === 'GET') return send(res, 200, crashEvents());
+  if (p === '/api/crash' && m === 'POST') { const b = await readBody(req); noteCrash(b && b.kind === 'page error' ? 'page error' : 'page promise', String((b && b.text) || '').slice(0, 4000)); return send(res, 200, { ok: true }); }
+  if (p === '/api/crash/seen' && m === 'POST') {
+    const b = await readBody(req) || {};
+    fs.writeFileSync(CRASH_SEEN, JSON.stringify({ at: +b.at || 0, titles: (Array.isArray(b.titles) ? b.titles : []).slice(-100).map(t => String(t).slice(0, 200)) })); return send(res, 200, { ok: true });
+  }
+
   if (p === '/api/update-check') {
     const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && (DESKTOP || hasMacApp()), pwa: process.platform === 'darwin' && !!macShim(), shell: DESKTOP ? 'electron' : 'browser' };
     if (u.searchParams.get('local')) return send(res, 200, out); // just "are you there, which version" (the desktop app's health check, trial starts)
@@ -855,7 +878,7 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/update' && m === 'POST') {
     let v;
-    try { v = await applyUpdate(); } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    try { v = await applyUpdate(); } catch (e) { if (e.upd !== '') noteCrash('update failed', e.message); return send(res, 200, { ok: false, error: e.message, code: e.code === 'ENOSPC' ? 'UPD-5' : e.upd !== undefined ? e.upd : 'UPD-6' }); }
     send(res, 200, { ok: true, version: v });
     setTimeout(() => relaunch(false), 200);
     return;
@@ -1057,7 +1080,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/stt/')) return await sttServe(req, res, u);
     serveStatic(req, res, u);
   } catch (e) {
-    if (!res.headersSent) send(res, e.status || 500, { error: e.message });
+    if (!res.headersSent) send(res, e.status || 500, { error: e.message, code: e.code });
   }
 });
 
@@ -2005,7 +2028,7 @@ function cutSave(b) {
 }
 // The file you just saved a card into shows up in Files search right away.
 function reindexOne(f) {
-  try { const st = fs.statSync(f), idx = loadSearchIdx(), e = indexDocx(f, fs.readFileSync(f), st); if (e) { idx.files[f] = e; searchSaveSoon(); } } catch { }
+  try { const st = fs.statSync(f), idx = loadSearchIdx(), e = indexDocx(f, fs.readFileSync(f), st); if (e) { idx.files[f] = slimEntry(e); searchSaveSoon(); } } catch { }
 }
 // Word files you can save cards into: those in the Files index, newest first.
 function cutFiles() {
@@ -2404,16 +2427,18 @@ async function hasGit() {
 }
 
 /* ---------------- Files: search your own folders for files and cards ---------------- */
-// You add folders (Dropbox, a backfile folder, Documents...). Podium reads them into data/search-index.json:
+// You add folders (Dropbox, a backfile folder, Documents...). Podium reads them into data/search-index-3.json:
 // every file's name, and the text of Word, text and Markdown files (and PDFs when pdftotext is installed).
 // Word files are split into cards: tag, cite, the card text with its highlighting, and the pocket, hat and
 // block headings above it. Nothing leaves your computer.
-const SEARCH_INDEX = path.join(DATA, 'search-index.json');
+const SEARCH_INDEX = path.join(DATA, 'search-index-3.json'); // its own name, so an older version's (maybe huge) index is never read
+// The index is kept in memory, so it has a limit (in characters). Past it, the oldest files are found by name only.
+const SEARCH_MAX = +process.env.PODIUM_SEARCH_MAX || 300e6;
 const SEARCH_EXT = new Set(['.docx', '.doc', '.pdf', '.txt', '.md', '.rtf', '.xlsx', '.pptx', '.odt', '.html', '.htm', '.csv']);
 const SEARCH_SKIP_DIR = /^(\.|node_modules$|__pycache__$|Library$|AppData$|\$RECYCLE\.BIN$|System Volume Information$)/;
 let searchIdx = null, searchScan = { running: false, done: 0, total: 0, error: null, started: 0 };
 function searchFolders() { const s = (stateMem.settings !== undefined ? stateMem.settings : (stateMem.settings = readJSONSync(STATE_FILE).settings || {})) || {}; return (Array.isArray(s.searchFolders) ? s.searchFolders : []).map(tilde).filter(Boolean); }
-const SEARCH_IDX_V = 2; // 2: cards keep their underlining, bold and highlighting
+const SEARCH_IDX_V = 3; // 3: a card's formatting is read from its file when it's opened, not kept here
 function loadSearchIdx() { if (!searchIdx) searchIdx = readJSONSync(SEARCH_INDEX); if (!searchIdx || !searchIdx.files || searchIdx.v !== SEARCH_IDX_V) searchIdx = { v: SEARCH_IDX_V, files: {}, at: 0 }; return searchIdx; }
 
 // a small reader for .docx files (they're zip files)
@@ -2535,18 +2560,26 @@ async function plainText(file, ext) {
   } catch { }
   return '';
 }
+// What the index keeps of a file. Going through JSON matters: text cut out of a Word file otherwise holds the whole
+// unzipped file in memory for as long as Podium runs.
+function slimEntry(e) {
+  const json = JSON.stringify(e, (k, v) => k === 'runs' || k === 'citeRuns' ? undefined : v);
+  return { ...JSON.parse(json), sz: json.length };
+}
+const nameOnly = (f, ext, st) => ({ name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [], lite: true });
+const searchUsed = idx => Object.values(idx.files).reduce((n, e) => n + (e.sz || 0), 0);
 // One file's index entry: a Word file's cards, or any other file's text.
 async function indexFile(f, ext, st) {
   try {
     const entry = ext === '.docx' && st.size < 60e6 ? indexDocx(f, await fs.promises.readFile(f), st) : null;
-    return entry || { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? await plainText(f, ext) : '', cards: [] };
+    return slimEntry(entry || { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? await plainText(f, ext) : '', cards: [] });
   } catch { return { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [] }; }
 }
 // Walks the folders and reads new or changed files. Files that haven't changed keep their entry.
 let searchAgain = false;
 // The folder walk and file reading, given an index to bring up to date. Returns what changed.
 async function scanFolders(idx, roots, progress) {
-  const seen = new Set(), todo = [], changed = {};
+  const seen = new Set(), todo = [], lite = [], changed = {};
   {
     let n = 0;
     const walk = async (dir, depth) => {
@@ -2562,14 +2595,19 @@ async function scanFolders(idx, roots, progress) {
         let st; try { st = fs.statSync(f); } catch { continue; }
         const old = idx.files[f];
         if (!old || old.mtime !== st.mtimeMs || old.size !== st.size) todo.push([f, ext, st]);
+        else if (old.lite) lite.push([f, ext, st]);
       }
     };
     for (const r of roots) await walk(r, 0);
     const removedList = []; for (const f of Object.keys(idx.files)) if (!seen.has(f)) { delete idx.files[f]; removedList.push(f); }
+    let used = searchUsed(idx), done = 0;
+    if (used < SEARCH_MAX * 0.8) todo.push(...lite); // there's room again for files kept by name only
+    todo.sort((a, b) => b[2].mtimeMs - a[2].mtimeMs); // newest first, so a full index leaves out the oldest
     progress(0, todo.length);
-    let done = 0;
     for (const [f, ext, st] of todo) {
-      idx.files[f] = changed[f] = await indexFile(f, ext, st);
+      used -= (idx.files[f] && idx.files[f].sz) || 0;
+      idx.files[f] = changed[f] = used < SEARCH_MAX ? await indexFile(f, ext, st) : nameOnly(f, ext, st);
+      used += changed[f].sz || 0;
       progress(++done, todo.length); await new Promise(r => setImmediate(r));
     }
     idx.at = Date.now();
@@ -2599,7 +2637,7 @@ async function runSearchScan() {
     let r = null;
     try {
       r = await new Promise((ok, fail) => {
-        const w = new WT.Worker(__filename, { workerData: { podiumSearch: true, roots }, argv: [], env: { ...process.env, DD_NO_AUTOUPDATE: '1' } });
+        const w = new WT.Worker(__filename, { workerData: { podiumSearch: true, roots }, argv: [], env: { ...process.env, DD_NO_AUTOUPDATE: '1' }, resourceLimits: { maxOldGenerationSizeMb: +process.env.PODIUM_SEARCH_HEAP || 2048 } });
         let got = false;
         w.on('message', m => { if (m.progress) progress(...m.progress); else if (m.result) { got = true; ok(m.result); w.terminate(); } else if (m.error) { got = true; fail(new Error(m.error)); w.terminate(); } });
         w.on('error', e => { if (!got) { got = true; fail(Object.assign(e, { thread: true })); } });
@@ -2607,11 +2645,13 @@ async function runSearchScan() {
       });
       if (searchIdx) { for (const [f, e] of Object.entries(r.changed)) searchIdx.files[f] = e; for (const f of r.removed) delete searchIdx.files[f]; searchIdx.at = r.at; }
     } catch (e) {
+      // out of memory there means out of memory here too, and here it would take all of Podium down with it
+      if (e.code === 'ERR_WORKER_OUT_OF_MEMORY') { noteCrash('files', 'the folder check ran out of memory'); throw Object.assign(new Error('Your folders are too big for Podium to read. Choose a smaller folder.'), { scan: 'FILES-1' }); }
       if (!e.thread) throw e;
       noteCrash('files', 'background folder check failed, checking in the app instead: ' + e.message);
       await scanFolders(loadSearchIdx(), roots, progress);
     }
-  } catch (e) { searchScan.error = e.message; }
+  } catch (e) { searchScan.error = e.message; searchScan.code = e.scan || 'FILES-2'; }
   searchScan.running = false;
   if (searchAgain) { searchAgain = false; searchSoon(1000); } // something changed while it was checking
 }
@@ -2637,7 +2677,7 @@ async function searchApplyTouched() {
     if (st.isDirectory()) { searchSoon(1000); continue; } // a folder moved in: check it all once
     const ext = path.extname(f).toLowerCase(), old = idx.files[f];
     if (!st.isFile() || !SEARCH_EXT.has(ext) || (old && old.mtime === st.mtimeMs && old.size === st.size)) continue;
-    idx.files[f] = await indexFile(f, ext, st); n++;
+    idx.files[f] = searchUsed(idx) < SEARCH_MAX ? await indexFile(f, ext, st) : nameOnly(f, ext, st); n++;
   }
   if (n) { idx.at = Date.now(); searchSaveSoon(); }
 }
@@ -2661,13 +2701,14 @@ function searchWatch() {
   } catch { }
 }
 if (!SEARCH_THREAD) {
+  fs.rm(path.join(DATA, 'search-index.json'), { force: true }, () => { }); // from before 4.5.0
   setTimeout(() => { try { loadSearchIdx(); } catch { } if (searchFolders().length) searchSoon(0); }, 3000);
   // where folders are watched (Mac, Windows) changes come in as they happen, so the whole-folder check is only a safety net
   setInterval(() => { if (searchFolders().length) searchSoon(0); }, (searchWatchers.length ? 120 : 10) * 60000).unref();
 }
 function searchStats() {
   const idx = loadSearchIdx(), files = Object.values(idx.files);
-  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext(), watching: searchWatchers.length > 0 };
+  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext(), watching: searchWatchers.length > 0, nameOnly: files.filter(f => f.lite).length };
 }
 // Every word of the search has to appear. Tags count most, then cites and headings, then the text.
 function runSearch(q, pos, kind, folder) {
@@ -2710,6 +2751,16 @@ function runSearch(q, pos, kind, folder) {
 function searchCard(file, ci) {
   const f = loadSearchIdx().files[file]; if (!f || !f.cards) return null;
   return f.cards[ci] || null;
+}
+// A card to open: the index has its words, its file has the underlining and bold. If the file can't be read right now
+// (Dropbox keeps it online only, say), it opens with its highlighting.
+async function openCard(file, ci) {
+  const c = searchCard(file, ci); if (!c) return null;
+  try {
+    const cards = indexDocx(file, await fs.promises.readFile(file), await fs.promises.stat(file)).cards, same = x => x && x.tag === c.tag && x.cite === c.cite;
+    const full = same(cards[ci]) ? cards[ci] : cards.find(same); if (full) return full;
+  } catch { }
+  return { ...c, citeRuns: [[0, c.cite]], runs: c.text.split(/(\u0001[^\u0002]*\u0002)/).filter(Boolean).map(s => s[0] === '\u0001' ? [5, s.slice(1, -1)] : [0, s]) };
 }
 // The words a card's highlighting reads (the index keeps highlighted parts between \u0001 and \u0002).
 function cardRead(t) { return (String(t || '').match(/\u0001[^\u0002]*\u0002/g) || []).map(s => s.slice(1, -1)).join(' ').replace(/\s+/g, ' ').trim(); }

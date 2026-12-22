@@ -1,6 +1,6 @@
 /* ---------------- Docs (cutter.js) ---------------- */
 #v-cut{padding:0!important;overflow:hidden}
-#v-cut.on{display:flex;flex-direction:column;height:100vh}
+#v-cut.on{display:flex;flex-direction:column;height:calc(100vh / var(--z,1))}
 .cxapp{display:flex;flex-direction:column;height:100%;min-height:0}
 /* the ribbon: one bar of small stacks and style grids, as in the debate editors people cut in */
 .cxribbon{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid color-mix(in srgb,var(--fg) 14%,transparent);background:color-mix(in srgb,var(--fg) 3%,var(--bg));flex-wrap:wrap;font:12px var(--sans,inherit)}
@@ -138,7 +138,7 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 .cxnotes .btn{text-align:left}
 @media (max-width:700px){.cxside{display:none}}
 @media (max-width:900px){.cxcanvas.page{padding:10px}.cxcanvas.page .cxed.cmcard{padding:.5in;min-height:60vh}}
-@media (max-width:700px){#v-cut.on{height:calc(100vh - 64px)}.cxribbon{flex-wrap:nowrap;overflow-x:auto}.cxed.cmcard{padding:10px 12px 40vh}.cxstatus{padding:6px 10px}}
+@media (max-width:700px){#v-cut.on{height:calc(calc(100vh / var(--z,1)) - 64px)}.cxribbon{flex-wrap:nowrap;overflow-x:auto}.cxed.cmcard{padding:10px 12px 40vh}.cxstatus{padding:6px 10px}}
 /* Check menu drawers (cutcheck.js) */
 .ckl{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .cki{padding:6px 8px;border-radius:6px;background:color-mix(in srgb,var(--fg) 5%,transparent)}
@@ -216,12 +216,12 @@ html[data-theme=dark] .cxed .fc1{color:#ff7b7b}html[data-theme=dark] .cxed .fc2{
 .cxribbon{gap:6px}.cxrow2 .cxmarks{font-size:13px}.cxreadbtn{min-width:52px;padding:0 6px}
 /* Doc / Card / Check sit stacked at the right end of the ribbon; their menus open leftward and never run off the screen */
 .cxmenus{margin-left:auto;gap:1px}.cxmenus .cxmenu>summary{padding:1px 8px}
-.cxmenus .cxmenuin{left:auto;right:0;max-height:calc(100vh - 130px);overflow:auto}
-.cxmega>.cxmenuin{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:0 4px;min-width:0;width:min(780px,calc(100vw - 40px));padding:8px 4px}
+.cxmenus .cxmenuin{left:auto;right:0;max-height:calc(calc(100vh / var(--z,1)) - 130px);overflow:auto}
+.cxmega>.cxmenuin{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:0 4px;min-width:0;width:min(780px,calc(calc(100vw / var(--z,1)) - 40px));padding:8px 4px}
 .cxmcol{display:flex;flex-direction:column;min-width:0}.cxmcol+.cxmcol{border-left:1px solid color-mix(in srgb,var(--fg) 12%,transparent)}
 .cxmh{font:600 11px var(--sans,inherit);text-transform:uppercase;letter-spacing:.05em;opacity:.55;padding:4px 14px 6px}
 .cxmega .cxmenuin button{padding:6px 14px}
-@media (max-width:820px){.cxmega>.cxmenuin{grid-template-columns:1fr;width:min(320px,calc(100vw - 20px))}.cxmcol+.cxmcol{border-left:0;border-top:1px solid color-mix(in srgb,var(--fg) 12%,transparent)}}
+@media (max-width:820px){.cxmega>.cxmenuin{grid-template-columns:1fr;width:min(320px,calc(calc(100vw / var(--z,1)) - 20px))}.cxmcol+.cxmcol{border-left:0;border-top:1px solid color-mix(in srgb,var(--fg) 12%,transparent)}}
 
 /* Live shared Docs (livedoc.js): teammates' cursors, comment bubbles, who's here */
 .ldlayer{position:absolute;inset:0;pointer-events:none;z-index:3}
@@ -248,7 +248,7 @@ html[data-theme=dark] .cxed .fc1{color:#ff7b7b}html[data-theme=dark] .cxed .fc2{
 #v-cut .cxribbon{flex-wrap:nowrap}
 #v-cut .cxribbon>*{flex-shrink:0}
 .cxmenus{display:grid;grid-template-columns:auto auto;gap:2px 3px;align-content:center}
-.cxmorein{flex-direction:row!important;flex-wrap:wrap;gap:6px;padding:8px!important;width:max-content;max-width:min(560px,calc(100vw - 40px))}
+.cxmorein{flex-direction:row!important;flex-wrap:wrap;gap:6px;padding:8px!important;width:max-content;max-width:min(560px,calc(calc(100vw / var(--z,1)) - 40px))}
 .cxmorein>*{flex-shrink:0}
 .cxmenuin.cxmorein button{display:inline-flex;justify-content:center;align-items:center;gap:4px;border:1px solid color-mix(in srgb,var(--fg) 15%,transparent);border-radius:4px;background:var(--bg);padding:3px 8px;font:12px var(--sans,inherit)}
 .cxmenuin.cxmorein .cxmenuin button{border:0;justify-content:space-between}

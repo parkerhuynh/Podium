@@ -171,7 +171,7 @@ function openTeam() {
     <div class="tmlog">${(S.teamLog || []).slice(0, 40).map(l => `<div><b>${esc(l.who)}</b> ${esc(l.what)} <span class="lbl">${ago(l.at)}</span></div>`).join('') || '<p class="note">Nothing yet.</p>'}</div>`, 'team');
   $('#tmName').addEventListener('change', e => { st.shareName = e.target.value.trim(); save(); });
   const ci = $('#tmCode'); if (ci) ci.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('[data-team=join]').click(); } });
-  drawer.onclick = e => {
+  drawer.onclick = async e => {
     const g = e.target.closest('[data-tmg]');
     if (g) { st.teamSync = st.teamSync || {}; st.teamSync[g.dataset.tmg] = g.checked; save(); if (g.checked && TM.code) shareSend(teamKey(), { t: 'hello' }); return; }
     const a = e.target.closest('[data-team]'); if (!a) return;
@@ -179,7 +179,7 @@ function openTeam() {
     if (v === 'make') { st.teamCode = newShareCode(); save(); teamStart(); openTeam(); }
     if (v === 'join') { const c = shareNorm($('#tmCode').value); if (c.length !== 10) return toast('A team code has 10 letters and numbers'); st.teamCode = c; save(); teamStart(); openTeam(); toast('Joined. Your partner’s things arrive when they have Podium open'); }
     if (v === 'copy') navigator.clipboard.writeText(shareFmt(code)).then(() => toast('Code copied'), () => toast(shareFmt(code)));
-    if (v === 'stop') { if (confirm('Stop syncing with your partner? What you have stays on this computer.')) { teamStop(); openTeam(); } }
+    if (v === 'stop') { if (await pdAsk('Stop syncing with your partner?', { body: 'What you have stays on this computer.', ok: 'Stop syncing', danger: true })) { teamStop(); openTeam(); } }
   };
   paintTeam();
 }
