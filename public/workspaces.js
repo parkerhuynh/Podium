@@ -403,6 +403,7 @@ async function wsFirstOpen(start) {
    Signing in gives this device your account's sync code (kept in S.settings.account on this device only), and your
    personal workspace syncs with it exactly like a team one. Google: the browser signs in on Podium Cloud
    (cloud/worker.js, /auth/…) and this window asks until it's done. Email + password: one request to /auth/password.
+   Forgot password: /auth/reset emails a code, then takes the code with a new password and signs in.
    The account screen shows on every start until you're signed in; if Podium Cloud can't be reached it lets you
    carry on offline and asks again next time. */
 let acctWait = null;
@@ -437,11 +438,12 @@ async function acctSignIn() {
   }, 2000);
 }
 // mode 'signup' | 'signin'. Answers the account, or { error }.
-async function acctPassword(mode, email, password, name) {
+const acctPassword = (mode, email, password, name) => acctPost('password', { mode, email, password, name });
+async function acctPost(what, body) {
   if (!cloudUrl()) await cloudFind();
   if (!cloudUrl()) return { error: perr(navigator.onLine === false ? 'NET-1' : 'NET-3'), offline: true };
   try {
-    const r = await fetch(`${cloudUrl()}/auth/password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, email, password, name }), signal: AbortSignal.timeout(20000) });
+    const r = await fetch(`${cloudUrl()}/auth/${what}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
     const j = await r.json(); if (r.ok) return j;
     return { error: cloudErr(j), offline: r.status >= 500 };
   } catch { return { error: await cloudWhy(), offline: true }; }
@@ -459,8 +461,9 @@ function acctGate(mode) {
   mode = mode || (S.settings.lastAccount ? 'signin' : 'signup');
   const box = document.createElement('div');
   box.id = 'acctGate'; box.className = 'terms-gate acctgate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'acctH');
-  let offline = !cloudUrl();
+  let offline = !cloudUrl(), typed = S.settings.lastAccount || '', sentTo = ''; // sentTo: where the reset code went
   const paint = () => {
+    if (mode === 'forgot') return paintForgot();
     const up = mode === 'signup';
     box.innerHTML = `<form class="terms-card acctcard" autocomplete="on" novalidate>
       <img src="${typeof logoUrl === 'function' ? logoUrl() : '/icon.svg'}" alt="" width="56" height="56">
@@ -471,27 +474,64 @@ function acctGate(mode) {
       <button type="button" class="btn acctg" data-aa="google">${GOOGLE_G}<span>Continue with Google</span></button>
       <div class="acctor"><span>or with email</span></div>
       ${up ? '<label><span class="lbl">Name</span><input name="name" autocomplete="name" maxlength="80" placeholder="Your name"></label>' : ''}
-      <label><span class="lbl">Email</span><input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" value="${esc(up ? '' : S.settings.lastAccount || '')}"></label>
+      <label><span class="lbl">Email</span><input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" value="${esc(up ? '' : typed)}"></label>
       <label><span class="lbl">Password</span><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8" maxlength="200" placeholder="${up ? 'At least 8 characters' : ''}"></label>
       ${up ? '<label><span class="lbl">Password again</span><input name="password2" type="password" autocomplete="new-password" required maxlength="200"></label>' : ''}
       <div class="accterr" role="alert" aria-live="polite"></div>
       <div class="actions"><button class="btn solid" type="submit">${up ? 'Make my account' : 'Sign in'}</button></div>
-      ${up ? '' : '<p class="note">Forgot your password? Resetting it by email isn’t ready yet. Send feedback from Settings → About and we’ll help, or make a new account.</p>'}
+      ${up ? '' : '<p class="note"><button type="button" class="link" data-am="forgot">Forgot your password?</button></p>'}
       ${offline ? '<p class="note acctoff">Podium can’t reach Podium Cloud right now. <button type="button" class="link" data-aa="retry">Try again</button> · <button type="button" class="link" data-aa="offline">Use Podium offline for now</button> (it asks again next time).</p>' : ''}
       <p class="note">By making an account you agree to the <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
     </form>`;
     setTimeout(() => (box.querySelector(up ? '[name=name]' : S.settings.lastAccount ? '[name=password]' : '[name=email]') || box.querySelector('input'))?.focus(), 30);
   };
+  const paintForgot = () => {
+    box.innerHTML = `<form class="terms-card acctcard" autocomplete="on" novalidate>
+      <img src="${typeof logoUrl === 'function' ? logoUrl() : '/icon.svg'}" alt="" width="56" height="56">
+      <div class="lbl">Podium account</div>
+      <h2 id="acctH">${sentTo ? 'Set a new password' : 'Reset your password'}</h2>
+      <p class="note">${sentTo ? `We emailed a code to <b>${esc(sentTo)}</b>. It works for 30 minutes. If it isn’t there, check your spam folder.` : 'We’ll email you a code to set a new password. Everything in your account stays.'}</p>
+      <label ${sentTo ? 'hidden' : ''}><span class="lbl">Email</span><input name="email" type="email" autocomplete="username" required maxlength="254" placeholder="you@example.com" value="${esc(sentTo || typed)}"></label>
+      ${sentTo ? `<label><span class="lbl">Code from the email</span><input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required maxlength="20" placeholder="ABCD-2345"></label>
+      <label><span class="lbl">New password</span><input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" placeholder="At least 8 characters"></label>
+      <label><span class="lbl">New password again</span><input name="password2" type="password" autocomplete="new-password" required maxlength="200"></label>
+      <label class="acctfresh"><input name="fresh" type="checkbox"><span>Someone else made or used this account. Start it empty and cut off every other device.</span></label>` : ''}
+      <div class="accterr" role="alert" aria-live="polite"></div>
+      <div class="actions"><button class="btn solid" type="submit">${sentTo ? 'Set password and sign in' : 'Email me a code'}</button></div>
+      <p class="note">${sentTo ? '<button type="button" class="link" data-aa="recode">Get a new code</button> · ' : ''}<button type="button" class="link" data-am="signin">Back to sign in</button></p>
+    </form>`;
+    setTimeout(() => box.querySelector(sentTo ? '[name=code]' : '[name=email]')?.focus(), 30);
+  };
+  const forgot = async f => {
+    const btn = $('[type=submit]', f), email = f.email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err('Type your email address.');
+    let body = { email };
+    if (sentTo) {
+      if (!f.code.value.trim()) return err('Type the code from the email.');
+      if (f.password.value.length < 8) return err('Passwords need at least 8 characters.');
+      if (f.password.value !== f.password2.value) return err('The two passwords don’t match.');
+      body = { email, code: f.code.value, password: f.password.value, fresh: f.fresh.checked };
+      if (body.fresh && !await pdAsk('Start this account empty?', { body: 'What was synced to it before can’t be brought back to it. What’s on this device is kept and added to your account. Devices signed in to it stop syncing with it.', ok: 'Start it empty' })) return;
+    }
+    btn.disabled = true; err(sentTo ? 'Setting your password…' : 'Sending the code…');
+    const r = await acctPost('reset', body);
+    btn.disabled = false; typed = email;
+    if (r && r.code) { if (!await acctDone(r)) { mode = 'signin'; sentTo = ''; paint(); } return; } // the code is used up; the new password works
+    if (r && r.sent) { sentTo = email; return paint(); }
+    err((r && r.error) || 'Something went wrong. Try again.');
+  };
   const err = t => { const e = $('.accterr', box); if (e) e.textContent = t || ''; };
   box.addEventListener('click', e => {
     const m = e.target.closest('[data-am]')?.dataset.am, a = e.target.closest('[data-aa]')?.dataset.aa;
-    if (m && m !== mode) { mode = m; paint(); }
+    if (m && m !== mode) { if (box.querySelector('[name=email]').value) typed = box.querySelector('[name=email]').value.trim(); mode = m; sentTo = ''; paint(); }
+    if (a === 'recode') { typed = sentTo; sentTo = ''; paint(); }
     if (a === 'google') acctSignIn();
     if (a === 'retry') cloudFind().then(() => { offline = !cloudUrl(); paint(); if (offline) err('Still can’t reach Podium Cloud.'); });
     if (a === 'offline') { try { sessionStorage.setItem('pd-acct-later', '1'); } catch { } box.remove(); }
   });
   box.addEventListener('submit', async e => {
     e.preventDefault();
+    if (mode === 'forgot') return forgot(e.target);
     const f = e.target, email = f.email.value.trim(), pw = f.password.value;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err('Type your email address.');
     if (pw.length < 8) return err('Passwords need at least 8 characters.');

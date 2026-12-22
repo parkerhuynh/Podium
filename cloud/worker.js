@@ -13,6 +13,7 @@ import { Pushes } from './push.js';
 import { tabRoundsParse, tabRoundParse } from './tabroom.js';
 import { Drop, drop } from './drop.js';
 import { Reports, report } from './reports.js';
+import { mailReady, sendMail } from './mail.js';
 export { Pushes, Drop, Reports };
 
 const MAX_VAL = 6 * 1024 * 1024;       // one value (SQLite rows stop at 8 MB)
@@ -64,6 +65,7 @@ async function auth(req, env, u) {
   const accounts = () => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'));
   const cb = u.origin + '/auth/callback', n = u.searchParams.get('n') || u.searchParams.get('state') || '';
   if (u.pathname === '/auth/password') return password(req, accounts);
+  if (u.pathname === '/auth/reset') return reset(req, env, accounts);
   if (u.pathname === '/auth/poll') {
     const r = NONCE.test(n) ? await accounts().take(n) : null;
     return new Response(JSON.stringify(r || { wait: true }), { headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' } });
@@ -140,18 +142,55 @@ async function password(req, accounts) {
   const { status, ...out } = r;
   return json(out, r.error ? (status || 400) : 200);
 }
+/* POST /auth/reset {email} emails a code; {email, code, password, fresh} sets the new password with it and signs in.
+   A code works once, for 30 minutes. The password has nothing to do with how synced data is encrypted (that's the
+   account's sync code), so a reset keeps everything readable. It also means a reset alone doesn't cut off devices that
+   are already signed in, or whoever signed up with someone else's address: fresh gives the account a new sync code, so
+   it starts empty and theirs stops working for it. Says when there's no such account, as signing up already does. */
+async function reset(req, env, accounts) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  if (!(await env.RESET_LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || '' })).success) return json({ error: 'Too many tries. Wait a minute and try again.', err: 'SIGN-10' }, 429);
+  const b = await req.json().catch(() => null) || {};
+  const email = String(b.email || '').trim().toLowerCase(), pw = String(b.password || '');
+  if (!EMAIL.test(email) || email.length > 254) return json({ error: 'That email address doesn’t look right.' }, 400);
+  if (b.code !== undefined) {
+    if (pw.length < 8 || pw.length > 200) return json({ error: 'Passwords need at least 8 characters.' }, 400);
+    const { status, ...out } = await accounts().resetFinish(email, String(b.code).toUpperCase().replace(/[^A-Z0-9]/g, ''), pw, b.fresh === true);
+    return json(out, status || 200);
+  }
+  if (!mailReady(env)) return json({ error: 'Resetting a password by email isn’t switched on yet.', err: 'SIGN-7' }, 503);
+  const r = await accounts().resetStart(email);
+  if (r.error) return json({ error: r.error, err: r.err }, r.status);
+  try {
+    await sendMail(env, email, 'Your Podium password reset code', `Someone asked to reset the password of the Podium account for ${email}.
+
+Your code: ${r.code.slice(0, 4)}-${r.code.slice(4)}
+
+Type it in Podium, where you asked for it. It works once, for 30 minutes. Don't share it: Podium never asks for it anywhere else.
+
+This account was made on ${new Date(r.made).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })}. If that wasn't you, tick "Someone else made or used this account" when you set the new password.
+
+If you didn't ask for this, ignore this email. Your password stays the same.
+`);
+  } catch (e) { console.error(e && e.message); return json({ error: 'The email couldn’t be sent. Try again in a few minutes.', err: 'SIGN-11' }, 502); }
+  return json({ sent: true });
+}
 async function pwHash(pw, salt) {
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
   return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 100000, hash: 'SHA-256' }, k, 256));
 }
+const RESET_MS = 30 * 60000;
 const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const newCode = () => [...crypto.getRandomValues(new Uint8Array(20))].map(x => CODE_CH[x % CODE_CH.length]).join('');
+const newCode = (n = 20) => [...crypto.getRandomValues(new Uint8Array(n))].map(x => CODE_CH[x % CODE_CH.length]).join('');
 export class Accounts extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS users (sub TEXT PRIMARY KEY, email TEXT, name TEXT, code TEXT NOT NULL, made INTEGER, seen INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS pending (n TEXT PRIMARY KEY, sub TEXT NOT NULL, at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS pw (email TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, fails INTEGER DEFAULT 0, locked INTEGER DEFAULT 0)');
+    // hash: of the emailed code; at: when it was sent; n: how many were sent since "since"
+    this.sql.exec('CREATE TABLE IF NOT EXISTS resets (email TEXT PRIMARY KEY, hash TEXT NOT NULL, at INTEGER NOT NULL, n INTEGER NOT NULL, since INTEGER NOT NULL)');
   }
   async pwSignUp(email, pw, name) {
     if (this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) return { error: 'There’s already an account with this email. Choose Sign in instead.', err: 'SIGN-3', status: 409 };
@@ -176,6 +215,30 @@ export class Accounts extends DurableObject {
     this.sql.exec('UPDATE users SET seen = ? WHERE sub = ?', now, 'pw:' + email);
     const u = this.sql.exec('SELECT email, name, code FROM users WHERE sub = ?', 'pw:' + email).toArray()[0];
     return u ? { email: u.email, name: u.name, code: u.code } : { error: 'Something went wrong. Try again.', status: 500 };
+  }
+  // a new reset code for this email: one a minute and 5 a day each, 400 a day in all (Gmail stops at 500)
+  async resetStart(email) {
+    const u = this.sql.exec('SELECT u.made FROM pw JOIN users u ON u.sub = ? WHERE pw.email = ?', 'pw:' + email, email).toArray()[0];
+    if (!u) return this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length
+      ? { error: 'This email already signs in with Google. Use Continue with Google.', err: 'SIGN-4', status: 409 }
+      : { error: 'There’s no Podium account with this email. Check the spelling, or make an account.', err: 'SIGN-8', status: 404 };
+    const code = newCode(8), hash = await sha(email + ' ' + code), now = Date.now();
+    this.sql.exec('DELETE FROM resets WHERE since < ? AND at < ?', now - 86400000, now - RESET_MS);
+    const old = this.sql.exec('SELECT at, n FROM resets WHERE email = ?', email).toArray()[0];
+    if (old && now - old.at < 60000) return { error: 'Too many tries. Wait a minute and try again.', err: 'SIGN-10', status: 429 };
+    if ((old && old.n >= 5) || this.sql.exec('SELECT SUM(n) AS n FROM resets').one().n >= 400) return { error: 'Podium can’t send more reset emails today. Try again tomorrow.', err: 'SIGN-12', status: 429 };
+    this.sql.exec('INSERT INTO resets (email, hash, at, n, since) VALUES (?, ?, ?, 1, ?) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, at = excluded.at, n = n + 1', email, hash, now, now);
+    return { code, made: u.made };
+  }
+  async resetFinish(email, code, pw, fresh) {
+    const hash = await sha(email + ' ' + code), now = Date.now();
+    // used up in the same step as it's checked, so it can't work twice; the row stays to keep counting emails
+    if (!this.sql.exec("UPDATE resets SET hash = '' WHERE email = ? AND hash = ? AND at > ? RETURNING email", email, hash, now - RESET_MS).toArray().length) return { error: 'That code is wrong or has run out. Check it, or get a new one.', err: 'SIGN-9', status: 401 };
+    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    this.sql.exec('UPDATE pw SET salt = ?, hash = ?, fails = 0, locked = 0 WHERE email = ?', salt, await pwHash(pw, salt), email);
+    if (fresh) this.sql.exec('UPDATE users SET code = ? WHERE sub = ?', newCode(), 'pw:' + email);
+    this.sql.exec('UPDATE users SET seen = ? WHERE sub = ?', now, 'pw:' + email);
+    return this.sql.exec('SELECT email, name, code FROM users WHERE sub = ?', 'pw:' + email).one();
   }
   signIn(n, sub, email, name) {
     const now = Date.now();
