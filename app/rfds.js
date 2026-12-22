@@ -156,7 +156,7 @@ function rfdEdit(r, pre) { // pre: a new RFD already filled in (from a judge pro
         <div><span class="lbl">Result</span>${seg('rfdres', [['W', 'Won'], ['L', 'Lost'], ['', 'Not set']], x.result || '')}</div></div>
       <p class="note" id="rfAuto" hidden></p>
       <label><span class="lbl">Reasons for decision</span><textarea name="rfd" rows="12" placeholder="Voted neg on the CP: the 2AR dropped the net benefit…&#10;- 1AR needed more time on condo&#10;- clearer on analytics">${esc(x.rfd)}</textarea></label>
-      <div class="actions"><button class="btn solid">${isNew ? 'Save' : 'Save changes'}</button>${isNew ? '' : '<button type="button" class="btn" data-rfdel>Delete</button>'}</div></form>`, 'rfd');
+      <div class="actions"><button class="btn solid">${isNew ? 'Save' : 'Save changes'}</button>${isNew ? '' : '<button type="button" class="btn danger" data-rfdel>Delete</button>'}</div></form>`, 'rfd');
   const f = $('#rfForm');
   (isNew ? (x.tourn ? f.round : f.tourn) : f.rfd).focus();
   const auto = () => { // fill side, opponent, judge and result from the Tournaments page when it has this round

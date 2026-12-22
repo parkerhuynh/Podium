@@ -21,10 +21,12 @@ function fmark(html) {
 }
 // Card text: \u0001…\u0002 marks what's highlighted in the Word file.
 
+// Search and the Card library are the two halves of this page (the library is power.js).
+const fsTabs = on => seg('fstab', [['files', 'Search'], ['library', 'Card library']], on);
 function renderFiles() {
   const v = $('#v-files'), st = fs_.stat;
   const folders = st ? st.folders : [];
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Every file and card in your connected folder</div><h1>Files</h1></div></header>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Every file and card in your connected folder</div><h1>Files</h1></div><div class="row">${fsTabs('files')}</div></header>
     <div class="fsbar">
       <input id="fsQ" class="fsq" type="search" placeholder="Search file names, tags, cites and card text" value="${esc(fs_.q)}" autocomplete="off" spellcheck="false" aria-label="Search files and cards">
       ${seg('fskind', [['all', 'All'], ['cards', 'Cards'], ['files', 'Files']], fs_.kind)}
@@ -32,7 +34,8 @@ function renderFiles() {
     <div class="fspos" role="group" aria-label="Filter by position">${FPOS.map(([k, n]) => `<button class="chip ${fs_.pos === k ? 'on' : ''}" data-fpos="${k}">${n}</button>`).join('')}</div>
     <div class="fsstat lbl">${!st ? 'Loading…' : st.scan && st.scan.running && !st.files ? `Reading files… ${st.scan.done} of ${st.scan.total || '?'}`
       : st.scan && st.scan.running ? `${st.files} file${st.files === 1 ? '' : 's'} · ${st.cards} card${st.cards === 1 ? '' : 's'} · checking for new and changed files${st.scan.total ? ` (${st.scan.done} of ${st.scan.total})` : '…'}`
-      : `${st.files} file${st.files === 1 ? '' : 's'} · ${st.cards} card${st.cards === 1 ? '' : 's'} in ${folders.length} folder${folders.length === 1 ? '' : 's'} · updated ${fago(st.at)}`}
+      : `${st.files} file${st.files === 1 ? '' : 's'} · ${st.cards} card${st.cards === 1 ? '' : 's'} in ${folders.length} folder${folders.length === 1 ? '' : 's'} · updated ${fago(st.at)}${st.nameOnly ? ` · ${st.nameOnly} older file${st.nameOnly === 1 ? '' : 's'} found by name only (your folders are very big)` : ''}`}
+      ${st && st.scan && st.scan.error && !st.scan.running ? `<span role="alert">${esc(perr(st.scan.code || 'FILES-2', st.scan.error))}</span>` : ''}
       ${fs_.folder ? `<span class="fsin">in ${esc(fs_.folder.split(/[\\/]/).pop())} <button class="link" data-fclear>show all</button></span>` : ''}
       <span class="grow"></span>
       <button class="link" data-fscan ${st && st.scan && st.scan.running ? 'disabled' : ''}>Rescan</button>
@@ -161,8 +164,9 @@ document.addEventListener('keydown', e => {
   if (e.target.matches?.('[data-fopen]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-fpos],[data-fscan],[data-ffolders],[data-fpick],[data-funfold],[data-faddpath],[data-faddsug],[data-fopen],[data-fcopy],[data-fcut],[data-fofile],[data-freveal],[data-fin],[data-fclear],[data-seg="fskind"] button');
+  const t = e.target.closest('[data-fpos],[data-fscan],[data-ffolders],[data-fpick],[data-funfold],[data-faddpath],[data-faddsug],[data-fopen],[data-fcopy],[data-fcut],[data-fofile],[data-freveal],[data-fin],[data-fclear],[data-seg="fskind"] button,[data-seg="fstab"] button');
   if (!t) return;
+  if (t.closest('[data-seg="fstab"]')) return go(t.dataset.v);
   const r = fs_.res, item = i => r && (fs_.all || r.results)[+i];
   if (t.closest('[data-seg="fskind"]')) { fs_.kind = t.dataset.v; return fsearch(); }
   if (t.dataset.fpos !== undefined) { fs_.pos = t.dataset.fpos; $$('#v-files [data-fpos]').forEach(b => b.classList.toggle('on', b === t)); return fsearch(); }

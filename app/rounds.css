@@ -28,7 +28,7 @@
 #focusT.low .fcclock{color:#fdd663}
 #focusT.zero .fcclock{color:#ff5a4f;animation:fcflash 1s steps(2,start) 4}
 @keyframes fcflash{to{visibility:hidden}}
-.fcprog{width:min(80vw,1100px);height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
+.fcprog{width:min(calc(80vw / var(--z,1)),1100px);height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
 .fcprog i{display:block;height:100%;width:0;background:var(--fcside);transition:width .2s linear}
 .fcnext{font-size:clamp(13px,2.2vh,22px);opacity:.55;min-height:1.4em}
 .fcbot{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;padding:18px 18px 28px}

@@ -921,7 +921,7 @@ function flowCtxMenu(x, y, given, pick) {
   const m = document.createElement('div'); m.id = 'fctx'; m.className = 'fctx'; m.setAttribute('role', 'menu');
   m.innerHTML = items.map(it => it ? `<button role="menuitem" data-fx="${it[0]}"><span>${esc(it[1])}</span><kbd>${esc(it[2])}</kbd></button>` : '<hr>').join('');
   document.body.appendChild(m);
-  const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.min(x, innerWidth - w - 8) + 'px'; m.style.top = Math.min(y, innerHeight - h - 8) + 'px';
+  placeFixed(m, x, y);
   m.querySelector('button').focus();
   const close = () => { m.remove(); removeEventListener('pointerdown', away, true); removeEventListener('keydown', esc_, true); };
   const away = e => { if (!m.contains(e.target)) close(); };
@@ -1109,7 +1109,7 @@ function openRoundForm(f, pre) {
         <button type="button" class="link" data-a="addadv">+ Another advantage</button></div>` : ''}
       <label><span class="lbl">Your side</span>${seg('side', [['A', 'Aff / Pro / Gov'], ['N', 'Neg / Con / Opp']], d.side)}</label>
       <label><span class="lbl">Event and speech times</span><select name="format">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === d.format ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-      <div class="actions"><button class="btn solid">${isNew ? 'Start flowing' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-a="delround">Delete round</button>'}</div>
+      <div class="actions"><button class="btn solid">${isNew ? 'Start flowing' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn danger" data-a="delround">Delete round</button>'}</div>
     </form>`, 'round');
   $('#roundForm').addEventListener('submit', e => {
     e.preventDefault(); const fm = e.target, side = segVal($('[data-seg=side]', fm));
@@ -1136,7 +1136,7 @@ function openSheetMenu() {
     <label><span class="lbl">Name</span><input id="shName" value="${esc(sh.name)}"></label>
     <label><span class="lbl">Starts in</span>${seg('start', [['A', fmt(f).cols[0][0] + ' (aff case)'], ['N', fmt(f).cols[1][0] + ' (neg off-case)']], sh.start)}</label>
     <p class="note">Drag a sheet’s tab left or right to move it.</p>
-    <div class="actions"><button class="btn" data-a="del">Delete sheet</button></div>
+    <div class="actions"><button class="btn danger" data-a="del">Delete sheet</button></div>
     ${f.share && f.split ? `<div class="lbl h">Split flow</div><p class="note">${sh.by ? `Flowed by <b>${esc(sh.by)}</b>.` : 'Nobody has claimed this sheet yet: either of you can edit it.'}</p>
       <div class="actions"><button class="btn" data-a="claim">I’ll flow this sheet</button>${sh.by ? '<button class="btn" data-a="unclaim">Let either of us edit it</button>' : ''}</div>` : ''}
     <div class="lbl h">Saved sheets</div>
@@ -1897,35 +1897,40 @@ function insertItems(items, from) {
 
 
 /* ---------- flow settings ---------- */
-async function openFlowSettings() {
+// They're the Flow tab of Settings (app.js); the Flow page's own menu opens it there.
+function openFlowSettings() { ui.setTab = 'flow'; openAppSettings(); }
+function flowSetHTML() {
   const st = S.settings;
-  openDrawer(`<div class="lbl">Flow</div><h2>Flow settings</h2>
+  return `<div data-st="flow"><div class="lbl h">Rounds</div>
     <label><span class="lbl">Default event for new rounds</span><select id="setFmt">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === (st.flowFormat || 'hs') ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
     <label><span class="lbl">Columns</span>${seg('fcols', [['fit', 'Fit every speech on screen'], ['fixed', 'Fixed width']], st.flowColMode === 'fixed' ? 'fixed' : 'fit')}</label>
     <label><span class="lbl">Column width (fixed): <b id="fcwV">${st.flowColW || 210}px</b></span><input type="range" id="fcw" min="110" max="420" step="10" value="${st.flowColW || 210}"></label>
     <label><span class="lbl">Flow text size: <b id="ffsV">${st.flowFs || 13}px</b></span><input type="range" id="ffs" min="10" max="20" step="1" value="${st.flowFs || 13}"></label>
-    <label><span class="lbl">Number arguments (1, 2, 3; responses to one argument 1a, 1b)</span>${seg('fnum', [['off', 'Off'], ['on', 'On']], st.flowNumber ? 'on' : 'off')}</label>
-    <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'Show'], ['off', 'Hide (more room)']], st.flowPanel === false ? 'off' : 'on')}</label>
+    <label><span class="lbl">Number arguments</span><small class="sethint">1, 2, 3, and 1a, 1b for responses to one argument.</small>${seg('fnum', [['on', 'On'], ['off', 'Off']], st.flowNumber ? 'on' : 'off')}</label>
+    <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'On'], ['off', 'Off']], st.flowPanel === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
-    <label><span class="lbl">Round bar at the top (round, + Round, Share, Save, More)</span>${seg('ftopshow', [['hover', 'Show when I point at it'], ['always', 'Always show'], ['hide', 'Hide']], st.flowTopHide ? 'hide' : st.flowTopShow ? 'always' : 'hover')}</label>
-    <label><span class="lbl">Cross-ex notes (a notes box during each CX, saved with the round)</span>${seg('fcx', [['off', 'Off'], ['on', 'On']], st.flowCx ? 'on' : 'off')}</label>
+    <label><span class="lbl">Round bar at the top</span><small class="sethint">The round, + Round, Share, Save and More.</small>${seg('ftopshow', [['hover', 'Show when I point at it'], ['always', 'Always show'], ['hide', 'Hide']], st.flowTopHide ? 'hide' : st.flowTopShow ? 'always' : 'hover')}</label>
+    <label><span class="lbl">Cross-ex notes</span><small class="sethint">A notes box during each CX, saved with the round.</small>${seg('fcx', [['on', 'On'], ['off', 'Off']], st.flowCx ? 'on' : 'off')}</label>
     <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
-    <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div>
-    <div><div class="lbl h">Look</div>
+    <p class="note">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p>
+      <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div></div>
+    <div data-st="flow"><div class="lbl h">Look</div>
       <div class="lbl">Style</div><div class="fstyles">${FLOW_STYLES.map(([k, n]) => `<button type="button" class="fstyle ${k === flowStyleNow() ? 'on' : ''}" data-fstyle="${k}"><span class="fsprev fsp-${k || 'default'}"><i></i><i></i><i></i></span>${esc(n)}</button>`).join('')}</div>
       <label><span class="lbl">Flow font</span><select id="fFont">${FLOW_FONTS.map(([k, n]) => `<option value="${k}" ${k === (st.flowFont || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <div class="fcolors">${FLOW_COLORS.map(([k, n]) => `<label class="fcol"><input type="color" data-fcol="${k}" value="${flowColorNow(k)}"><span>${n}</span></label>`).join('')}</div>
       <p class="note">Colors are kept separately for light and dark mode. <button class="link" id="fLookReset">Back to Podium’s colors and font</button></p></div>
-    <div><div class="lbl h">Keys</div>
+    <div data-st="flow"><div class="lbl h">Keys</div>
       <p class="note">Click a key, then press the keys you want (Esc cancels, Delete turns it off).</p>
       <div class="fkeys">${FLOW_KEYS.map(([id, n]) => `<div class="fkrow"><span>${esc(n)}</span><button class="btn fkbtn" data-fkey="${id}">${esc(keyLabel(flowKeyMap()[id]))}</button></div>`).join('')}</div>
       <p class="note"><button class="link" id="fKeysReset">Put every key back</button></p></div>
-    <p class="note">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p>
-    <div><div class="lbl h">~ sends to your CardMirror speech doc</div>
+    <div data-st="flow"><div class="lbl h">~ sends to your CardMirror speech doc</div>
       <p class="note">Select boxes on the flow and press <b>~</b>: the sheet’s name goes into CardMirror’s speech doc as a block heading, with each box under it as an analytic (header boxes come in as tags). CardMirror must be open with a speech doc marked. The first time, CardMirror asks whether to allow Podium: pick <b>Always Allow</b>.</p>
-      <label><span class="lbl">Send a heading (Sheet---Speech #1)</span>${seg('fcmhead', [['on', 'On'], ['off', 'Off']], st.cmHeading === false ? 'off' : 'on')}</label>
-      <p class="note">To flow what you copied in Verbatim or CardMirror instead, press <b>${MOD}⇧V</b> on the flow.</p></div>`, 'flowsettings');
+      <label><span class="lbl">Send a heading</span><small class="sethint">Sheet---Speech #1</small>${seg('fcmhead', [['on', 'On'], ['off', 'Off']], st.cmHeading === false ? 'off' : 'on')}</label>
+      <p class="note">To flow what you copied in Verbatim or CardMirror instead, press <b>${MOD}⇧V</b> on the flow.</p></div>`;
+}
+function bindFlowSet() {
+  const st = S.settings;
   const reflow = () => { save(); if (ui.view === 'flow') renderFlow(); };
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); reflow(); });
   segSet('fcols', v => { st.flowColMode = v; });
@@ -1969,9 +1974,9 @@ async function openFlowSettings() {
 }
 
 /* ---------- More → Clear flow: empty every box (sheets and names stay), asks once, Undo in the toast ---------- */
-function clearFlow(f) {
+async function clearFlow(f) {
   if (!f || !f.sheets.some(sh => Object.keys(sh.cells || {}).length)) return toast('This flow is already empty');
-  if (!confirm(`Clear every box in “${flowTitle(f)}”? The sheets stay. You can undo right after.`)) return;
+  if (!await pdAsk(`Clear every box in “${flowTitle(f)}”?`, { body: 'The sheets stay. You can undo right after.', ok: 'Clear flow', danger: true })) return;
   const KEYS = ['cells', 'marks', 'star', 'ext', 'head', 'ans', 'cmN'], before = f.sheets.map(sh => JSON.stringify(KEYS.map(k => sh[k])));
   f.sheets.forEach(sh => { KEYS.forEach(k => { sh[k] = {}; }); delete sh.cmN; });
   flowEdited(); renderFlow();

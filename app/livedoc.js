@@ -144,7 +144,7 @@ function ldLayer() {
 }
 function ldPaint() {
   const ed = cxEd(); if (!ed) return;
-  const l = ldLayer(), page = ed.parentElement, z = parseFloat(page.style.zoom) || 1, pr = page.getBoundingClientRect(), out = [];
+  const l = ldLayer(), page = ed.parentElement, z = page.currentCSSZoom || parseFloat(page.style.zoom) || 1, pr = page.getBoundingClientRect(), out = [];
   const rel = r => [(r.left - pr.left) / z, (r.top - pr.top) / z, r.height / z];
   const now = Date.now();
   for (const [id, p] of Object.entries(LD.peers)) {

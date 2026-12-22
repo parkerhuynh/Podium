@@ -15,8 +15,8 @@
 .pxwait{text-align:center;max-width:420px;margin:8vh auto}
 /* the room: a big dark call like Google Meet, a button bar along the bottom, panels on the right */
 #v-practice.pxin{padding:12px!important;max-width:none!important}
-.pxmeet{--mbg:#202124;--mfg:#e8eaed;--mbtn:#3c4043;background:var(--mbg);color:var(--mfg);border-radius:14px;display:flex;flex-direction:column;height:calc(100vh - 24px);min-height:460px;overflow:hidden}
-.pxmeet:fullscreen{border-radius:0;height:100vh}
+.pxmeet{--mbg:#202124;--mfg:#e8eaed;--mbtn:#3c4043;background:var(--mbg);color:var(--mfg);border-radius:14px;display:flex;flex-direction:column;height:calc(calc(100vh / var(--z,1)) - 24px);min-height:460px;overflow:hidden}
+.pxmeet:fullscreen{border-radius:0;height:calc(100vh / var(--z,1))}
 .pxstage{flex:1;display:flex;gap:12px;padding:12px 12px 0;min-height:0}
 .pxmain{flex:1;position:relative;min-width:0;display:flex}
 .pxtop{position:absolute;top:10px;left:10px;z-index:2;display:flex;gap:8px;pointer-events:none}

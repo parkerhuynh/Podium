@@ -246,7 +246,7 @@ function scEdit(s) {
       <label><span class="lbl">Tabroom link (optional: the teams come from its entries)</span><input name="tab" value="${esc(d.tabroom ? 'https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=' + d.tabroom.id : '')}" placeholder="Paste the tournament’s Tabroom link"></label>
       <div id="scEv">${d.tabroom && d.tabroom.events ? scEventPick(d.tabroom.events, d.tabroom.eventId) : ''}</div>
       <p class="note">Tabroom shows a tournament’s entries only when you’re signed in to it. Without that, paste the entries table instead.</p>
-      <div class="actions"><button class="btn solid">${isNew ? 'Start' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-sc="del">Delete sheet</button>'}</div>
+      <div class="actions"><button class="btn solid">${isNew ? 'Start' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn danger" data-sc="del">Delete sheet</button>'}</div>
     </form>`, 'scout');
   const f = $('#scForm');
   let look = null;

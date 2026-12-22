@@ -2,7 +2,7 @@
    15 minutes before each round starts, Podium pops up a notification (and a message in the app, with a beep): the
    round, your side, the opponent, the room and the judge when the pairing is out. Start times come from Tabroom
    ("Rounds Start Sat 12:45 PM" on the pairings page, see tAtFrom in tourn.js) or you set them on the Tournaments page
-   (each round's "Starts" box). Turn it off with the checkbox above the rounds. Each round reminds you once
+   (each round's "Starts" box). Turn it off in the tournament’s Details. Each round reminds you once
    (localStorage podium-reminded). Podium has to be open (it can sit in the background) for the reminder to come. */
 const RM = { done: null };
 function rmDone() { if (!RM.done) { try { RM.done = JSON.parse(localStorage.getItem('podium-reminded') || '{}'); } catch { RM.done = {}; } } return RM.done; }
@@ -76,7 +76,7 @@ document.addEventListener('change', e => {
 /* ---------- the intro tour covers the round features (recap.js, focus.js, opp.js, this file) ---------- */
 if (typeof TOUR !== 'undefined') {
   const at = title => TOUR.findIndex(s => s.title === title), put = (after, step) => { const i = at(after); TOUR.splice(i < 0 ? TOUR.length - 1 : i + 1, 0, step); };
-  put('Tournaments', { view: 'tourn', el: '.nav [data-view=tourn]', title: 'Round reminders', body: 'Fifteen minutes before each round, Podium pops up a reminder with your side, opponent, room and judge. Start times come from Tabroom’s pairings, or type them in the round’s Starts box. Turn it off with the checkbox above the rounds.' });
+  put('Tournaments', { view: 'tourn', el: '.nav [data-view=tourn]', title: 'Round reminders', body: 'Fifteen minutes before each round, Podium pops up a reminder with your side, opponent, room and judge. Start times come from Tabroom’s pairings, or type them in the round’s Starts box. Turn it off in the tournament’s Details.' });
   put('RFDs', { view: 'rfds', el: '#v-rfds [data-seg=rftab]', title: 'Round recap and opponents', body: 'When you finish a flow (Round over), its recap goes into RFDs on its own: what each side dropped, what you starred and your cross-ex notes, with the round, opponent, judge and side filled in. Add what the judge said, and Recap PDF prints the RFD, recap and flow together. The Opponents tab gives every team you’ve faced a page: your record, rounds, judges, what they ran and your notes.' });
   put('Flow', { view: 'flow', el: '[data-focus]', title: 'Focus timer', body: 'Focus opens the speech timer full screen, big enough to read across the room. Space starts it, the arrows move between speeches, A and N run prep, Esc leaves. With no round open it’s a plain countdown. Also in day mode and ⌘K.' });
 }

@@ -96,26 +96,28 @@ async function paPushSync(test) {
   PA.sig = sig; PA.at = Date.now();
   return r;
 }
+// Phone alerts didn't turn on: untick the box again.
+const paBox = () => $$('[data-tpush]').forEach(b => { b.checked = paPushOn(); });
 async function paPushOnOff(on) {
   if (!on) {
     try { localStorage.removeItem('podium-push'); } catch { }
     try { const sub = await paSub(false); if (sub) { const base = cloudUrl(); if (base) fetch(base + '/push/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => { }); await sub.unsubscribe(); } } catch { }
     return toast('Phone alerts off');
   }
-  if (paIOS() && !paStandalone()) { tRepaint(); return toast('On iPhone, add Podium to your Home Screen first (Share → Add to Home Screen), then open it from there and turn this on.', 9000); }
+  if (paIOS() && !paStandalone()) { paBox(); return toast('On iPhone, add Podium to your Home Screen first (Share → Add to Home Screen), then open it from there and turn this on.', 9000); }
   const perm = await Notification.requestPermission().catch(() => 'denied');
-  if (perm !== 'granted') { tRepaint(); return toast('Notifications are blocked for Podium. Allow them in your phone’s Settings, then try again.', 8000); }
+  if (perm !== 'granted') { paBox(); return toast('Notifications are blocked for Podium. Allow them in your phone’s Settings, then try again.', 8000); }
   try { localStorage.setItem('podium-push', '1'); } catch { }
   try {
     const r = await paPushSync(true);
     toast(r && r.watching ? `Phone alerts on for ${r.watching} tournament${r.watching === 1 ? '' : 's'}. A test alert is on its way.` : 'Phone alerts on. Link a tournament to Tabroom and pick your entry to get them.', 7000);
-  } catch (e) { try { localStorage.removeItem('podium-push'); } catch { } tRepaint(); toast('Couldn’t turn on phone alerts: ' + e.message, 8000); }
+  } catch (e) { try { localStorage.removeItem('podium-push'); } catch { } paBox(); toast('Couldn’t turn on phone alerts: ' + e.message, 8000); }
 }
 // Keep Podium Cloud up to date as tournaments, entries and the reminder time change.
 setInterval(() => { paPushSync().catch(() => { }); }, 60000);
 setTimeout(() => { paPushSync().catch(() => { }); }, 8000);
 
-// The switches, under the reminder checkbox on Tournaments (tourn.js calls this).
+// The switches, under the reminder checkbox in a tournament’s Details (tourn.js calls this).
 function paSwitchesHTML() {
   const off = (S.settings || {}).pairAlerts === false;
   let h = `<label class="tnrem"><input type="checkbox" data-tpair ${off ? '' : 'checked'}> Alert me when my pairing is out or changes (side, opponent, room, judge, start and end time)</label>`;
@@ -131,5 +133,5 @@ document.addEventListener('change', e => {
 /* ---------- the intro tour ---------- */
 if (typeof TOUR !== 'undefined') {
   const i = TOUR.findIndex(s => s.title === 'Round reminders');
-  TOUR.splice(i < 0 ? TOUR.length - 1 : i + 1, 0, { view: 'tourn', el: '.nav [data-view=tourn]', title: 'Pairing alerts', body: 'During a tournament linked to Tabroom, Podium checks Tabroom every few minutes and tells you the moment your pairing is out, or its room or judge changes: your side, opponent, room, judge, and when the round starts and ends. On a phone, turn on Phone alerts on the Tournaments page to get them with Podium closed.' });
+  TOUR.splice(i < 0 ? TOUR.length - 1 : i + 1, 0, { view: 'tourn', el: '.nav [data-view=tourn]', title: 'Pairing alerts', body: 'During a tournament linked to Tabroom, Podium checks Tabroom every few minutes and tells you the moment your pairing is out, or its room or judge changes: your side, opponent, room, judge, and when the round starts and ends. On a phone, turn on Phone alerts in a tournament’s Details to get them with Podium closed.' });
 }

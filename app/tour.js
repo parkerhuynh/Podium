@@ -16,7 +16,7 @@ const TOUR = [
   { view: 'rfds', el: '.nav [data-view=rfds]', title: 'RFDs', body: 'Write down each judge’s reasons for decision, round by round, with who won. The page counts the words and phrases that come up most in your wins (green) and your losses (red), so you can see what keeps winning and losing you rounds. Import a feedback doc you already keep, and export everything as a Word file in the same layout. Common judging words like dropped or winning are left out of the counts, and you can edit that list. The Season stats tab shows your win rate by side, argument, judge and tournament. No AI. The Opponents tab keeps a page for each team you’ve faced: their arguments, judges and results.' },
   { view: 'scout', el: '.nav [data-view=scout]', title: 'Scouting', body: 'Scouting sheets track what the teams at a tournament have read, Neg and Aff, with teams filled in from Tabroom and stats on repeats. The Teams tab looks up any school or team on openCaselist: their disclosed rounds, round reports and cites, filtered by side, with open-source files a click away.' },
   { view: 'cut', el: '.nav [data-view=cut]', title: 'Docs', body: 'A document editor for cutting cards, laid out like the debate editors: a ribbon with Pocket, Hat, Block, Tag, Analytic and Undertag styles, a navigation pane, and a page view under Doc, where Doc settings change the font, size, spacing, pocket box, hat underline and colors. Zoom from the status bar (⌥− ⌥=), and Read mode (⌥R) shows just tags, cites and highlighted words. The keys follow the team formatting guide: F1 cite, F2 paste, F3 condense, F4 Block, F5 Hat, F6 Pocket, F7 Tag, F8 highlight (blue by default), F9 underline, F10 emphasis, F12 clear, ⌘/Ctrl+/ shrink. Paste a link and the article comes in with its cite written in the team format. No AI, so it uses none of your Claude plan.' },
-  { view: 'cut', el: '#cxBar', title: 'Cards go everywhere', body: 'Click in a card to copy it, send it to your speech doc (` key) or CardMirror, copy it to a note, or save it into a Word file in your Files folders. Doc → Save as Word saves the whole doc, and Flow it puts every tag on the round you’re flowing. Card search and Files can add cards here too. Settings → Pages turns Docs off, or turns on the Research map.' },
+  { view: 'cut', el: '#cxBar', title: 'Cards go everywhere', body: 'Click in a card to copy it, send it to your speech doc (` key) or CardMirror, copy it to a note, or save it into a Word file in your Files folders. Doc → Save as Word saves the whole doc, and Flow it puts every tag on the round you’re flowing. Doc → Doc drop… makes a page where the whole round can share docs, and it closes by itself. Card search and Files can add cards here too. Settings → Pages turns Docs off, or turns on the Research map.' },
   { view: 'cards', el: '.nav [data-view=cards]', title: 'Card search', body: 'Search cards other debaters disclosed on openCaselist: download seasons once and search them offline, sign in with Tabroom to search live, or search Logos and Haku. Opponent disclosures shows what schools at your upcoming tournaments just disclosed. No AI, so it uses none of your Claude plan. Open one to see it in Calibri, switch to Read mode, or copy it with the highlighting kept. Always read the source and recut a card yourself before you use it.' },
   { view: 'files', el: '.nav [data-view=files]', title: 'Files', body: 'Search your own folders. Add your Dropbox or backfile folders, then find any file or card by name, tag, cite or text, and filter by position: Aff, DA, CP, K, T and more. Copy a card straight into your speech doc. Podium keeps its index of your folders up to date in the background, so search is ready the moment you open it.' },
   { view: 'engine', el: '.nav [data-view=engine]', title: 'Engine', body: 'Chat with Claude and the debate-engine skill: cut cards, build blocks and files, write theory, prep for a team, or ask anything. Edit any message, retry a reply, and watch your Claude plan usage. It walks you through setup the first time.' },
@@ -27,7 +27,7 @@ const TOUR = [
   { el: '#teamBox', title: 'Team sync', body: 'One code keeps your debate tasks, file checklists, research maps, tournaments, judge prefs and RFDs in sync with your partner, encrypted. You see who checked off what.' },
   { view: 'home', el: '.nav [data-view=tasks]', title: 'Pin your pages', body: 'Point at any page in the sidebar and press its ☆ to pin it under Home, at the top. Pinned pages also come first on a phone’s bottom bar. ⌘K → “Pin” does the same for the page you’re on, and Settings → Pages lists them all.' },
   { el: '#appSettings', title: 'Settings', body: 'In tabs: your name, font, colors and background, compact mode, a text size slider (for a small laptop or a projector), card font, full view, updates, Google Calendar, and the Mac app. The moon next to it switches light and dark mode.' },
-  { el: '#verLbl', title: 'What’s new', body: 'Podium updates itself. After each update it shows what changed; click the version here to see every change.' },
+  { el: '#appSettings', title: 'What’s new', body: 'Podium updates itself. After each update it shows what changed; Settings → Updates → What’s new lists every change.' },
   { title: 'You’re set', body: 'The sidebar groups pages under Plan, Tournaments, Research, Flow and Practice, numbered from the top; the number row jumps between them: 1 to 9, then 0, -, = and [ (point at a page to see its key; Settings → Pages turns pages on or off, and the keys follow). H goes Home, ⌘K finds any page or action, ⌘F finds on the page, F hides the sidebar (Settings → Look can put it across the top, hide it until you point at it on every page, or keep it showing on Flow), and ? lists every shortcut. Hold ⌘ (Ctrl) for a second to see the shortcuts for the page you’re on. Deleted something by mistake? Press Undo on the message at the bottom. Settings → Look changes the whole app’s style (Modern, the default, or Classic, Soft, Paper, Terminal, Bold). Run this tour again any time from Settings → About (a replayed intro skips the card cut).' },
 ];
 let tourAt = -1, tourBox = null;
@@ -70,24 +70,26 @@ function tourGo(i) {
     <div class="lbl">${i === 0 ? 'Introduction' : last ? 'Done' : `${i} of ${TOUR.length - 2}`}</div>
     <h2 id="tourH">${esc(st.title)}</h2>
     <p>${esc(st.body)}</p>
-    <div class="tourdots" aria-hidden="true">${TOUR.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="tourbar" aria-hidden="true"><i style="width:${Math.round(i / (TOUR.length - 1) * 100)}%"></i></div>
     <div class="actions">${i && !last ? '<button class="link" data-tour="skip">Skip tour</button>' : ''}<span class="grow"></span>
       ${i ? '<button class="btn" data-tour="back">Back</button>' : '<button class="link" data-tour="skip">Not now</button>'}
       <button class="btn solid" data-tour="next">${i === 0 ? 'Show me' : last ? 'Start using Podium' : 'Next'}</button></div>`;
   // let the page render (and the sidebar slide in) before measuring
-  setTimeout(() => { tourPlace(); const n = $('[data-tour=next]', tourBox); n && n.focus(); }, 60);
+  // and again once a new page has finished sliding in, or the highlight lands beside its button
+  setTimeout(() => { const pg = $('.view.on'); if (pg) Promise.allSettled(pg.getAnimations().map(a => a.finished)).then(tourPlace); tourPlace(); const n = $('[data-tour=next]', tourBox); n && n.focus(); }, 60);
 }
 function tourPlace() {
   if (!tourBox) return;
   const st = TOUR[tourAt], hole = $('.tourhole', tourBox), card = $('.tourcard', tourBox);
   const el = st.el && document.querySelector(st.el);
+  if (el) navShow(el);
   const r = el && el.getClientRects().length ? el.getBoundingClientRect() : null;
   tourBox.classList.toggle('center', !r || !r.width);
   if (!r || !r.width) { hole.style.cssText = 'opacity:0;left:50%;top:50%;width:0;height:0'; card.style.cssText = 'left:50%;top:50%;transform:translate(-50%,-50%)'; return; }
-  const pad = 6;
-  hole.style.cssText = `opacity:1;left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
-  const cw = card.offsetWidth, ch = card.offsetHeight, W = innerWidth, H = innerHeight;
+  const pad = 6, z = uiZoom(); // positions are measured on screen, then divided by the text size
+  hole.style.cssText = `opacity:1;left:${(r.left - pad) / z}px;top:${(r.top - pad) / z}px;width:${(r.width + pad * 2) / z}px;height:${(r.height + pad * 2) / z}px`;
+  const cw = card.offsetWidth * z, ch = card.offsetHeight * z, W = innerWidth, H = innerHeight;
   let x = r.right + 18, y = r.top + r.height / 2 - ch / 2;
   if (x + cw > W - 12) { x = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2)); y = r.bottom + 16; if (y + ch > H - 12) y = r.top - ch - 16; }
-  card.style.cssText = `left:${Math.round(x)}px;top:${Math.round(Math.max(12, Math.min(H - ch - 12, y)))}px;transform:none`;
+  card.style.cssText = `left:${Math.round(x / z)}px;top:${Math.round(Math.max(12, Math.min(H - ch - 12, y)) / z)}px;transform:none`;
 }

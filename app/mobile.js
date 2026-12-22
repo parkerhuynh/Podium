@@ -32,7 +32,7 @@
   nav.addEventListener('click', e => { if (e.target.closest('.v[data-view], .brand')) open(false); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('navopen')) open(false); });
   function sync() {
-    const v = typeof ui !== 'undefined' ? ui.view : '', menu = document.body.classList.contains('navopen');
+    const v = typeof ui !== 'undefined' ? navOf(ui.view) : '', menu = document.body.classList.contains('navopen');
     bar.querySelectorAll('[data-mt]').forEach(b => b.classList.toggle('on', menu ? b.dataset.mt === 'more' : b.dataset.mt === v || (b.dataset.mt === 'more' && !TABS.some(t => t[0] === v))));
   }
   if (typeof go === 'function') { const go0 = go; go = function () { const r = go0.apply(this, arguments); build(); return r; }; }
