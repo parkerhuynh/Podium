@@ -168,3 +168,8 @@ one means, is `ERRS` at the top of `public/errors.js`. After a crash, or from Se
 report**, Podium shows a report with private things taken out; nothing is sent until you press Send. Reports go to Podium
 Cloud (`cloud/reports.js`). To read them, set the `PODIUM_REPORTS_KEY` repository secret to a long password, run the
 "Podium Cloud" workflow, and open `<Podium Cloud address>/reports`.
+
+## License
+
+Copyright © 2026 Parker Huynh. All rights reserved. You may use Podium for free, but you may not copy, change or share
+its code without permission. See [LICENSE](LICENSE), which also lists the parts made by other people.
