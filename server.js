@@ -58,12 +58,14 @@ function noteCrash(kind, err) {
 // and the line Node prints when it runs out of memory (it has no time, so only from the last few starts). This only goes to Podium's own page, which takes private things out.
 const CRASH_SEEN = path.join(DATA, 'crash-seen.json'); // up to when you've already been asked
 function crashEvents() {
+  const seen = readJSONSync(CRASH_SEEN);
   const tail = f => { let fd; try { fd = fs.openSync(f, 'r'); const n = fs.fstatSync(fd).size, b = Buffer.alloc(Math.min(n, 100000)); fs.readSync(fd, b, 0, b.length, n - b.length); return b.toString('utf8'); } catch { return ''; } finally { if (fd !== undefined) fs.closeSync(fd); } };
   const events = [CRASH_LOG, ...(DESKTOP ? [path.join(ROOT, '..', 'app.log')] : [])].flatMap(f => tail(f).split(/^(?=\d{4}-\d\d-\d\dT[\d:.]+Z )/m)
-    .map(l => /^(\S+Z) ([\s\S]+)$/.exec(l)).filter(Boolean).map(m => ({ at: Date.parse(m[1]), text: m[2].trim().slice(0, 4000) }))).sort((a, b) => a.at - b.at).slice(-60);
-  const fatal = DESKTOP ? tail(path.join(ROOT, '..', 'server.log')).split(' is running → ').slice(-3).join('\n').split('\n').filter(l => /^FATAL ERROR:/.test(l)).pop() : '';
+    .map(l => /^(\S+Z) ([\s\S]+)$/.exec(l)).filter(Boolean).map(m => ({ at: Date.parse(m[1]), text: m[2].trim().slice(0, 4000) }))).filter(e => e.at >= (seen.since || 0)).sort((a, b) => a.at - b.at).slice(-60);
+  const starts = [{}]; // each start in server.log: its version and the line it died with
+  if (DESKTOP) for (const l of tail(path.join(ROOT, '..', 'server.log')).split('\n')) { const m = /Podium ([\d.]+) is running → /.exec(l); if (m) starts.push({ v: m[1] }); else if (/^FATAL ERROR:/.test(l)) starts[starts.length - 1].fatal = l; }
+  const fatal = (starts.slice(-3).filter(s => s.v === PKG.version && s.fatal).pop() || {}).fatal || '';
   const mb = f => { try { return Math.ceil(fs.statSync(f).size / 1e6); } catch { return 0; } };
-  const seen = readJSONSync(CRASH_SEEN);
   return { events, fatal, seen: { at: +seen.at || 0, titles: Array.isArray(seen.titles) ? seen.titles : [] },
     info: { version: PKG.version, os: `${process.platform} ${process.arch} ${os.release()}`, memory: Math.round(os.totalmem() / 2 ** 30), data: mb(STATE_FILE), index: mb(path.join(DATA, 'search-index-3.json')) } };
 }
@@ -108,6 +110,9 @@ const PKG = readJSONSync(path.join(ROOT, 'package.json'));
 const REPO = ((PKG.repository && PKG.repository.url) || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+// Reports cover the version that's running: crashes from before an update aren't offered again as new ones. Going back a
+// version keeps the newer one's crashes, because they're why.
+if (!SEARCH_THREAD) { const s = readJSONSync(CRASH_SEEN); if (!s.v || newer(PKG.version, s.v)) try { fs.writeFileSync(CRASH_SEEN, JSON.stringify({ ...s, v: PKG.version, since: Date.now() })); } catch { } }
 
 /* ---------------- updates from GitHub ---------------- */
 // How an update reaches you:
@@ -852,7 +857,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/crash' && m === 'POST') { const b = await readBody(req); noteCrash(b && b.kind === 'page error' ? 'page error' : 'page promise', String((b && b.text) || '').slice(0, 4000)); return send(res, 200, { ok: true }); }
   if (p === '/api/crash/seen' && m === 'POST') {
     const b = await readBody(req) || {};
-    fs.writeFileSync(CRASH_SEEN, JSON.stringify({ at: +b.at || 0, titles: (Array.isArray(b.titles) ? b.titles : []).slice(-100).map(t => String(t).slice(0, 200)) })); return send(res, 200, { ok: true });
+    fs.writeFileSync(CRASH_SEEN, JSON.stringify({ ...readJSONSync(CRASH_SEEN), at: +b.at || 0, titles: (Array.isArray(b.titles) ? b.titles : []).slice(-100).map(t => String(t).slice(0, 200)) })); return send(res, 200, { ok: true });
   }
 
   if (p === '/api/update-check') {
