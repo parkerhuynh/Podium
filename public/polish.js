@@ -50,13 +50,16 @@
   };
 
   /* ---------- page changes: the old page fades out while the new one slides in from the side you're heading ---------- */
-  const order = v => { if (v === 'home') return -1; const i = [...document.querySelectorAll('.nav .v[data-view]')].findIndex(b => b.dataset.view === v); return i < 0 ? 99 : i; };
+  // (two tabs of one page, like Files' Search and Card library, just switch)
+  const order = v => { v = navOf(v); if (v === 'home') return -1; const i = [...document.querySelectorAll('.nav .v[data-view]')].findIndex(b => b.dataset.view === v); return i < 0 ? 99 : i; };
   const go0 = go;
   go = function (v) {
     const from = ui.view, fromEl = $('.view.on');
     const r = go0.apply(this, arguments);
     const to = ui.view;
-    if (from !== to && fromEl && !reduced()) {
+    const tab = navOf(from) === navOf(to);
+    if (from !== to) H.classList.toggle('navtab', tab);
+    if (from !== to && fromEl && !tab && !reduced()) {
       H.dataset.navdir = order(to) >= order(from) ? 'fwd' : 'back';
       $$('.view.leaving').forEach(x => x.classList.remove('leaving'));
       fromEl.classList.add('leaving');

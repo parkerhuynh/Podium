@@ -117,6 +117,9 @@ test('names and "are you sure?" use Podium’s own box, not browser pop-ups', { 
     assert.deepEqual(await page.evaluate(() => S.cutDocs.map(d => d.id)), ['d2']);
     await page.click('.tundo');
     assert.deepEqual(await page.evaluate(() => [S.cutDocs.map(d => d.id), S.cutDocId, /words/.test(S.cutDocs[0].html)]), [['d1', 'd2'], 'd1', true]);
+    // Files' two tabs switch in place; changing page still slides
+    const slides = v => page.evaluate(async v => { await new Promise(r => setTimeout(r, 400)); go(v); return document.querySelector('.view.on').getAnimations().length + document.querySelectorAll('.view.leaving').length; }, v);
+    assert.ok(await slides('files') > 0); assert.equal(await slides('library'), 0); assert.equal(await slides('files'), 0); assert.ok(await slides('tasks') > 0);
     // Flow's settings are in Settings, and still work
     await page.evaluate(() => openFlowSettings()); await page.click('[data-seg=fcx] [data-v=on]');
     assert.equal(await page.evaluate(() => S.settings.flowCx && ui.drawer), 'settings');
