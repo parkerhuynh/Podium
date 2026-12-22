@@ -284,7 +284,7 @@ function renderFlow() {
   if (!f) {
     el.innerHTML = `<header class="vh"><div><div class="lbl">Flow rounds with speech and prep timers, alone or with your partner</div><h1>Flow</h1></div></header>
       <div class="emptyx"><span class="emptyic">${ic('flow')}</span><b>Flow your first round.</b><span>Every speech gets a column; Podium times speeches and prep and catches dropped arguments.</span>
-      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner’s flow</button><button class="btn" data-fa="upload">Flow a doc</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div></div>`;
+      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner’s flow</button><button class="btn" data-fa="upload">Flow a doc</button><button class="btn" data-fa="importxl">Import Excel flows</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div></div>`;
     return;
   }
   const F = fmt(f), sh = curSheet(f);
@@ -307,6 +307,7 @@ function renderFlow() {
           <button role="menuitem" data-fa="sample">Open a sample round</button>
           <button role="menuitem" data-fa="beside">Show another sheet beside this one…</button>
           <button role="menuitem" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">Flow a doc…</button>
+          <button role="menuitem" data-fa="importxl" title="Bring in old rounds you flowed in Excel: one file per round, each tab a sheet">Import Excel flows…</button>
           <button role="menuitem" data-fa="xlsx">Download .xlsx</button>
           <button role="menuitem" data-fa="savefolder">Where flows save…</button>
           <button role="menuitem" data-fa="manage" title="Delete rounds and tournaments">Manage rounds…</button>
@@ -1494,6 +1495,7 @@ function bindGridPointer(v) {
     if (fa === 'print') { e.target.closest('details') && (e.target.closest('details').open = false); return printFlow(); }
     if (fa === 'summary') { e.target.closest('details') && (e.target.closest('details').open = false); return openRoundSummary(curFlow()); }
     if (fa === 'upload') return openDocFlow();
+    if (fa === 'importxl') return openFlowImport();
     if (fa === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
     if (fa === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } ftPaint(); return; }
     if (fa === 'sptog') { S.settings.flowSpShut = !S.settings.flowSpShut; save(); const bar = e.target.closest('.speechbar'), shut = S.settings.flowSpShut, b = bar.querySelector('.sptog'); bar.classList.toggle('spshut', shut); b.textContent = shut ? '▸' : '▾'; b.setAttribute('aria-expanded', String(!shut)); b.title = shut ? 'Show every speech' : 'Show only the current speech'; return; }
@@ -1823,7 +1825,7 @@ function flowDoc(f, items, col, split, withCite) {
   const v = $('#v-flow');
   v.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); v.classList.add('dropping'); } });
   v.addEventListener('dragleave', e => { if (!v.contains(e.relatedTarget)) v.classList.remove('dropping'); });
-  v.addEventListener('drop', e => { const fl = e.dataTransfer.files[0]; v.classList.remove('dropping'); if (!fl) return; e.preventDefault(); if (/\.(docx|txt|md)$/i.test(fl.name)) openDocFlow(fl); else toast('Drop a .docx or .txt file'); });
+  v.addEventListener('drop', e => { const fl = e.dataTransfer.files[0]; v.classList.remove('dropping'); if (!fl) return; e.preventDefault(); if (/\.xls[xm]?$/i.test(fl.name)) openFlowImport([...e.dataTransfer.files]); else if (/\.(docx|txt|md)$/i.test(fl.name)) openDocFlow(fl); else toast('Drop a .docx, .txt or Excel file'); });
 })();
 
 /* ---------- ~ : flow what you copied in Verbatim or CardMirror ---------- */
