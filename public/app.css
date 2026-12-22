@@ -1672,7 +1672,7 @@ html[data-ui=modern] .nav .v.on{background:var(--accent-bg);color:var(--fg);box-
 html[data-ui=modern] .navgrp,html[data-ui=modern] .lbl{text-transform:none;letter-spacing:.01em;font-family:var(--sans);font-weight:600;opacity:.7}
 html[data-ui=modern] .lbl.h{border-bottom-color:var(--line)}
 html[data-ui=modern] .btn{border-radius:8px;font:500 12.5px var(--sans);text-transform:none;letter-spacing:0;padding:7px 14px;border-color:var(--line);box-shadow:0 1px 2px rgba(0,0,0,.05)}
-html[data-ui=modern] .btn:hover{background:var(--soft)}
+html[data-ui=modern] .btn:hover{background:var(--soft);color:var(--fg)}
 html[data-ui=modern] .btn.solid{background:var(--accent);border-color:var(--accent);color:#fff}
 html[data-ui=modern] .btn.solid:hover{filter:brightness(1.08);background:var(--accent);color:#fff}
 html[data-ui=modern] .seg{border-radius:9px;overflow:hidden;border-color:var(--line);background:var(--soft);padding:2px;gap:2px}
