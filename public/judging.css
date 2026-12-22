@@ -1,0 +1,26 @@
+/* Judge a round (judging.js). The start form and past rounds reuse .pxlobby, and the timer day mode's .dyclock and .dyprep. */
+.jgform{display:flex;flex-direction:column;gap:14px}
+.jgform label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.jgform :is(input,select,textarea){border:1px solid var(--line,var(--fg));background:var(--bg);color:inherit;padding:8px 10px;font:inherit;min-width:0;max-width:100%}
+.jgform textarea{min-height:180px;resize:vertical}
+.jgtimer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;margin-bottom:14px}
+.jgtimer .dyclock{margin:0;font-size:48px;min-width:5ch}
+.jgtimer .actions{margin:0;flex-wrap:wrap}
+.jgtabs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.jgtabs .btn.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.jgwrap{overflow-x:auto;border:1px solid var(--line,var(--fg))}
+.jggrid{border-collapse:collapse;width:100%;table-layout:fixed}
+.jggrid :is(th,td){width:150px;border-right:1px solid color-mix(in srgb,var(--fg) 15%,transparent);padding:0;vertical-align:top}
+.jggrid td{border-bottom:1px solid color-mix(in srgb,var(--fg) 8%,transparent)}
+.jggrid th{text-align:left;padding:7px 8px;font:600 13px var(--sans)}
+.jggrid .aff{color:var(--aff)}.jggrid .neg{color:var(--neg)}
+.jggrid th.cur{box-shadow:inset 0 -3px 0 currentColor}
+.jggrid td.drop{box-shadow:inset 3px 0 0 var(--drop)}
+.jggrid textarea{display:block;width:100%;border:0;background:none;color:inherit;font:14px/1.4 var(--sans);padding:6px 8px;resize:none;overflow:hidden}
+.jggrid textarea:focus{outline:2px solid var(--accent);outline-offset:-2px}
+.jgballot{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}
+.jgform div>.lbl:first-child:not(.jgspk .lbl){display:block;margin-bottom:6px}
+.jgwrap+.note{margin-top:10px}
+.jgspk{display:grid;grid-template-columns:44px minmax(0,1fr) 84px;gap:8px;align-items:center;margin-top:6px}
+html:is([data-ui=modern],[data-ui=soft]) :is(.jgform :is(input,select,textarea),.jgwrap){border-radius:8px}
+@media (max-width:700px){.jgballot,#v-judging .pxlobby{grid-template-columns:minmax(0,1fr)}.jggrid{width:max-content}.jggrid textarea{font-size:16px}}

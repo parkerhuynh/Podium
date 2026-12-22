@@ -95,9 +95,9 @@ async function wsSwitch(id) {
 
 /* ---------- syncing the open team workspace ---------- */
 // What stays on this computer: your settings, your work timer and drills, which doc is open, your live links.
-// (Drills are yours, so in a team workspace they stay here; your personal one syncs them to your other devices.)
+// (Drills and rounds you judged are yours, so in a team workspace they stay here; your personal one syncs them to your other devices.)
 const WS_LOCAL0 = new Set(['settings', '_rev', 'version', 'timer', 'cutDocId', 'cutSpeech', 'live', 'deletedEvents']);
-const WS_LOCAL = { has: p => WS_LOCAL0.has(p) || (p === 'drill' && !(WS.rec && WS.rec.personal)) };
+const WS_LOCAL = { has: p => WS_LOCAL0.has(p) || (['drill', 'judged'].includes(p) && !(WS.rec && WS.rec.personal)) };
 const WS = { rec: null, keys: null, room: null, shadow: {}, base: {}, kn: {}, pend: {}, up: false, peers: 0, dirty: false, warned: {}, t: 0, waiting: 0, merged: 0 };
 const wsMetaKey = () => 'podium-wsync:' + (WS.rec ? WS.rec.id : '');
 function wsLoadMeta() { try { const o = JSON.parse(localStorage.getItem(wsMetaKey()) || 'null'); if (o && o.code === WS.rec.code) return o; } catch { } return { seq: 0, shadow: {} }; }
