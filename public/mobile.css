@@ -81,4 +81,9 @@
   .egmain{padding-bottom:calc(var(--mtab) + env(safe-area-inset-bottom) + 12px)}
   .egform{flex-wrap:wrap}.egform textarea{flex:1 1 100%}.egbtns{flex-wrap:wrap;margin-left:auto}
   .tngrid{grid-template-columns:minmax(0,1fr)}
+  /* Upcoming tournaments: each one is a block, name first, instead of a row of narrow columns */
+  .tnuptable,.tnuptable tbody{display:block}.tnuptable thead{display:none}
+  .tnuptable tr{display:flex;flex-direction:column;gap:4px;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--fg) 15%,transparent)}
+  .tnuptable td{border:0;padding:0 8px;overflow-wrap:anywhere}.tnuptable td:nth-child(2){order:-1}.tnuptable td:empty{display:none}
+  .upgrid,.calhead{grid-template-columns:repeat(7,minmax(0,1fr))}
 }
