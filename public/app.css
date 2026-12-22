@@ -178,7 +178,7 @@ input.u,.stack input,.drawer input,.drawer select,.drawer textarea,.addbar input
 .chart{margin-bottom:32px}
 .chart>svg{width:100%;height:auto;display:block}
 .chart text{font:10px var(--mono);fill:var(--fg)}
-.cols{display:grid;grid-template-columns:1.6fr 1fr;gap:48px}
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:48px}
 .stack{display:flex;flex-direction:column;gap:14px;align-items:flex-start}
 .stack input{width:100%}
 .row2{display:flex;gap:14px;width:100%}
@@ -532,7 +532,7 @@ html[data-theme=dark][data-bgc=paper]{--bg:#1c1915}html[data-theme=dark][data-bg
 
 /* ---------- engine ---------- */
 #v-engine.on{display:flex;padding:0}
-.eg{display:flex;flex:1;min-height:0;height:100%}
+.eg{display:flex;flex:1;min-width:0;min-height:0;height:100%}
 .eglist{width:230px;flex:none;border-right:1px solid color-mix(in srgb,var(--fg) 14%,transparent);padding:44px 16px 20px;display:flex;flex-direction:column;gap:12px;overflow:auto}
 .egchats{display:flex;flex-direction:column;gap:2px;flex:1}
 .egc{display:flex;align-items:center;gap:6px;text-align:left;padding:8px 10px;border-radius:6px;font:inherit;font-size:13px;background:none;border:0;color:var(--fg);cursor:pointer}

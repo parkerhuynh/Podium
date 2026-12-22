@@ -123,3 +123,22 @@ test('names and "are you sure?" use Podium’s own box, not browser pop-ups', { 
   } finally { await browser.close(); }
   assert.deepEqual(errs, []);
 });
+
+test('no page scrolls sideways, on a laptop or a phone', { skip }, async () => {
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test' } });
+  const bad = [];
+  for (const [width, height] of [[1280, 800], [390, 844], [360, 740]]) {
+    const errs = [], { ctx, page } = await open(e => errs.push(e));
+    await page.setViewportSize({ width, height });
+    await page.goto(P.home());
+    await page.waitForFunction(() => typeof go === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
+    await page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
+    for (const v of ['home', 'tasks', 'calendar', 'tracker', 'scout', 'tourn', 'prefs', 'rfds', 'cards', 'files', 'engine', 'judge', 'opp', 'coach', 'flow', 'drills', 'practice']) {
+      const over = await page.evaluate(async v => { if (v === 'flow') sampleRound(); go(v); await new Promise(r => setTimeout(r, 150)); const s = $('#v-' + v); return s.scrollWidth - s.clientWidth; }, v);
+      if (over > 1) bad.push(`${v} at ${width}px: ${over}px too wide`);
+    }
+    await ctx.close();
+    assert.deepEqual(errs, []);
+  }
+  assert.deepEqual(bad, []);
+});
