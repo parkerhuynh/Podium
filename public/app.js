@@ -1881,9 +1881,9 @@ function moveMonth(n) {
 }
 
 /* ================= beta warning (shown once, before the terms) ================= */
-// opened from a practice round share link (the browser version, no download): straight to the round, no intro screens
-window.PX_GUEST = (() => { try { const g = /^#practice=[A-Za-z0-9-]+&as=[WJP]$/.test(location.hash); if (g) sessionStorage.setItem('px-guest', '1'); return g || !!sessionStorage.getItem('px-guest'); } catch { return false; } })();
-if (window.PX_GUEST) { document.getElementById('intro')?.remove(); document.body.classList.remove('intro', 'boothold'); document.body.classList.add('pxguest'); }
+// opened from a practice round share link or the judges' link (the browser version, no download): straight to the page, no intro screens
+window.PX_GUEST = (() => { try { const g = /^#(practice=[A-Za-z0-9-]+&as=[WJP]|judging&guest)$/.test(location.hash); if (g) sessionStorage.setItem('px-guest', '1'); return g || !!sessionStorage.getItem('px-guest'); } catch { return false; } })();
+if (window.PX_GUEST) { document.getElementById('intro')?.remove(); document.body.classList.remove('intro', 'boothold'); document.body.classList.add('pxguest'); if (location.hash === '#judging&guest') history.replaceState(null, '', '#judging'); }
 function askBeta() {
   if (S.settings.betaSeen || window.PX_GUEST) return askTerms();
   const box = document.createElement('div');
