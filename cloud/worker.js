@@ -11,7 +11,8 @@ import { DurableObject } from 'cloudflare:workers';
 import VIEWER from './viewer.html';
 import { Pushes } from './push.js';
 import { tabRoundsParse, tabRoundParse } from './tabroom.js';
-export { Pushes };
+import { Reports, report } from './reports.js';
+export { Pushes, Reports };
 
 const MAX_VAL = 6 * 1024 * 1024;       // one value (SQLite rows stop at 8 MB)
 const MAX_ROOM = 900 * 1024 * 1024;    // one room (the free plan stops a room at 1 GB)
@@ -24,7 +25,8 @@ export default {
   async fetch(req, env) {
     try { return await route(req, env); } catch (e) {
       console.error(e && e.stack || e);
-      return gjson({ error: /free tier|exceeded/i.test(String(e && e.message)) ? 'Podium Cloud has reached its limit for today. It works again after midnight UTC. Your work is still saved on this device.' : 'Podium Cloud is having trouble right now. Try again in a few minutes.' }, 503);
+      const full = /free tier|exceeded/i.test(String(e && e.message)); // "err" is the app's code for it (public/errors.js)
+      return gjson({ err: full ? 'CLOUD-1' : 'CLOUD-2', error: full ? 'Podium Cloud has reached its limit for today. It works again after midnight UTC. Your work is still saved on this device.' : 'Podium Cloud is having trouble right now. Try again in a few minutes.' }, 503);
     }
   },
 };
@@ -44,6 +46,7 @@ async function route(req, env) {
   if (u.pathname.startsWith('/auth/')) return auth(req, env, u);
   if (u.pathname.startsWith('/push/')) return push(req, env, u);
   if (u.pathname.startsWith('/tab/')) return tab(u);
+  if (/^\/reports?$/.test(u.pathname)) return report(req, env, u); // problem reports (reports.js)
   if (u.pathname === '/') return new Response('Podium Cloud is running.', { headers: { 'content-type': 'text/plain' } });
   return new Response('Not found', { status: 404 });
 }
@@ -149,8 +152,8 @@ export class Accounts extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS pw (email TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, fails INTEGER DEFAULT 0, locked INTEGER DEFAULT 0)');
   }
   async pwSignUp(email, pw, name) {
-    if (this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) return { error: 'There’s already an account with this email. Choose Sign in instead.', status: 409 };
-    if (this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length) return { error: 'This email already signs in with Google. Use Continue with Google.', status: 409 };
+    if (this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) return { error: 'There’s already an account with this email. Choose Sign in instead.', err: 'SIGN-3', status: 409 };
+    if (this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length) return { error: 'This email already signs in with Google. Use Continue with Google.', err: 'SIGN-4', status: 409 };
     const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await pwHash(pw, salt), now = Date.now(), code = newCode();
     this.sql.exec('INSERT INTO pw (email, salt, hash) VALUES (?, ?, ?)', email, salt, hash);
     this.sql.exec('INSERT OR REPLACE INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', 'pw:' + email, email, name, code, now, now);
@@ -159,13 +162,13 @@ export class Accounts extends DurableObject {
   async pwSignIn(email, pw) {
     const row = this.sql.exec('SELECT salt, hash, fails, locked FROM pw WHERE email = ?', email).toArray()[0];
     const now = Date.now();
-    if (row && row.locked > now) return { error: 'Too many wrong passwords. Wait 15 minutes and try again.', status: 429 };
+    if (row && row.locked > now) return { error: 'Too many wrong passwords. Wait 15 minutes and try again.', err: 'SIGN-2', status: 429 };
     // hash even when there's no such account, so the answer takes the same time either way
     const h = await pwHash(pw, row ? row.salt : 'none');
     const ok = !!row && crypto.subtle.timingSafeEqual(new TextEncoder().encode(h), new TextEncoder().encode(row.hash));
     if (!ok) {
       if (row) { const f = (row.fails || 0) + 1; this.sql.exec('UPDATE pw SET fails = ?, locked = ? WHERE email = ?', f >= 10 ? 0 : f, f >= 10 ? now + 15 * 60000 : 0, email); }
-      return { error: 'Wrong email or password.', status: 401 };
+      return { error: 'Wrong email or password.', err: 'SIGN-1', status: 401 };
     }
     this.sql.exec('UPDATE pw SET fails = 0, locked = 0 WHERE email = ?', email);
     this.sql.exec('UPDATE users SET seen = ? WHERE sub = ?', now, 'pw:' + email);

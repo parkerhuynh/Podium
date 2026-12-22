@@ -54,6 +54,19 @@ function noteCrash(kind, err) {
   try { const st = fs.statSync(CRASH_LOG); if (st.size > 1e6) fs.renameSync(CRASH_LOG, CRASH_LOG + '.old'); } catch { }
   try { fs.appendFileSync(CRASH_LOG, line, { mode: 0o600 }); } catch { }
 }
+// What the page's problem report is made from (public/errors.js): the events in crash.log and the desktop app's app.log,
+// and the line Node prints when it runs out of memory (it has no time, so only from the last few starts). This only goes to Podium's own page, which takes private things out.
+const CRASH_SEEN = path.join(DATA, 'crash-seen.json'); // up to when you've already been asked
+function crashEvents() {
+  const tail = f => { let fd; try { fd = fs.openSync(f, 'r'); const n = fs.fstatSync(fd).size, b = Buffer.alloc(Math.min(n, 100000)); fs.readSync(fd, b, 0, b.length, n - b.length); return b.toString('utf8'); } catch { return ''; } finally { if (fd !== undefined) fs.closeSync(fd); } };
+  const events = [CRASH_LOG, ...(DESKTOP ? [path.join(ROOT, '..', 'app.log')] : [])].flatMap(f => tail(f).split(/^(?=\d{4}-\d\d-\d\dT[\d:.]+Z )/m)
+    .map(l => /^(\S+Z) ([\s\S]+)$/.exec(l)).filter(Boolean).map(m => ({ at: Date.parse(m[1]), text: m[2].trim().slice(0, 4000) }))).sort((a, b) => a.at - b.at).slice(-60);
+  const fatal = DESKTOP ? tail(path.join(ROOT, '..', 'server.log')).split(' is running → ').slice(-3).join('\n').split('\n').filter(l => /^FATAL ERROR:/.test(l)).pop() : '';
+  const mb = f => { try { return Math.ceil(fs.statSync(f).size / 1e6); } catch { return 0; } };
+  const seen = readJSONSync(CRASH_SEEN);
+  return { events, fatal, seen: { at: +seen.at || 0, titles: Array.isArray(seen.titles) ? seen.titles : [] },
+    info: { version: PKG.version, os: `${process.platform} ${process.arch} ${os.release()}`, memory: Math.round(os.totalmem() / 2 ** 30), data: mb(STATE_FILE), index: mb(path.join(DATA, 'search-index-3.json')) } };
+}
 process.on('uncaughtException', err => {
   noteCrash('uncaught error', err);
   if (err && err.code === 'EADDRINUSE') return; // the port handler below deals with these
@@ -201,22 +214,25 @@ function swapIn(dir, from, to) {
 let updating = false;
 // Download the newest released code, try it, and swap it in. Your data/ folder and google-credentials.json are never touched.
 async function applyUpdate() {
-  if (updating) throw new Error('Already updating');
+  const as = upd => e => { throw Object.assign(e, { upd }); }; // which step failed, for the message's code ('' = nothing went wrong)
+  if (updating) throw Object.assign(new Error('Already updating'), { upd: '' });
   updating = true;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'debate-desk-'));
   try {
-    const want = await latestVersion();
-    if (!want || !newer(want, PKG.version)) throw new Error(pendingVersion ? `Podium ${pendingVersion} is still being built. Try again in a few minutes.` : 'Already up to date');
-    const r = await fetch(ZIP_URL.replace('{v}', want), { signal: AbortSignal.timeout(60000) });
-    if (!r.ok) throw new Error('Download failed (' + r.status + ')');
+    const want = await latestVersion().catch(as('UPD-1'));
+    if (!want || !newer(want, PKG.version)) throw Object.assign(new Error(pendingVersion ? `Podium ${pendingVersion} is still being built. Try again in a few minutes.` : 'Already up to date'), { upd: '' });
+    const r = await fetch(ZIP_URL.replace('{v}', want), { signal: AbortSignal.timeout(60000) }).catch(as('UPD-1'));
+    if (!r.ok) throw Object.assign(new Error('Download failed (' + r.status + ')'), { upd: 'UPD-2' });
     const zip = path.join(tmp, 'dd.zip');
-    fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+    fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer().catch(as('UPD-2'))));
     const out = path.join(tmp, 'x'); fs.mkdirSync(out);
-    if (process.platform === 'win32') execFileSync('tar', ['-xf', zip, '-C', out]);
-    else execFileSync('unzip', ['-q', zip, '-d', out]);
+    try {
+      if (process.platform === 'win32') execFileSync('tar', ['-xf', zip, '-C', out]);
+      else execFileSync('unzip', ['-q', zip, '-d', out]);
+    } catch (e) { as('UPD-2')(e); }
     const dirs = fs.readdirSync(out).map(d => path.join(out, d)).filter(d => fs.statSync(d).isDirectory());
     const src = dirs.find(d => fs.existsSync(path.join(d, 'server.js')) && fs.existsSync(path.join(d, 'package.json')));
-    if (!src) throw new Error('The download doesn’t look like Podium');
+    if (!src) throw Object.assign(new Error('The download doesn’t look like Podium'), { upd: 'UPD-2' });
     const v = readJSONSync(path.join(src, 'package.json')).version;
     if (!v || !newer(v, PKG.version)) throw new Error('Already up to date');
     if (v !== want && !process.env.UPDATE_ZIP_URL) throw new Error(`The download is ${v}, not ${want}`);
@@ -224,8 +240,8 @@ async function applyUpdate() {
     fs.rmSync(STAGE_DIR, { recursive: true, force: true });
     fs.cpSync(src, STAGE_DIR, { recursive: true, filter: f => !KEEP.has(path.relative(src, f).split(path.sep)[0]) });
     for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(STAGE_DIR, f), 0o755); } catch { }
-    await verifyStaged(STAGE_DIR, v);
-    swapIn(STAGE_DIR, PKG.version, v);
+    await verifyStaged(STAGE_DIR, v).catch(as('UPD-3'));
+    try { swapIn(STAGE_DIR, PKG.version, v); } catch (e) { as('UPD-4')(e); }
     if (process.platform === 'darwin' && hasMacApp() && !DESKTOP) try { installMacApp(); } catch { }
     return v;
   } finally {
@@ -832,6 +848,13 @@ async function handleApi(req, res, u) {
   }
   if (p.startsWith('/api/caselist/')) { const r = await clRoute(p, m, u, req, res); if (r !== false) return r; }
 
+  if (p === '/api/crash' && m === 'GET') return send(res, 200, crashEvents());
+  if (p === '/api/crash' && m === 'POST') { const b = await readBody(req); noteCrash(b && b.kind === 'page error' ? 'page error' : 'page promise', String((b && b.text) || '').slice(0, 4000)); return send(res, 200, { ok: true }); }
+  if (p === '/api/crash/seen' && m === 'POST') {
+    const b = await readBody(req) || {};
+    fs.writeFileSync(CRASH_SEEN, JSON.stringify({ at: +b.at || 0, titles: (Array.isArray(b.titles) ? b.titles : []).slice(-100).map(t => String(t).slice(0, 200)) })); return send(res, 200, { ok: true });
+  }
+
   if (p === '/api/update-check') {
     const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && (DESKTOP || hasMacApp()), pwa: process.platform === 'darwin' && !!macShim(), shell: DESKTOP ? 'electron' : 'browser' };
     if (u.searchParams.get('local')) return send(res, 200, out); // just "are you there, which version" (the desktop app's health check, trial starts)
@@ -855,7 +878,7 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/update' && m === 'POST') {
     let v;
-    try { v = await applyUpdate(); } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    try { v = await applyUpdate(); } catch (e) { if (e.upd !== '') noteCrash('update failed', e.message); return send(res, 200, { ok: false, error: e.message, code: e.code === 'ENOSPC' ? 'UPD-5' : e.upd !== undefined ? e.upd : 'UPD-6' }); }
     send(res, 200, { ok: true, version: v });
     setTimeout(() => relaunch(false), 200);
     return;
@@ -1057,7 +1080,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/stt/')) return await sttServe(req, res, u);
     serveStatic(req, res, u);
   } catch (e) {
-    if (!res.headersSent) send(res, e.status || 500, { error: e.message });
+    if (!res.headersSent) send(res, e.status || 500, { error: e.message, code: e.code });
   }
 });
 
@@ -2623,12 +2646,12 @@ async function runSearchScan() {
       if (searchIdx) { for (const [f, e] of Object.entries(r.changed)) searchIdx.files[f] = e; for (const f of r.removed) delete searchIdx.files[f]; searchIdx.at = r.at; }
     } catch (e) {
       // out of memory there means out of memory here too, and here it would take all of Podium down with it
-      if (e.code === 'ERR_WORKER_OUT_OF_MEMORY') { noteCrash('files', 'the folder check ran out of memory'); throw new Error('Your folders are too big for Podium to read. Choose a smaller folder.'); }
+      if (e.code === 'ERR_WORKER_OUT_OF_MEMORY') { noteCrash('files', 'the folder check ran out of memory'); throw Object.assign(new Error('Your folders are too big for Podium to read. Choose a smaller folder.'), { scan: 'FILES-1' }); }
       if (!e.thread) throw e;
       noteCrash('files', 'background folder check failed, checking in the app instead: ' + e.message);
       await scanFolders(loadSearchIdx(), roots, progress);
     }
-  } catch (e) { searchScan.error = e.message; }
+  } catch (e) { searchScan.error = e.message; searchScan.code = e.scan || 'FILES-2'; }
   searchScan.running = false;
   if (searchAgain) { searchAgain = false; searchSoon(1000); } // something changed while it was checking
 }

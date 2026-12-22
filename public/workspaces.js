@@ -262,7 +262,7 @@ async function wsOpen(rec) {
     ack: m => { delete WS.pend[m.k]; },
     up: on => { WS.up = on; wsPaintBtn(); },
     peers: m => { WS.peers = Math.max(0, (m.rw || 1) - 1); wsPaintBtn(); },
-    err: m => { const n = WS.kn[m.k]; if (n) { delete WS.shadow[n]; delete WS.pend[m.k]; } toast(m.error === 'full' ? 'This team workspace is full on Podium Cloud (about 900 MB). Delete big docs or recordings to make room.' : 'Something was too big to sync. Try removing big pictures from it.', 7000); },
+    err: m => { const n = WS.kn[m.k]; if (n) { delete WS.shadow[n]; delete WS.pend[m.k]; } toast(perr(m.error === 'full' ? 'SYNC-2' : 'SYNC-1'), 7000); },
   }, meta.seq || 0);
   wsPaintBtn();
 }
@@ -424,13 +424,13 @@ function acctDone(r) {
 }
 async function acctSignIn() {
   if (!cloudUrl()) await cloudFind();
-  if (!cloudUrl()) return toast('Podium can’t reach Podium Cloud right now. Check your internet and try again.');
+  if (!cloudUrl()) return toast(perr(navigator.onLine === false ? 'NET-1' : 'NET-3'), 6000);
   const n = cHex(cRand(24)), w = window.open(`${cloudUrl()}/auth/start?n=${n}`, '_blank');
-  if (!w && !window.podium) toast('Your browser blocked the sign-in window. Allow pop-ups for Podium and try again.');
+  if (!w && !window.podium) return toast(perr('SIGN-5'), 7000);
   toast('Finish signing in with Google in the window that opened.', 8000);
   clearInterval(acctWait); const t0 = Date.now();
   acctWait = setInterval(async () => {
-    if (Date.now() - t0 > 10 * 60 * 1000) return clearInterval(acctWait);
+    if (Date.now() - t0 > 10 * 60 * 1000) { clearInterval(acctWait); return toast(perr('SIGN-6'), 8000); }
     let r; try { r = await (await fetch(`${cloudUrl()}/auth/poll?n=${n}`, { cache: 'no-store' })).json(); } catch { return; }
     if (!r || !r.code) return;
     clearInterval(acctWait); acctDone(r);
@@ -439,19 +439,20 @@ async function acctSignIn() {
 // mode 'signup' | 'signin'. Answers the account, or { error }.
 async function acctPassword(mode, email, password, name) {
   if (!cloudUrl()) await cloudFind();
-  if (!cloudUrl()) return { error: 'Podium can’t reach Podium Cloud right now. Check your internet and try again.', offline: true };
+  if (!cloudUrl()) return { error: perr(navigator.onLine === false ? 'NET-1' : 'NET-3'), offline: true };
   try {
     const r = await fetch(`${cloudUrl()}/auth/password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, email, password, name }), signal: AbortSignal.timeout(20000) });
-    const j = await r.json(); return r.status >= 500 ? { ...j, offline: true } : j;
+    const j = await r.json(); if (r.ok) return j;
+    return { error: cloudErr(j), offline: r.status >= 500 };
   } catch { return { error: await cloudWhy(), offline: true }; }
 }
 // Why a request to Podium Cloud failed. A plain request whose answer we can't read still tells "it answered, with an
 // error" apart from "this network never got there".
 async function cloudWhy() {
-  if (navigator.onLine === false) return 'You’re offline. Connect to the internet and try again.';
+  if (navigator.onLine === false) return perr('NET-1');
   try { await fetch(cloudUrl() + '/', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) }); }
-  catch { return `This network can’t reach Podium Cloud. Some school and work networks block it. Try another network or a phone hotspot, or ask for ${cloudUrl().replace(/^https?:\/\//, '')} to be allowed.`; }
-  return 'Podium Cloud is having trouble right now. It isn’t your internet. Try again in a few minutes.';
+  catch { return perr('NET-2', cloudUrl().replace(/^https?:\/\//, '')); }
+  return perr('CLOUD-2');
 }
 function acctGate(mode) {
   if ($('#acctGate')) return;
