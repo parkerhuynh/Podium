@@ -58,7 +58,7 @@ html.navtop .nav .v .vpin{display:none}
 .tsrow .note{margin-top:6px}
 
 /* ---------- toasts ---------- */
-#toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:60;pointer-events:none;max-width:min(560px,calc(100vw - 24px))}
+#toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:60;pointer-events:none;max-width:min(560px,calc(calc(100vw / var(--z,1)) - 24px))}
 #toasts .toast{position:relative;left:auto;bottom:auto;visibility:visible;pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:100%;
   transform:translateY(14px) scale(.96);opacity:0;transition:transform .26s cubic-bezier(.2,.9,.25,1.2),opacity .18s;box-shadow:0 8px 28px rgba(0,0,0,.18);cursor:default;overflow:hidden}
 #toasts .toast.on{transform:none;opacity:1}
@@ -76,7 +76,7 @@ html.navtop .nav .v .vpin{display:none}
 html[data-ui=modern] #toasts .toast{border-radius:10px;font-family:var(--sans)}
 html[data-ui=soft] #toasts .toast{border-radius:16px}
 @media (max-width:700px),(max-height:500px) and (pointer:coarse){
-  #toasts{bottom:calc(var(--mtab,58px) + env(safe-area-inset-bottom) + 12px);width:calc(100vw - 24px)}
+  #toasts{bottom:calc(var(--mtab,58px) + env(safe-area-inset-bottom) + 12px);width:calc(calc(100vw / var(--z,1)) - 24px)}
   #toasts .toast{width:100%}
   #toasts .toast{padding:12px 16px;font-size:13px}
   #toasts .tundo{padding:6px 4px}
@@ -106,7 +106,7 @@ html[data-ui=modern] .setupbar,html[data-ui=modern] .setupbar i,html[data-ui=sof
 /* ---------- hold ⌘: shortcut sheet ---------- */
 .keysheet{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:blur(3px);opacity:0;transition:opacity .15s;pointer-events:none}
 .keysheet.on{opacity:1}
-.kscard{background:var(--bg);color:var(--fg);border:1px solid var(--fg);padding:20px 24px;width:min(1040px,calc(100vw - 32px));box-sizing:border-box;max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.2);transform:scale(.97);transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.kscard{background:var(--bg);color:var(--fg);border:1px solid var(--fg);padding:20px 24px;width:min(1040px,calc(calc(100vw / var(--z,1)) - 32px));box-sizing:border-box;max-height:calc(calc(100vh / var(--z,1)) - 40px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.2);transform:scale(.97);transition:transform .18s cubic-bezier(.2,.8,.2,1)}
 .keysheet.on .kscard{transform:none}
 .kshead{display:flex;align-items:baseline;gap:14px;margin-bottom:14px}
 .kshead b{font-size:17px}

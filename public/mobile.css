@@ -4,7 +4,7 @@
 .mtabs{display:none}
 @media (max-width:700px),(max-height:500px) and (pointer:coarse){
   :root{--mtab:58px}
-  body{height:100%;height:100dvh}
+  body{height:100%;height:calc(100dvh / var(--z,1))}
   /* the tab bar */
   .mtabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--bg);border-top:1px solid var(--fg);padding-bottom:env(safe-area-inset-bottom)}
   .mtabs button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--mtab);font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--fg);-webkit-tap-highlight-color:transparent}
@@ -33,16 +33,17 @@
   .seg button{min-height:34px;padding:6px 10px}
   input,select,textarea{font-size:16px} /* under 16px, iPhones zoom in on every tap */
   /* forms and panels take the whole width */
-  .drawer{width:100vw;border-left:0;padding:calc(28px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom))}
+  .drawer{width:calc(100vw / var(--z,1));border-left:0;padding:calc(28px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom))}
   .drawer .x{top:calc(10px + env(safe-area-inset-top));width:40px;height:40px}
-  .terms-gate .terms-card,.cmdkcard{max-height:calc(100dvh - 24px);overflow:auto}
-  .toast{bottom:calc(var(--mtab) + env(safe-area-inset-bottom) + 12px);max-width:calc(100vw - 24px)}
+  .terms-gate .terms-card,.cmdkcard{max-height:calc(calc(100dvh / var(--z,1)) - 24px);overflow:auto}
+  .toast{bottom:calc(var(--mtab) + env(safe-area-inset-bottom) + 12px);max-width:calc(calc(100vw / var(--z,1)) - 24px)}
   .addbar{flex-wrap:wrap;gap:10px 12px}.addbar #addTitle{flex:1 1 100%}
   .timer{padding:18px 16px}
   .clock{font-size:clamp(40px,15vw,76px)}
   .stats,.homestats{grid-template-columns:1fr 1fr}
   .homegrid,.cols,.rec,.drdrills,.drset{grid-template-columns:1fr}
   .maplegend,.maphint,.droppanel,.eglist{display:none}
+  .tnprep .tnpi{flex-wrap:wrap}.tnprep .tnpt{flex:1 1 calc(100% - 70px)}.tnprep .tnpdue{margin-left:32px} /* a prep step's date goes under it, so the step isn't cut off */
 }
 @media (max-width:700px) and (orientation:landscape) and (max-height:500px){
   :root{--mtab:44px}
@@ -64,4 +65,7 @@
   #v-flow .flowwrap{min-height:260px}
   #v-flow .fref{display:none}
   .fgrid .ct{font-size:14px;min-height:32px}
+  /* columns stay wide enough to read; swipe sideways for the rest */
+  .fgrid.fit{width:max-content}
+  .fgrid.fit col:not(.rncol){width:130px}
 }

@@ -55,3 +55,37 @@ test('every page opens with no script errors', { skip }, async () => {
   await ctx.close();
   assert.deepEqual(errs, []);
 });
+
+// The page zooms with Text size, so anything placed by screen position has to allow for it. Also: nothing may spill out of the tour's card.
+test('the tour and the pop-up menus stay on screen at every text size', { skip }, async () => {
+  const errs = [];
+  const { ctx, page } = await open(e => errs.push(e));
+  await page.goto(P.home());
+  await page.waitForFunction(() => typeof go === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape');
+  await page.addStyleTag({ content: '*{transition:none!important}' });
+  for (const size of [1, 1.4]) {
+    const bad = await page.evaluate(async size => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), out = [];
+      const off = r => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1;
+      S.settings.textSize = size; applyA11y(); go('home'); startTour();
+      for (let i = 0; i < TOUR.length; i++) {
+        tourGo(i); await wait(90); await Promise.allSettled(document.getAnimations().map(a => a.finished)); await wait(10);
+        const card = $('.tourcard'), c = card.getBoundingClientRect(), t = TOUR[i];
+        if (off(c)) out.push(`${t.title}: card off screen`);
+        if ([...card.children].some(x => x.getBoundingClientRect().right > c.right)) out.push(`${t.title}: runs off the card`);
+        const el = t.el && t.el.startsWith('.nav') && document.querySelector(t.el), h = $('.tourhole').getBoundingClientRect(), e = el && el.getBoundingClientRect();
+        if (e && e.width && Math.abs(e.top + e.height / 2 - h.top - h.height / 2) > 2) out.push(`${t.title}: points at the wrong place`);
+      }
+      endTour();
+      go('home'); wsMenu(); if (off($('#wsMenu').getBoundingClientRect())) out.push('workspace menu off screen'); $('#wsMenu').remove();
+      sampleRound(); flowCtxMenu(innerWidth - 5, innerHeight - 5); if (off($('#fctx').getBoundingClientRect())) out.push('Flow menu off screen'); $('#fctx').remove();
+      go('cut'); await wait(90); if (off($('.cxstatus').getBoundingClientRect())) out.push('Docs status bar off screen');
+      return out;
+    }, size);
+    assert.deepEqual(bad, [], 'text size ' + size);
+  }
+  await ctx.close();
+  assert.deepEqual(errs, []);
+});

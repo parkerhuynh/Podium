@@ -211,7 +211,7 @@ function ntMore() {
   const n = ntCur(); if (!n) return; ntSaveNow();
   openDrawer(`<div class="lbl">Note</div><h2>${esc(ntTitle(n))}</h2>
     <p class="note">Started ${esc(new Date(n.created || n.updated || Date.now()).toLocaleString())}. Last changed ${esc(new Date(n.updated || Date.now()).toLocaleString())}.</p>
-    <div class="actions ntacts"><button class="btn" data-ntm="docx">Download .docx</button><button class="btn" data-ntm="txt">Download .txt</button><button class="btn" data-ntm="copy">Copy text</button><button class="btn" data-ntm="dup">Duplicate</button><button class="btn" data-ntm="del">Delete</button></div>`, 'notemore');
+    <div class="actions ntacts"><button class="btn" data-ntm="docx">Download .docx</button><button class="btn" data-ntm="txt">Download .txt</button><button class="btn" data-ntm="copy">Copy text</button><button class="btn" data-ntm="dup">Duplicate</button><button class="btn danger" data-ntm="del">Delete</button></div>`, 'notemore');
   drawer.onclick = async e => {
     const a = e.target.closest('[data-ntm]')?.dataset.ntm; if (!a) return;
     const file = ntTitle(n).replace(/[\\\/:*?"<>|]/g, ' ').trim().slice(0, 120) || 'Note';

@@ -93,7 +93,7 @@ if (typeof flowCtxMenu === 'function') {
     fcm.apply(this, arguments);
     const m = $('#fctx'); if (given || !m) return;
     m.insertAdjacentHTML('beforeend', `<hr><button role="menuitem" data-fx="pwcard"><span>Insert a card as a tag…</span><kbd></kbd></button>`);
-    m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
+    placeFixed(m, x, y);
   };
 }
 if (typeof runFlowKey === 'function') { const rfk = runFlowKey; window.runFlowKey = runFlowKey = function (id) { return id === 'pwcard' ? flowPicker() : rfk.apply(this, arguments); }; }

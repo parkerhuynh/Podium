@@ -293,8 +293,8 @@ function wsMenu() {
     <button role="menuitem" data-wsa="new">${ic('plus')} New team workspace…</button><button role="menuitem" data-wsa="join">Join with an invite code…</button>${acct ? '<hr><button role="menuitem" data-wsa="signout">Sign out</button>' : ''}`;
   const b = $('#wsBtn'), r = b.getBoundingClientRect();
   document.body.append(m);
-  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = (r.bottom + 4) + 'px';
-  if (r.bottom + 4 + m.offsetHeight > innerHeight) m.style.top = Math.max(8, r.top - m.offsetHeight - 4) + 'px';
+  const h = m.offsetHeight * uiZoom();
+  placeFixed(m, r.left, r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4);
   setTimeout(() => m.querySelector('button')?.focus(), 0);
 }
 document.addEventListener('click', e => {
@@ -388,7 +388,7 @@ function wsStarter() {
   (S.cutDocs = Array.isArray(S.cutDocs) ? S.cutDocs : []).push({ id: id(), name: 'Team shell (sample)', created: Date.now(), updated: Date.now(),
     html: '<h1>1AC</h1><h2>Advantage 1: Water</h2><h4>Aquifers are running dry now.</h4><p><b>Rivera 26</b> [Maria Rivera, hydrologist, “Groundwater Outlook,” Sample Journal, 3/2026]</p><p>Across the plains, <u>aquifers <span class="hl">are being drained faster than they refill</span></u>, and <u><span class="hl">wells are going dry</span></u> in farm towns.</p>' +
       '<h3>AT: Tech solves</h3><h4 class="an">Tech can’t outpace the drawdown: our card says refill takes decades.</h4>' });
-  if (typeof newSheet === 'function') (S.flows = S.flows || []).unshift({ id: id(), created: Date.now(), format: (S.settings || {}).flowFormat || 'hs', layout: 2, cur: 0, prep: {}, tournament: t.name, round: '1', opp: 'Sample Team', judge: '', date: td, side: 'aff', sheets: [newSheet('Advantage 1', 'A'), newSheet('Topicality', 'N')] });
+  if (typeof newSheet === 'function') (S.flows = S.flows || []).unshift({ id: id(), created: Date.now(), format: (S.settings || {}).flowFormat || 'hs', layout: 2, cur: 0, prep: {}, tournament: t.name, round: '1', opp: 'Sample Team', judge: '', date: td, side: 'A', sheets: [newSheet('Advantage 1', 'A'), newSheet('Topicality', 'N')] });
   (S.notes = S.notes || []).unshift({ id: id(), title: 'How we use this workspace (sample)', created: Date.now(), updated: Date.now(), html: '<h2>How we use this workspace</h2><ul><li>Docs: one shell per side, cards go under the right block.</li><li>Flows: start one from Tournaments so the round fills in.</li><li>RFDs: log every ballot the night of the tournament.</li></ul><p>Delete the samples once you’re set up.</p>' });
   for (const title of ['Add your team’s real tournaments (sample)', 'Invite your partner and coach with the invite code (sample)']) (S.tasks = S.tasks || []).push({ id: id(), title, date: td, time: '', dur: 30, cat: 'debate', notes: '', done: false, nodeId: '', created: Date.now(), dirty: true });
   save();

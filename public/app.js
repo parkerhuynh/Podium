@@ -247,10 +247,17 @@ function applyPages() {
   for (const v of ['map', 'cut', 'library']) { const b = $(`.nav .v[data-view="${v}"]`); if (b) b.hidden = !pageOn(v); }
   labelNavKeys();
 }
+// On a short window (or with larger text) the sidebar scrolls: keep this button above its fixed bottom row.
+function navShow(b) {
+  const n = b && b.closest('.nav'); if (!n || b.closest('.navfoot') || document.documentElement.classList.contains('navtop')) return;
+  const r = b.getBoundingClientRect(), top = n.getBoundingClientRect().top, end = $('.navfoot', n).getBoundingClientRect().top, z = uiZoom();
+  if (r.bottom > end - 8) n.scrollTop += (r.bottom - end + 8) / z; else if (r.top < top) n.scrollTop -= (top - r.top + 60) / z;
+}
 function go(v) {
   if (v === 'prep') v = pageOn('cut') ? 'cut' : 'home'; // the old Debate prep page is now Docs
   ui.view = v;
   $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  navShow($('.nav .v.on'));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   pageColor(v);
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
@@ -365,7 +372,7 @@ function renderTasks() {
   let html = groups.filter(([, l]) => l.length).map(([name, l]) =>
     `<div class="group"><div class="lbl"><span>${name}</span><span>${l.length}</span></div>${l.map(taskRow).join('')}</div>`).join('');
   if (!open.length) html = `<div class="emptyx"><b>${done.length ? 'All done.' : 'No tasks yet.'}</b><span>Type one in the box above and press Enter. Give it a date to see it on Calendar and Home.</span>${done.length ? '' : `<div class="actions"><button class="btn solid" type="button" onclick="document.getElementById('addTitle').focus()">${ic('plus')} Add your first task</button><button class="btn" type="button" onclick="document.getElementById('fcType')?.focus()">Start a file checklist</button></div>`}</div>`;
-  if (done.length) html += `<div class="group"><div class="lbl"><span>Done · ${done.length}</span><button data-act="showdone">${ui.showDone ? 'hide' : 'show'}</button></div>${ui.showDone ? done.slice(0, 100).map(taskRow).join('') : ''}</div>`;
+  if (done.length) html += `<div class="group"><div class="lbl"><span>Done · ${done.length}</span><button class="link" data-act="showdone">${ui.showDone ? 'Hide' : 'Show'}</button></div>${ui.showDone ? done.slice(0, 100).map(taskRow).join('') : ''}</div>`;
   $('#taskList').innerHTML = html;
   if (typeof renderFileCheck === 'function') renderFileCheck();
 }
@@ -402,7 +409,7 @@ function openTask(id) {
       <button class="btn solid" data-a="done">${t.done ? 'Mark not done' : 'Mark done'}</button>
       <button class="btn" data-a="track">▶ Track time</button>
       ${t.nodeId ? '<button class="btn" data-a="node">Open on map</button>' : ''}
-      <button class="btn ghost" data-a="del">Delete</button>
+      <button class="btn danger" data-a="del">Delete</button>
     </div>`, 'task:' + id);
   bindFields(t, f => {
     if (SYNC_FIELDS.includes(f)) { t.dirty = true; queueSync(); }
@@ -595,7 +602,7 @@ function openNode(id, focus) {
     ${safeUrl(n.url) ? `<a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener" style="font:12px var(--mono)">Open source ↗</a>` : ''}
     <div><div class="lbl h">Tasks for this box · ${linked.length}</div><div class="list" id="nodeTasks">${linked.map(taskRow).join('')}</div>
       <form id="nodeTaskAdd" autocomplete="off" style="margin-top:10px"><input placeholder="+ Add a research task — Enter" style="width:100%"></form></div>
-    <div class="actions"><button class="btn ghost" data-a="del">Delete box</button></div>`, 'node:' + id);
+    <div class="actions"><button class="btn danger" data-a="del">Delete box</button></div>`, 'node:' + id);
   bindFields(n, () => { delete n.fresh; save(); const el = $(`.node[data-id="${id}"]`, world); if (el) { el.outerHTML = nodeHtml(n); drawEdges(); } });
   $('#nodeTaskAdd').addEventListener('submit', e => {
     e.preventDefault(); const inp = $('input', e.target); const title = inp.value.trim(); if (!title) return;
@@ -612,7 +619,7 @@ function openEdge(id) {
     <div class="lbl">Connection</div><h2 style="font-size:16px">${esc(t(ed.from))} → ${esc(t(ed.to))}</h2>
     <label><span class="lbl">Style</span>${seg('kind', [['link', 'Supports — solid'], ['answer', 'Answers — dashed']], ed.kind || 'link')}</label>
     <label><span class="lbl">Label</span><input data-f="label" placeholder="e.g. turns, links, solves" value="${esc(ed.label || '')}"></label>
-    <div class="actions"><button class="btn" data-a="rev">Reverse direction</button><button class="btn ghost" data-a="del">Delete connection</button></div>`, 'edge:' + id);
+    <div class="actions"><button class="btn" data-a="rev">Reverse direction</button><button class="btn danger" data-a="del">Delete connection</button></div>`, 'edge:' + id);
   bindFields(ed, () => { save(); drawEdges(); });
   drawer.onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
@@ -1508,9 +1515,17 @@ function applyLogo() {
 // Modern is the default; Classic is Podium's original black-and-white look.
 const UI_PACKS = [['modern', 'Modern'], ['classic', 'Classic'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold']];
 const uiPack = () => { const p = S.settings.uiPack; return p === 'podium' ? 'classic' : UI_PACKS.some(x => x[0] === p) ? p : 'modern'; };
+// Text size is a zoom on the whole page: pointer and getBoundingClientRect positions come back zoomed, style lengths don't.
+const uiZoom = () => document.documentElement.currentCSSZoom || 1;
+// Put a fixed popup at a point on screen (as clientX/clientY or getBoundingClientRect give it), kept inside the window.
+function placeFixed(m, x, y) {
+  const z = uiZoom(), at = (v, size, room) => Math.max(8, Math.min(v, room - size * z - 8)) / z + 'px';
+  m.style.left = at(x, m.offsetWidth, innerWidth); m.style.top = at(y, m.offsetHeight, innerHeight);
+}
 function applyA11y() {
   const h = document.documentElement, st = S.settings;
   h.style.zoom = st.textSize && st.textSize !== 1 ? st.textSize : '';
+  h.style.setProperty('--z', st.textSize || 1); // vh and vw grow with the zoom: CSS divides them by this
   h.classList.toggle('hc', !!st.contrast);
   h.classList.toggle('calm', !!st.calm);
   h.classList.toggle('compact', !!st.compact);
@@ -1573,39 +1588,39 @@ function openAppSettings() {
     </div>
     <div data-st="look"><div class="lbl h">Page colors</div>
       <label><span class="lbl">Page colors</span><small class="sethint">Each page uses its color from the sidebar.</small>${seg('pgcolor', [['on', 'On'], ['off', 'Off']], S.settings.pageColor === false ? 'off' : 'on')}</label>
-      <label><span class="lbl">Page wash</span><small class="sethint">A soft fade of the page’s color at the top.</small>${seg('pgwash', [['off', 'Off'], ['on', 'On']], S.settings.pageWash ? 'on' : 'off')}</label>
+      <label><span class="lbl">Page wash</span><small class="sethint">A soft fade of the page’s color at the top.</small>${seg('pgwash', [['on', 'On'], ['off', 'Off']], S.settings.pageWash ? 'on' : 'off')}</label>
       <label><span class="lbl">Button color</span>${seg('pgbtn', [['blue', 'Blue'], ['page', 'Page color']], S.settings.pageBtn ? 'page' : 'blue')}</label>
     </div>
     <div data-st="look"><div class="lbl h">Sidebar and layout</div>
       <label><span class="lbl">Sidebar width</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
       <label><span class="lbl">Auto-hide the sidebar</span><small class="sethint">It slides out when you point at the left edge.</small>${seg('navpin', [['off', 'On Flow, Card search, Docs, Practice rounds and Drills'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
       <label><span class="lbl">Sidebar position</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
-      <label><span class="lbl">Full view</span><small class="sethint">Hide the sidebar on every page. F turns it on and off.</small>${seg('full', [['off', 'Off'], ['on', 'On']], S.settings.full ? 'on' : 'off')}</label>
-      <label><span class="lbl">Compact spacing</span><small class="sethint">Tighter layout for small screens.</small>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
+      <label><span class="lbl">Full view</span><small class="sethint">Hide the sidebar on every page. F turns it on and off.</small>${seg('full', [['on', 'On'], ['off', 'Off']], S.settings.full ? 'on' : 'off')}</label>
+      <label><span class="lbl">Compact spacing</span><small class="sethint">Tighter layout for small screens.</small>${seg('compact', [['on', 'On'], ['off', 'Off']], S.settings.compact ? 'on' : 'off')}</label>
     </div>
     <div data-st="look"><div class="lbl h">Accessibility</div>
       <label><span class="lbl">Text size</span>${seg('tsize', [['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']], String(S.settings.textSize || 1))}</label>
-      <label><span class="lbl">High contrast</span><small class="sethint">No faded text, thicker lines.</small>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
-      <label><span class="lbl">Reduce motion</span><small class="sethint">Fewer animations and no timer flashing.</small>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
+      <label><span class="lbl">High contrast</span><small class="sethint">No faded text, thicker lines.</small>${seg('hc', [['on', 'On'], ['off', 'Off']], S.settings.contrast ? 'on' : 'off')}</label>
+      <label><span class="lbl">Reduce motion</span><small class="sethint">Fewer animations and no timer flashing.</small>${seg('calm', [['on', 'On'], ['off', 'Off']], S.settings.calm ? 'on' : 'off')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
     <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
       <label><span class="lbl">Docs</span><small class="sethint">Cut cards with Verbatim’s keys and send them to your speech doc, Flow, Notes and Word.</small>${seg('pgcut', [['on', 'On'], ['off', 'Off']], pageOn('cut') ? 'on' : 'off')}</label>
-      <label><span class="lbl">Research map</span><small class="sethint">A whiteboard for arguments, with templates.</small>${seg('pgmap', [['off', 'Off'], ['on', 'On']], pageOn('map') ? 'on' : 'off')}</label>
+      <label><span class="lbl">Research map</span><small class="sethint">A whiteboard for arguments, with templates.</small>${seg('pgmap', [['on', 'On'], ['off', 'Off']], pageOn('map') ? 'on' : 'off')}</label>
       <label><span class="lbl">Card library (experimental)</span><small class="sethint">Every card in your folder, sorted by side, kind, year, author and argument.</small>${seg('pglib', [['on', 'On'], ['off', 'Off']], pageOn('library') ? 'on' : 'off')}</label></div>
     <div data-st="cards"><div class="lbl h">Card folder</div>
       <label><span class="lbl">Connected folder</span><small class="sethint">Card search, Files, Docs and Flow all search it. Podium keeps it up to date.</small><span>${esc((S.settings.searchFolders || []).join(', ') || 'None yet')} <button class="btn" type="button" data-pwfolders>${(S.settings.searchFolders || []).length ? 'Change…' : 'Connect a folder…'}</button></span></label></div>
     <div data-st="cards"><div class="lbl h">Docs</div>
       <label><span class="lbl">Your initials</span><small class="sethint">Added to the end of cites you write in Docs.</small><input id="setInit" value="${esc(S.settings.cutInitials || '')}" maxlength="12" placeholder="e.g. AB"></label>
-      <label><span class="lbl">Mark old paragraph breaks with ¶</span><small class="sethint">When F3 condenses a card.</small>${seg('pgpil', [['off', 'Off'], ['on', 'On']], S.settings.cutPilcrows ? 'on' : 'off')}</label></div>
+      <label><span class="lbl">Mark old paragraph breaks with ¶</span><small class="sethint">When F3 condenses a card.</small>${seg('pgpil', [['on', 'On'], ['off', 'Off']], S.settings.cutPilcrows ? 'on' : 'off')}</label></div>
     <div data-st="cards"><div class="lbl h">How cards look</div>
       <label><span class="lbl">Card font</span><small class="sethint">How cards look and copy.</small>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
       <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label></div>
     <div data-st="about"><div class="lbl h">Account</div><p class="note">${S.settings.account ? `Signed in as <b>${esc(S.settings.account.email || S.settings.account.name || 'your account')}</b>. Your Podium syncs to every device you sign in on.` : 'Not signed in. Sign in or make an account to use Podium on more than one device.'}</p><div class="actions">${S.settings.account ? '<button class="btn" data-wsa="signout">Sign out</button>' : '<button class="btn solid" data-wsa="signin">Sign in or make an account</button>'}</div>
       <div class="lbl h" style="margin-top:16px">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="replayintro">Replay first-launch intro</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div>
-      <label style="margin-top:12px"><span class="lbl">Play the first-launch intro every time Podium opens</span>${seg('introalways', [['off', 'Off'], ['on', 'On']], S.settings.introAlways ? 'on' : 'off')}</label></div>
+      <label style="margin-top:12px"><span class="lbl">Play the first-launch intro every time Podium opens</span>${seg('introalways', [['on', 'On'], ['off', 'Off']], S.settings.introAlways ? 'on' : 'off')}</label></div>
     <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Move your look and preferences to another computer or a teammate: export a file here, import it there. Your name, sign-ins, team code, folders and work are never in it.</p>
       <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
-    <div data-st="flow"><div class="lbl h">Flow</div><p class="note">Flow has its own settings: the gear on the Flow page.</p>
+    <div data-st="flow"><div class="lbl h">Flow</div><p class="note">Flow has its own settings, also under More on the Flow page.</p>
       <div class="actions" style="margin-top:8px"><button class="btn" data-a="flowset">Open Flow settings</button></div></div>
     <div data-st="tasks"><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
@@ -1615,7 +1630,7 @@ function openAppSettings() {
       <div class="lbl h" style="margin-top:14px">Feedback</div><p class="note">Found a problem or have an idea? Tell us, no account needed.</p><div class="actions" style="margin-top:6px"><button class="btn" data-feedback>Send feedback</button></div></div>
     <div data-st="updates"><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
-      <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
+      <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><button class="btn" data-a="whatsnew">What’s new</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
       <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Each one is tried before it replaces anything, and your tasks, maps and Google connection are never touched.</p>
       ${G.update && G.update.previous ? `<p class="note" style="margin-top:10px">Something wrong since the last update? Go back to v${esc(G.update.previous)}. Your work stays as it is.</p><div class="actions" style="margin-top:6px"><button class="btn" data-a="rollback">Go back to v${esc(G.update.previous)}</button></div>` : ''}</div>
     ${G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' ? `<div data-st="updates"><div class="lbl h">Mac app</div>
@@ -1662,6 +1677,7 @@ function openAppSettings() {
   $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
   drawer.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'whatsnew') return showChangelog(true);
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
     if (a === 'pwa') { closeDrawer(); return installPwa(); }
     if (a === 'tour') { closeDrawer(); return startTour(); }

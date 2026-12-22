@@ -99,7 +99,7 @@ function dyRoundsHTML(t) {
 /* --- the timer: the round's own flow timer, so prep used here is the prep the Flow page shows --- */
 function dyTimerHTML(t, nx) {
   const fl = nx ? tFlowFor(t, nx.r, nx.p) : null;
-  if (!fl) return `<div class="hph"><b>Timer</b></div><div class="dyclock dim" aria-hidden="true">0:00</div><p class="note">${nx && !nx.done ? 'Start the round’s flow and its speech and prep timer runs here and on the Flow page.' : 'The timer works once you have a round.'}</p>${nx && !nx.done ? '<div class="actions"><button class="btn solid" data-dy="mkflow">Start the flow</button></div>' : ''}`;
+  if (!fl) return `<div class="hph"><b>Timer</b></div><div class="dyclock dim" aria-hidden="true">0:00</div><p class="note">${nx && !nx.done ? 'Start the round’s flow and its speech and prep timer runs here and on the Flow page.' : 'The timer works once you have a round.'}</p>`;
   const F = fmt(fl), sn = sideNames(fl);
   return `<div class="hph"><b>Timer</b><span class="lbl" id="dyLbl"></span></div>
     <div class="dyclock" id="dyClock" role="timer" aria-live="off"></div>

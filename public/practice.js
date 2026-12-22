@@ -883,7 +883,7 @@ function pxMiniPaint(time, low) {
   if (!w) {
     w = document.createElement('div'); w.id = 'pxMini'; w.className = 'pxmw';
     w.innerHTML = `<div class="pxmh" title="Drag to move"><span class="pxmt"></span><button data-m="dock" class="pxmdock"></button><button data-m="min" title="Minimize" aria-label="Minimize">–</button><button data-m="back" title="Back to the round" aria-label="Back to the round">⤢</button></div><div class="pxmv"></div><div class="pxmb"></div>`;
-    try { const p = JSON.parse(localStorage.getItem('podium-pxmini') || 'null'); if (p) Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - 120, p.x)) + 'px', top: Math.max(0, Math.min(innerHeight - 80, p.y)) + 'px', right: 'auto', bottom: 'auto' }); } catch { }
+    try { const p = JSON.parse(localStorage.getItem('podium-pxmini') || 'null'); if (p) Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - 120, p.x)) / uiZoom() + 'px', top: Math.max(0, Math.min(innerHeight - 80, p.y)) / uiZoom() + 'px', right: 'auto', bottom: 'auto' }); } catch { }
     w.addEventListener('click', e => {
       const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
       if (m === 'min') { PX.miniMin = true; return pxPaint(); }
@@ -896,8 +896,8 @@ function pxMiniPaint(time, low) {
     const h = $('.pxmh', w);
     h.addEventListener('pointerdown', e => {
       if (e.target.closest('button') || w.classList.contains('dock')) return;
-      const r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; h.setPointerCapture(e.pointerId);
-      const mv = ev => Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - r.width, ev.clientX - dx)) + 'px', top: Math.max(0, Math.min(innerHeight - r.height, ev.clientY - dy)) + 'px', right: 'auto', bottom: 'auto' });
+      const z = uiZoom(), r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; h.setPointerCapture(e.pointerId);
+      const mv = ev => Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - r.width, ev.clientX - dx)) / z + 'px', top: Math.max(0, Math.min(innerHeight - r.height, ev.clientY - dy)) / z + 'px', right: 'auto', bottom: 'auto' });
       const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); const b = w.getBoundingClientRect(); try { localStorage.setItem('podium-pxmini', JSON.stringify({ x: b.left, y: b.top })); } catch { } };
       h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up);
     });

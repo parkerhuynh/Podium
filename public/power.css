@@ -30,7 +30,7 @@
 /* Card library */
 .pwlibnote{margin:0 0 10px;max-width:760px}
 .pwlib{display:flex;gap:18px;align-items:flex-start}
-.pwfacets{width:250px;flex:none;display:flex;flex-direction:column;gap:14px;position:sticky;top:0;max-height:calc(100vh - 160px);overflow:auto}
+.pwfacets{width:250px;flex:none;display:flex;flex-direction:column;gap:14px;position:sticky;top:0;max-height:calc(calc(100vh / var(--z,1)) - 160px);overflow:auto}
 .pwfacets .lbl.h{display:flex;justify-content:space-between;margin-bottom:6px}
 .pwchips{display:flex;flex-wrap:wrap;gap:4px;max-height:220px;overflow:auto}
 .pwchips .chip .lbl{font-size:10.5px;margin-left:2px}

@@ -193,7 +193,7 @@ function tRoundsHTML(t) {
     ${rs.slice().reverse().map(r => `<div class="tnround" data-tr="${r.id}">
       <div class="tnrh"><b>${esc(r.name)}</b>${r.elim ? '<span class="chip on">elim</span>' : ''}<span class="lbl">${r.pairs.filter(p => p.win).length}/${r.pairs.length} decided</span>
         <label class="tnat" title="When the round starts. Podium reminds you ${tRemindMin()} minutes before."><span class="lbl">Starts</span><input type="datetime-local" data-trat value="${esc(r.at || '')}" aria-label="When ${esc(r.name)} starts"></label>
-        <span class="grow"></span><button class="link" data-tn="addpair">+ Pairing</button><button class="link" data-tn="rmround">Delete round</button></div>
+        <span class="grow"></span><button class="link" data-tn="addpair">+ Pairing</button><button class="link del" data-tn="rmround">Delete round</button></div>
       <table class="tntab"><thead><tr><th>Aff</th><th>Neg</th><th>Judge</th><th>Room</th><th>Winner</th><th>Ballots</th><th>Speaks A / N</th><th></th></tr></thead><tbody>
       ${r.pairs.map(p => { const fl = tFlowFor(t, r, p); return `<tr data-tp="${p.id}" class="${p.aff === t.me || p.neg === t.me ? 'mine' : ''}">
         <td>${tTeam(t, p.aff)}</td><td>${tTeam(t, p.neg)}</td><td>${typeof jdLinks === 'function' ? jdLinks(p.judge) : esc(p.judge)}</td><td>${esc(p.room)}</td>
@@ -464,7 +464,7 @@ function tEdit(t) {
       <label><span class="lbl">Your team’s code (as Tabroom writes it)</span><input name="me" value="${esc(d.me || '')}" placeholder="e.g. Lincoln HP"></label>
       <label><span class="lbl">Tabroom link (optional: pairings come in on their own)</span><input name="tab" value="${esc(d.tabroom ? 'https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=' + d.tabroom.id : '')}" placeholder="Paste the tournament’s Tabroom link"></label>
       <div id="tnTabEv">${d.tabroom && d.tabroom.events ? tEventPick(d.tabroom.events, d.tabroom.event) : ''}</div>
-      <div class="actions"><button class="btn solid">${isNew ? 'Add' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-tn="deltourn">Delete tournament</button>'}</div>
+      <div class="actions"><button class="btn solid">${isNew ? 'Add' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn danger" data-tn="deltourn">Delete tournament</button>'}</div>
     </form>`, 'tourn');
   // a Tabroom link: fill in the name and pick the event
   $('#tnForm [name=tab]').addEventListener('change', async e => {
@@ -791,14 +791,14 @@ async function openTabLogin(t) {
 // One place to delete tournaments and flows.
 function openManage(which) {
   const ts = tourns(), fs = typeof flows === 'function' ? flows() : (S.flows || []);
-  const row = (kind, id, name, sub) => `<label class="mgrow"><input type="checkbox" data-mg="${kind}:${id}"><span><b>${esc(name)}</b><span class="lbl">${esc(sub)}</span></span><button type="button" class="link" data-mgdel="${kind}:${id}">Delete</button></label>`;
+  const row = (kind, id, name, sub) => `<label class="mgrow"><input type="checkbox" data-mg="${kind}:${id}"><span><b>${esc(name)}</b><span class="lbl">${esc(sub)}</span></span><button type="button" class="link del" data-mgdel="${kind}:${id}">Delete</button></label>`;
   openDrawer(`<div class="lbl">Manage</div><h2>Delete tournaments and flows</h2>
     <p class="note">Tick the ones to delete, or press Delete on one. Flows saved to Dropbox stay there.</p>
     <div class="mgsec ${which === 'flows' ? 'second' : ''}"><div class="lbl h">Tournaments (${ts.length}) <button class="link" data-mgall="t">select all</button></div>
       ${ts.map(t => row('t', t.id, t.name, [t.date, (t.rounds || []).length + ' rounds', t.me].filter(Boolean).join(' · '))).join('') || '<p class="note">None.</p>'}</div>
     <div class="mgsec"><div class="lbl h">Flows (${fs.length}) <button class="link" data-mgall="f">select all</button></div>
       ${fs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0)).map(f => row('f', f.id, typeof flowTitle === 'function' ? flowTitle(f) : f.tournament || 'Round', [f.date, f.side === 'N' ? 'Neg' : 'Aff', f.share ? 'shared' : ''].filter(Boolean).join(' · '))).join('') || '<p class="note">None.</p>'}</div>
-    <div class="actions"><button class="btn solid" data-mgdo>Delete selected</button></div>`, 'manage');
+    <div class="actions"><button class="btn danger" data-mgdo>Delete selected</button></div>`, 'manage');
   const del = keys => {
     if (!keys.length) return toast('Tick what to delete first');
     const nt = keys.filter(k => k[0] === 't').length, nf = keys.length - nt;

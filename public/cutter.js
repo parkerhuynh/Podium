@@ -276,7 +276,7 @@ function cxComment() {
   const collapsed = sel.a[0] === sel.b[0] && sel.a[1] === sel.b[1], old = b.dataset.cm || '';
   openDrawer(`<div class="lbl">Docs</div><h2>${old ? 'Comment' : 'Add a comment'}</h2>
     <label><span class="lbl">On: ${esc((collapsed ? b.textContent : getSelection().toString()).trim().slice(0, 80) || 'this paragraph')}</span><textarea id="cxCmT" rows="5" placeholder="Your comment">${esc(old)}</textarea></label>
-    <div class="actions">${old ? '<button class="btn" id="cxCmDel">Delete comment</button>' : ''}<button class="btn solid" id="cxCmOk">Save</button></div>`, 'cxcomment');
+    <div class="actions">${old ? '<button class="btn danger" id="cxCmDel">Delete comment</button>' : ''}<button class="btn solid" id="cxCmOk">Save</button></div>`, 'cxcomment');
   const ta = $('#cxCmT'); ta.focus(); ta.selectionStart = ta.value.length;
   $('#cxCmOk').onclick = () => {
     const v = ta.value.trim(); closeDrawer(); cxSetSel(sel);
@@ -330,9 +330,9 @@ function cxSecOp(op, i) {
 document.addEventListener('contextmenu', e => {
   const r = e.target.closest && e.target.closest('.cxolrow[data-cxsec]'); if (!r || !cxEd()) return;
   e.preventDefault(); $('#cxOlMenu')?.remove(); const i = r.dataset.cxsec, m = document.createElement('div');
-  m.id = 'cxOlMenu'; m.className = 'cxmenuin cxolmenu'; m.style.left = e.clientX + 'px'; m.style.top = e.clientY + 'px';
+  m.id = 'cxOlMenu'; m.className = 'cxmenuin cxolmenu';
   m.innerHTML = [['copy', 'Copy', 'C'], ['cut', 'Cut', 'X'], ['paste', 'Paste below', 'V'], ['del', 'Delete', '⌫']].map(([k, n, key]) => `<button data-cxsecop="${k}:${i}"${k === 'paste' && !cx.secClip ? ' disabled' : ''}><span>${n}</span><kbd>${k === 'del' ? key : cxKeyLabel(key)}</kbd></button>`).join('');
-  document.body.appendChild(m); const b = m.getBoundingClientRect(); if (b.bottom > innerHeight) m.style.top = (innerHeight - b.height - 6) + 'px';
+  document.body.appendChild(m); placeFixed(m, e.clientX, e.clientY);
 });
 document.addEventListener('mousedown', e => { const m = $('#cxOlMenu'); if (m && !m.contains(e.target)) m.remove(); }, true);
 document.addEventListener('keydown', e => {
@@ -1146,7 +1146,7 @@ document.addEventListener('pointerdown', e => {
   const g = e.target.closest && e.target.closest('.cxgrip'); if (!g) return;
   const side = g.previousElementSibling, x0 = e.clientX, w0 = side.offsetWidth;
   e.preventDefault(); g.setPointerCapture(e.pointerId); document.body.classList.add('cxdrag');
-  const move = ev => { side.style.width = Math.min(520, Math.max(160, w0 + ev.clientX - x0)) + 'px'; };
+  const move = ev => { side.style.width = Math.min(520, Math.max(160, w0 + (ev.clientX - x0) / uiZoom())) + 'px'; };
   const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); document.body.classList.remove('cxdrag'); S.settings.cutSideW = side.offsetWidth; save(); };
   g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
 });
