@@ -2701,7 +2701,7 @@ function searchWatch() {
   } catch { }
 }
 if (!SEARCH_THREAD) {
-  fs.rm(path.join(DATA, 'search-index.json'), { force: true }, () => { }); // from before 4.4.12
+  fs.rm(path.join(DATA, 'search-index.json'), { force: true }, () => { }); // from before 4.5.0
   setTimeout(() => { try { loadSearchIdx(); } catch { } if (searchFolders().length) searchSoon(0); }, 3000);
   // where folders are watched (Mac, Windows) changes come in as they happen, so the whole-folder check is only a safety net
   setInterval(() => { if (searchFolders().length) searchSoon(0); }, (searchWatchers.length ? 120 : 10) * 60000).unref();

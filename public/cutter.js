@@ -512,7 +512,7 @@ function renderCut() {
       <nav class="cxmenus" aria-label="Doc menus">
         <details class="cxmenu cxmega"><summary>Doc</summary><div class="cxmenuin" role="menu">
           <div class="cxmcol cxm-file"><div class="cxmh">File</div>${[item('new', 'New doc', K('N')), item('open', 'Open a Word, PDF or text file…', K('O')), item('docx', 'Save as Word', K('S')), item('saveas', 'Save as…', K('⇧S')), item('savespeech', 'Save speech doc as Word', K('⌥S')), item('savesend', 'Save a send doc (no analytics or comments)', ''), item('copyall', 'Copy the whole doc', ''), item('history', 'Version history…', ''), item('del', 'Delete this doc', '')].join('')}</div>
-          <div class="cxmcol cxm-round"><div class="cxmh">Round</div>${[item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), item('live', 'Live link for judges and spectators…', ''), item('popout', 'Pop out into its own window', ''), item('fullscreen', 'Full screen', '')].join('')}</div>
+          <div class="cxmcol cxm-round"><div class="cxmh">Round</div>${[item('speech', d.id === S.cutSpeech ? 'Stop using as speech doc' : 'Make this the speech doc', ''), item('link', 'Cut an article from a link…', ''), item('flow', 'Flow it: tags into the round on Flow', ''), item('drop', 'Doc drop: share docs with the round…', ''), item('live', 'Live link for judges and spectators…', ''), item('popout', 'Pop out into its own window', ''), item('fullscreen', 'Full screen', '')].join('')}</div>
           <div class="cxmcol cxm-view"><div class="cxmh">View</div>${[item('outline', (view.outline ? '✓ ' : '') + 'Navigation pane', ''), item('page', (view.page ? '✓ ' : '') + 'Page view', ''), item('cardbar', (S.settings.cutBarHide ? '' : '✓ ') + 'Card bar under the doc', ''), item('read', (view.read ? '✓ ' : '') + 'Read mode', (CX_MAC ? '⌥' : 'Alt+') + 'R'), item('comments', (cx.hideCm ? '' : '✓ ') + 'Show comments', ''), item('zout', 'Zoom out', (CX_MAC ? '⌥' : 'Alt+') + '−'), item('zin', 'Zoom in', (CX_MAC ? '⌥' : 'Alt+') + '+'), item('docset', 'Doc settings: font, size, colors…', ''), item('keys', 'Keyboard shortcuts…', '')].join('')}</div></div></details>
         ${menu('Card', [item('m-ext', 'Extend 1NC [x]:', cxMacroKey('L'), 'data-cxk'), item('m-2ac', '2AC [x]:', cxMacroKey('T'), 'data-cxk'), item('m-q', '‘xxxx’', cxMacroKey('R'), 'data-cxk'), item('m-br', '[xxxx]', cxMacroKey('E'), 'data-cxk'), item('m-at', '[AT: ]', cxMacroKey('A'), 'data-cxk'), '<hr>', item('case', 'Change case', '⇧F3', 'data-cxk'), item('prevcite', 'Cite from the card above', 'Alt+F1'), item('details', 'Write the cite from its parts…', ''), item('ref', 'Create reference (copies it)', K('\\'), 'data-cxk'), item('extract', 'New card from the selection', 'Alt+⇧F1', 'data-cxk'), item('paste', 'An article from pasted text…', ''), '<hr>', item('rehl', 'Rehighlight: old read turns gray', '')])}
         ${menu('Check', [item('check', 'Check this doc…', ''), item('compare', 'Compare with another doc…', '')])}
@@ -1020,7 +1020,8 @@ function cxParas(root) {
   }
   return out;
 }
-async function cxDocx(docId, mode) {
+// The Word file for a doc: {name, blob}, or nothing after saying why.
+async function cxDocxFile(docId, mode) {
   const d = docId ? cutDocs().find(x => x.id === docId) : cutCur();
   if (!d) return toast('Make a doc your speech doc first (☆ Speech doc)');
   let paras;
@@ -1033,7 +1034,11 @@ async function cxDocx(docId, mode) {
   }
   const r = await fetch('/api/cut/docx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: name, paras, hl: (HL_COLORS[hlName()] || [])[1] || 'cyan' }) }).catch(() => null);
   if (!r || !r.ok) return toast('Couldn’t make the Word file');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name.replace(/[\\/:*?"<>|]/g, '-') + '.docx';
+  return { name: name.replace(/[\\/:*?"<>|]/g, '-') + '.docx', blob: await r.blob() };
+}
+async function cxDocx(docId, mode) {
+  const f = await cxDocxFile(docId, mode); if (!f) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Downloaded');
 }
 async function cxCopyAll() {

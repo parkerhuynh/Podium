@@ -11,8 +11,9 @@ import { DurableObject } from 'cloudflare:workers';
 import VIEWER from './viewer.html';
 import { Pushes } from './push.js';
 import { tabRoundsParse, tabRoundParse } from './tabroom.js';
+import { Drop, drop } from './drop.js';
 import { Reports, report } from './reports.js';
-export { Pushes, Reports };
+export { Pushes, Drop, Reports };
 
 const MAX_VAL = 6 * 1024 * 1024;       // one value (SQLite rows stop at 8 MB)
 const MAX_ROOM = 900 * 1024 * 1024;    // one room (the free plan stops a room at 1 GB)
@@ -46,6 +47,7 @@ async function route(req, env) {
   if (u.pathname.startsWith('/auth/')) return auth(req, env, u);
   if (u.pathname.startsWith('/push/')) return push(req, env, u);
   if (u.pathname.startsWith('/tab/')) return tab(u);
+  if (/^\/d(rop)?(\/|$)/.test(u.pathname)) return drop(req, env, u); // speech doc drop (drop.js)
   if (/^\/reports?$/.test(u.pathname)) return report(req, env, u); // problem reports (reports.js)
   if (u.pathname === '/') return new Response('Podium Cloud is running.', { headers: { 'content-type': 'text/plain' } });
   return new Response('Not found', { status: 404 });

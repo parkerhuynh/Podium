@@ -1570,7 +1570,7 @@ function toggleFull(on) { S.settings.full = on ?? !S.settings.full; save(); appl
 /* ================= settings file: export and import ================= */
 // Only preferences travel. These stay on this computer: who you are, what you agreed to, sign-ins and codes,
 // local folders and calendars, and what this install has already shown you.
-const SET_PRIVATE = ['userName', 'avatar', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'myTeam',
+const SET_PRIVATE = ['userName', 'avatar', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'docDrop', 'myTeam',
   'hiddenCals', 'pushCalendar', 'searchFolders', 'flowFolder', 'clSeen', 'account', 'lastAccount', 'workspaces', 'memberId'];
 function exportSettings() {
   const out = {};
