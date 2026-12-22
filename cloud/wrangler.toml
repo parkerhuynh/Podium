@@ -25,3 +25,18 @@ new_sqlite_classes = ["Room", "Accounts"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Pushes"]
+
+# Speech doc drops (drop.js)
+[[durable_objects.bindings]]
+name = "DROPS"
+class_name = "Drop"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Drop"]
+
+# at most 30 new drops a minute from one address
+[[ratelimits]]
+name = "DROP_LIMIT"
+namespace_id = "4417"
+simple = { limit = 30, period = 60 }
