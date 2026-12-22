@@ -225,3 +225,10 @@ html.pgcolor .view.on > .vh{flex-wrap:wrap;row-gap:12px}
 .seg.segslide>button{position:relative;z-index:1}
 .seg.segslide>button.on{background:transparent!important;box-shadow:none!important}
 .segghost{position:absolute;z-index:0;pointer-events:none}
+/* problem reports (errors.js) */
+.crashbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:900;max-width:min(640px,calc(100vw - 32px));display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--bg);color:var(--fg);border:1px solid var(--line,#ccc);padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.crashbar span{flex:1 1 240px}
+.crtext{max-height:34vh;overflow:auto;margin:0;padding:10px 12px;border:1px solid var(--line,#ccc);border-radius:8px;font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.crmsg:empty{display:none}
+#crNote{min-height:0}
+@media(max-width:700px){.crashbar{bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100vw - 24px)}}

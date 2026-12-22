@@ -120,7 +120,9 @@ function startServer() {
   });
   server.unref();
   // A server that quits with an error (not a normal quit, and not handing over to an updated copy) is started again.
-  child.on('exit', code => { if (code && !quitting && server === child) { note(`server stopped (exit ${code})`); revive('it stopped'); } });
+  child.on('exit', (code, sig) => { // a crash (out of memory, say) ends with a signal and no code
+    if ((code || sig) && !quitting && server === child) { note(`server stopped (${sig || 'exit ' + code})`); revive('it stopped'); }
+  });
 }
 
 const note = msg => { try { fs.appendFileSync(path.join(HOME_DIR, 'app.log'), new Date().toISOString() + ' ' + msg + '\n'); } catch { } };

@@ -21,7 +21,7 @@ const localISO = d => `${ymd(d)}T${hhmm(d)}:00`;
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status, code: j.code });
   return j;
 }
 
@@ -101,11 +101,11 @@ async function flush() {
     const r = await fetch('/api/state' + wsQ(), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{' + Object.entries(strs).map(([k, v]) => JSON.stringify(k) + ':' + v).concat(Number.isFinite(S._rev) ? ['"_rev":' + S._rev] : []).join(',') + '}' });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409 && j.state) { mergeState(strs, j.state, j.rev); saving = false; return flush(); } // another window saved first
-    if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+    if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { code: j.code });
     if (Number.isFinite(j.rev)) S._rev = j.rev;
     BASE = strs; bc && bc.postMessage('saved');
   }
-  catch (e) { toast('Save failed: ' + e.message); pending = true; }
+  catch (e) { toast(saveErr(e), 6000); pending = true; }
   saving = false;
 }
 // Two windows (or a window and a team sync) can change the data at once. Each save says which version it started
@@ -1504,7 +1504,7 @@ async function doUpdate() {
   G.updating = true; renderNav();
   await settle();
   let r; try { r = await api('POST', '/api/update'); } catch (e) { r = { ok: false, error: e.message }; }
-  if (!r.ok) { G.updating = false; renderNav(); toast('Update didn’t install: ' + r.error); return; }
+  if (!r.ok) { G.updating = false; renderNav(); toast(r.code && ERRS[r.code] ? perr(r.code, r.error) : 'Update didn’t install: ' + r.error, 7000); return; }
   const until = Date.now() + 30000;
   const poll = async () => {
     try { const u = await api('GET', '/api/update-check'); if (u.current === r.version) { sessionStorage.setItem('dd-updated', r.version); return location.reload(); } } catch { }
@@ -1649,7 +1649,7 @@ function openAppSettings() {
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
     <div data-st="about"><div class="lbl h">Terms and privacy</div>
       <p class="note">You agreed on ${esc(S.settings.termsAccepted || '—')}. <a href="/legal.html" target="_blank" rel="noopener">Read the terms, privacy policy, cookies and disclaimers</a>. Questions: <a href="https://github.com/parkerhuynh/Podium/issues" target="_blank" rel="noopener">GitHub Issues</a></p>
-      <div class="lbl h" style="margin-top:14px">Feedback</div><p class="note">Found a problem or have an idea? Tell us, no account needed.</p><div class="actions" style="margin-top:6px"><button class="btn" data-feedback>Send feedback</button></div></div>
+      <div class="lbl h" style="margin-top:14px">Feedback</div><p class="note">Found a problem or have an idea? Tell us, no account needed.</p><div class="actions" style="margin-top:6px"><button class="btn" data-feedback>Send feedback</button><button class="btn" data-report>Send a problem report</button></div></div>
     <div data-st="updates"><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><button class="btn" data-a="whatsnew">What’s new</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
@@ -2012,10 +2012,10 @@ async function showChangelog(all) {
     if (document.hidden) return;
     let ok = false;
     try { const r = await fetch('/api/update-check?local=1', { signal: AbortSignal.timeout(8000) }); ok = r.ok; } catch { }
-    if (ok) { misses = 0; if (shown) { shown = false; bar().remove(); if (typeof flush === 'function' && pending) flush(); toast('Podium is answering again'); } return; }
+    if (ok) { misses = 0; if (shown) { shown = false; bar().remove(); if (typeof flush === 'function' && pending) flush(); toast('Podium is answering again'); reportSoon(4000); } return; }
     if (++misses >= 2 && !shown) {
       shown = true;
-      bar().innerHTML = `<b>Podium isn’t answering right now.</b> Your work on this page is kept. The app restarts its background part by itself in about a minute; if this stays, quit Podium (${/Mac/.test(navigator.platform) ? '⌘Q' : 'Alt+F4'}) and open it again.`;
+      bar().innerHTML = `<b>${esc(perr('APP-1'))}</b> Your work on this page is kept. The app restarts its background part by itself in about a minute; if this stays, quit Podium (${/Mac/.test(navigator.platform) ? '⌘Q' : 'Alt+F4'}) and open it again.`;
     }
   }, 15000);
 })();

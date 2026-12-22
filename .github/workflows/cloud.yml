@@ -1,6 +1,6 @@
 # Deploys Podium Cloud (cloud/) to Cloudflare. Runs when cloud/ changes on main, or by hand from the Actions tab.
 # Needs two repository secrets: CLOUDFLARE_API_TOKEN (a token made from the "Edit Cloudflare Workers" template)
-# and CLOUDFLARE_ACCOUNT_ID. For Sign in with Google, also PODIUM_GOOGLE_CLIENT_ID and PODIUM_GOOGLE_CLIENT_SECRET. The log's last lines show the server's address (https://podium-cloud.<you>.workers.dev).
+# and CLOUDFLARE_ACCOUNT_ID. For Sign in with Google, also PODIUM_GOOGLE_CLIENT_ID and PODIUM_GOOGLE_CLIENT_SECRET. To read problem reports at <address>/reports, also PODIUM_REPORTS_KEY (a long password you make up). The log's last lines show the server's address (https://podium-cloud.<you>.workers.dev).
 name: Podium Cloud
 on:
   push:
@@ -24,8 +24,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GOOGLE_CLIENT_ID: ${{ secrets.PODIUM_GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.PODIUM_GOOGLE_CLIENT_SECRET }}
+          REPORTS_KEY: ${{ secrets.PODIUM_REPORTS_KEY }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to deploy Podium Cloud."; exit 0; fi
           npx --yes wrangler@4 deploy
           # Sign in with Google (optional): an OAuth "Web application" client whose redirect URI is <server>/auth/callback
           if [ -n "$GOOGLE_CLIENT_ID" ]; then echo "$GOOGLE_CLIENT_ID" | npx wrangler@4 secret put GOOGLE_CLIENT_ID; echo "$GOOGLE_CLIENT_SECRET" | npx wrangler@4 secret put GOOGLE_CLIENT_SECRET; fi
+          if [ -n "$REPORTS_KEY" ]; then echo "$REPORTS_KEY" | npx wrangler@4 secret put REPORTS_KEY; fi

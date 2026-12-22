@@ -160,3 +160,11 @@ between a phone and a computer.
 server's API on a throwaway data folder, the auto-update against a fake GitHub, and (if Playwright is installed)
 every page in a real browser with no script errors. The "Tests" workflow runs them on every pull request, and a
 release is only built when they pass. Errors the server survives are noted in `data/crash.log`.
+
+## Error codes and problem reports
+
+Messages about sign-in, sync, saving, updates and Files end in a code, such as `(NET-2)`. The whole list, with what each
+one means, is `ERRS` at the top of `public/errors.js`. After a crash, or from Settings → About → **Send a problem
+report**, Podium shows a report with private things taken out; nothing is sent until you press Send. Reports go to Podium
+Cloud (`cloud/reports.js`). To read them, set the `PODIUM_REPORTS_KEY` repository secret to a long password, run the
+"Podium Cloud" workflow, and open `<Podium Cloud address>/reports`.
