@@ -143,3 +143,6 @@ html:is([data-ui=classic],[data-ui=terminal],:not([data-ui])) :is(.askbox,.askbo
 /* a tick box in a panel sits beside its words */
 .drawer .tnrem{display:flex;flex-direction:row;align-items:flex-start;gap:8px;margin:8px 0}
 .drawer .tnrem input{width:auto;flex:none;margin:2px 0 0}
+/* due dates on file checklists match the boxes beside them */
+html:is([data-ui=modern],[data-ui=soft]) :is(#fcDue,.fcwho input[type=date]){border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);border-radius:8px;font-family:inherit}
+#v-squad .sqtab+.actions{margin-top:10px}

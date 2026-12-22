@@ -20,11 +20,11 @@ function paPairText(t, r, p) {
 
 /* ---------- showing one ---------- */
 // Phones only show notifications through the service worker; the desktop app and computers' browsers take either.
-async function podNotify(title, body, tag, onclick) {
+async function podNotify(title, body, tag, onclick, url = '#tourn') {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   try {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-    if (reg && reg.showNotification) { await reg.showNotification(title, { body, tag, icon: 'icon-192.png', data: { url: '#tourn' } }); return true; }
+    if (reg && reg.showNotification) { await reg.showNotification(title, { body, tag, icon: 'icon-192.png', data: { url } }); return true; }
     const n = new Notification(title, { body, tag, icon: '/icon-192.png' });
     n.onclick = () => { try { window.focus(); } catch { } if (onclick) onclick(); n.close(); };
     return true;
