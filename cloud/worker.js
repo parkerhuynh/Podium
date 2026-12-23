@@ -13,7 +13,7 @@ import { Pushes } from './push.js';
 import { tabRoundsParse, tabRoundParse } from './tabroom.js';
 import { Drop, drop } from './drop.js';
 import { Reports, report } from './reports.js';
-import { mailReady, sendMail } from './mail.js';
+import { mailReady, sendMail, resetMail } from './mail.js';
 export { Pushes, Drop, Reports };
 
 const MAX_VAL = 6 * 1024 * 1024;       // one value (SQLite rows stop at 8 MB)
@@ -163,16 +163,8 @@ async function reset(req, env, accounts) {
   const r = await accounts().resetStart(email);
   if (r.error) return json({ error: r.error, err: r.err }, r.status);
   try {
-    await sendMail(env, email, 'Your Podium password reset code', `Someone asked to reset the password of the Podium account for ${email}.
-
-Your code: ${r.code.slice(0, 4)}-${r.code.slice(4)}
-
-Type it in Podium, where you asked for it. It works once, for 30 minutes. Don't share it: Podium never asks for it anywhere else.
-
-This account was made on ${new Date(r.made).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })}. If that wasn't you, tick "Someone else made or used this account" when you set the new password.
-
-If you didn't ask for this, ignore this email. Your password stays the same.
-`);
+    const m = resetMail(email, `${r.code.slice(0, 4)}-${r.code.slice(4)}`, r.made);
+    await sendMail(env, email, 'Your Podium password reset code', m.text, m.html);
   } catch (e) { console.error(e && e.message); return json({ error: 'The email couldn’t be sent. Try again in a few minutes.', err: 'SIGN-11' }, 502); }
   return json({ sent: true });
 }
