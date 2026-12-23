@@ -1819,6 +1819,8 @@ html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin:12px 0 -16px
 .acctcard .accterr{min-height:1.2em;font-size:13px;color:var(--red,#d33)}
 .acctcard .accterr:empty{min-height:0}
 .acctcard .note{font-size:12.5px}
+.acctcard label[hidden]{display:none}
+.acctcard .acctfresh{display:flex;align-items:flex-start;gap:8px;font-size:12.5px}.acctcard .acctfresh input{width:auto;margin-top:2px}
 .acctcard input{border:1px solid var(--line,color-mix(in srgb,var(--fg) 25%,transparent));border-radius:8px;padding:9px 11px;background:var(--bg);color:var(--fg)}
 .acctcard input:focus{outline:2px solid var(--acc,#0a84ff);outline-offset:0;border-color:transparent}
 /* Tracker focus mode (tkFocus in app.js) */
