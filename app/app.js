@@ -235,10 +235,10 @@ const swatch = i => `<svg width="12" height="12" class="sw"><defs>${PATTERN_DEFS
 
 /* ================= theme ================= */
 const themeMode = () => localStorage.getItem('dd-theme') || 'system';
-const isDark = () => themeMode() === 'dark' || (themeMode() === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+const isDark = () => uiPack() === 'future' || themeMode() === 'dark' || (themeMode() === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 function applyTheme() {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
-  $('meta[name=theme-color]').content = isDark() ? '#18191c' : '#ffffff';
+  $('meta[name=theme-color]').content = uiPack() === 'future' ? '#071420' : isDark() ? '#18191c' : '#ffffff';
   $('#themeBtn').innerHTML = ic(isDark() ? 'sun' : 'moon');
 }
 // empty date and time boxes fade like placeholders until they have a value
@@ -1537,7 +1537,7 @@ function applyLogo() {
 /* ================= accessibility ================= */
 // The whole app's look (Settings → Look → Style). The Flow follows it unless you picked a Flow style of your own.
 // Modern is the default; Classic is Podium's original black-and-white look.
-const UI_PACKS = [['modern', 'Modern'], ['classic', 'Classic'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold']];
+const UI_PACKS = [['modern', 'Modern'], ['classic', 'Classic'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold'], ['future', 'Futuristic']];
 const uiPack = () => { const p = S.settings.uiPack; return p === 'podium' ? 'classic' : UI_PACKS.some(x => x[0] === p) ? p : 'modern'; };
 // Text size is a zoom on the whole page: pointer and getBoundingClientRect positions come back zoomed, style lengths don't.
 const uiZoom = () => document.documentElement.currentCSSZoom || 1;
@@ -1555,7 +1555,9 @@ function applyA11y() {
   h.classList.toggle('compact', !!st.compact);
   h.classList.toggle('slimnav', !!st.slimNav);
   h.classList.toggle('navtop', !!st.navTop);
-  const pack = uiPack(); if (pack !== 'classic') h.dataset.ui = pack; else delete h.dataset.ui;
+  const pack = uiPack(), fut = pack === 'future'; if (fut) h.dataset.ui = 'modern'; else if (pack !== 'classic') h.dataset.ui = pack; else delete h.dataset.ui;
+  h.classList.toggle('future', fut); applyTheme(); // Futuristic is Modern plus future.css, and always dark
+  try { fut ? localStorage.setItem('dd-ui', 'future') : localStorage.removeItem('dd-ui'); } catch { } // so index.html starts dark
   if (typeof applyFlowLook === 'function') applyFlowLook();
   h.classList.toggle('tint', st.tint !== false);
   h.classList.toggle('pgcolor', st.tint !== false && st.pageColor !== false); h.classList.toggle('pgbtn', st.pageBtn === true); h.classList.toggle('pgwash', st.pageWash === true); // page colors need a little color on // a little color: each sidebar group's icons, solid buttons, picked options
@@ -1602,7 +1604,7 @@ function openAppSettings() {
       ${typeof pxAvatarHTML === 'function' ? `<div><span class="lbl">Profile picture</span><small class="sethint">Shows on your tile in practice round calls.</small>${pxAvatarHTML()}</div>` : ''}
     </div>
     <div data-st="look"><div class="lbl h">Theme</div>
-      <label><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
+      <label><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}<small class="sethint futonly">The Futuristic style is always dark.</small></label>
       <div><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
       <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
       <label><span class="lbl">Background</span><div class="swatches" data-seg="bgc">${Object.entries(BGS).map(([k, v]) => `<button type="button" class="acsw bgsw ${(S.settings.bgc || 'plain') === k ? 'on' : ''}" data-v="${k}" style="--sw:${isDark() ? v[2] : v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>

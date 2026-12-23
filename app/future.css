@@ -1,0 +1,79 @@
+/* ================= Futuristic (Settings → Look → Style) =================
+   A heads-up display on deep blue glass. Always dark. It is Modern underneath (html[data-ui=modern].future), so every
+   fix made for Modern reaches it too; this file only adds the color, the lettering, the cut corners and Home's clock.
+   Cyan (--accent) is structure and links. Gold (--act) is only the one thing to press. Loaded last. */
+@font-face{font-family:"Chakra Petch";font-weight:500;font-style:normal;font-display:swap;src:url("fonts/chakra-petch-500.woff2") format("woff2")}
+@font-face{font-family:"Chakra Petch";font-weight:600 700;font-style:normal;font-display:swap;src:url("fonts/chakra-petch-600.woff2") format("woff2")}
+
+html.future[data-theme=dark][data-bgc=plain]{--bg:#071420}
+html.future[data-theme=dark]{--fg:#d5ecf6;--hud:"Chakra Petch",var(--sans);--act:#ffc04d;--cut:9px;
+  --aff:#6fc3ff;--neg:#ff8d7a;--drop:#ff8d7a;--drop-bg:rgba(255,141,122,.17);--star:#ffd166;--ext:#6be3b0;--ext-bg:rgba(107,227,176,.15);
+  --c0:#5fd4ff;--c1:#6be3b0;--c2:#ffb45c;--c3:#b0a5ff;--c4:#ff93bd}
+html.future[data-theme=dark][data-accent=blue]{--accent:#5fd9ff;--accent-bg:rgba(95,217,255,.13)}
+html.future[data-theme=dark]:not([data-accent=blue]){--act:var(--accent)} /* your own accent color wins over the gold */
+html.future[data-theme=dark][data-ui=modern]{--line:color-mix(in srgb,var(--accent) 24%,transparent);--soft:color-mix(in srgb,var(--accent) 5%,var(--bg));--card:color-mix(in srgb,var(--accent) 4%,var(--bg))}
+html.future body{background:radial-gradient(90% 70% at 62% -12%,color-mix(in srgb,var(--accent) 13%,var(--bg)),var(--bg) 70%)}
+
+/* lettering: headings, the sidebar, buttons and labels; what you read and write keeps your own font */
+html.future :is(h1,h2,.brand,.hph b,.navgrp,.lbl,.nav .v,.btn,.seg button,.chip,.calhead,.stab,.spc){font-family:var(--hud)}
+html.future h1{font-weight:600;letter-spacing:-.01em}
+html.future .brand{font-weight:600;font-size:15px;letter-spacing:.02em;text-transform:none}
+html.future .blogo .lb{fill:var(--accent)}html.future .blogo .lf{fill:var(--bg)}html.future .blogo .la{fill:#fff}
+
+/* sidebar */
+html.future[data-ui=modern] .nav{background:color-mix(in srgb,var(--accent) 5%,var(--bg))}
+html.future[data-ui=modern] .nav .v{border-radius:0;font-size:13.5px}
+html.future[data-ui=modern] .nav .v.on{background:linear-gradient(90deg,color-mix(in srgb,var(--gc,var(--accent)) 24%,transparent),transparent);box-shadow:inset 2px 0 0 var(--gc,var(--accent))}
+
+/* panels: square glass with a bright bracket on two opposite corners */
+html.future[data-ui=modern] :is(.homep,.home43 .homestats,.stat,.card,.panel,.dyp,.tnround,.tnprep,.rfdcol,.calcd,.stcard,.tourcard,.htoday,.emptyx:not(.sm),.fsempty,.homesetup){border-radius:0}
+/* smaller boxes and fields. #fut#fut matches nothing: it only makes this rule outrank the many page rules that round them */
+html.future :is(#fut#fut,.homep,.emptyx:not(.sm),.card,.panel,select,.btn,.timer,.tnstat,.calhint,.drsrc,.drflash,.spc,.stab,.droppanel,.droppanel :is(li,button),.setfind,.toast,.cmdkbox,.kscard,.fsel,.hri,.view input:not([type=checkbox],[type=radio],[type=range]),.view textarea){border-radius:0}
+html.future[data-ui=modern] :is(.homep,.home43 .homestats,.dyp,.stcard,.rfdcol,.tnround,.tnprep,.htoday,.fsempty,.calcd),
+html.future[data-ui=modern] .home43 .homep:is(:hover,:focus-within){--k:var(--accent);background:
+  linear-gradient(var(--k),var(--k)) 0 0/16px 2px no-repeat,linear-gradient(var(--k),var(--k)) 0 0/2px 16px no-repeat,
+  linear-gradient(var(--k),var(--k)) 100% 100%/16px 2px no-repeat,linear-gradient(var(--k),var(--k)) 100% 100%/2px 16px no-repeat,
+  var(--card)}
+html.future[data-ui=modern] .home43 .homep:is(:hover,:focus-within){transform:none;box-shadow:0 0 28px -8px color-mix(in srgb,var(--accent) 45%,transparent)}
+html.future[data-ui=modern] .drawer{border-radius:0;border-left:1px solid var(--accent)}
+html.future[data-ui=modern] .drawer[data-kind=settings] div[data-st]:not([hidden]){border-radius:0}
+
+/* buttons: bottom-right corner cut off, with the missing piece of border drawn back in */
+html.future[data-ui=modern] .btn{border-radius:0;font:500 13px var(--hud);box-shadow:none;clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%);
+  background:linear-gradient(-45deg,var(--line) calc(var(--cut)*.7071 + .6px),transparent calc(var(--cut)*.7071 + 1.2px)) border-box,color-mix(in srgb,var(--accent) 6%,var(--bg))}
+html.future[data-ui=modern] .btn:hover{background-color:color-mix(in srgb,var(--accent) 16%,var(--bg));color:var(--fg)}
+html.future[data-ui=modern][data-theme=dark] :is(.btn.solid,.btn.solid:hover,.home43 .homep:hover .btn.solid){background:var(--act);border-color:var(--act);color:#101820;font-weight:600}
+html.future[data-ui=modern] .btn.solid:hover{filter:brightness(1.1)}
+html.future[data-ui=modern] .btn:focus-visible{outline:2px solid var(--fg);outline-offset:-4px} /* inside, or the cut would clip it */
+html.future[data-ui=modern] .btn.solid:focus-visible{outline-color:#101820}
+html.future[data-ui=modern] :is(.seg,.seg button,.iconbtn,.chip,select,.uipack,#addTask.addbar,.toast,.fmenul,.fctx,.tnwin,.tnwin button,.wsbtn,.ftools,.gridscroll,.speechbar){border-radius:0}
+html.future[data-ui=modern][data-theme=dark] .seg button.on{background:color-mix(in srgb,var(--accent) 22%,var(--bg));color:var(--fg);box-shadow:inset 0 -2px 0 var(--accent)}
+html.future.pgcolor[data-ui] .view.on > .vh h1::before,html.future.pgcolor #v-engine.on .egmain > .vh h1::before{border-radius:0}
+
+/* messages and the picked row in Find anything: lit glass instead of a white block */
+html.future #toasts .toast{background:color-mix(in srgb,var(--accent) 14%,var(--bg));color:var(--fg);box-shadow:inset 0 0 0 1px var(--accent),0 14px 40px rgba(0,0,0,.5)}
+html.future .cmdki.on{background:color-mix(in srgb,var(--accent) 20%,var(--bg));color:var(--fg);box-shadow:inset 2px 0 0 var(--accent)}
+
+/* always dark, so the light/dark switch has nothing to do */
+html.future #themeBtn{display:none}
+html:not(.future) .futonly{display:none}
+
+/* Home's clock: 24 marks for the hours of the day, an arc for today's tasks, and a hand that goes round once a minute */
+html:not(.future) .futdial{display:none!important}
+html.future #v-home .futdial{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;position:relative;flex:none;width:148px;height:148px;margin:-14px 8px -14px auto;font-family:var(--hud)}
+.futdial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.futdial :is(path,circle){fill:none}
+.futdial .h{stroke:color-mix(in srgb,var(--accent) 24%,transparent);stroke-width:7}
+.futdial .h.on{stroke:var(--accent)}
+.futdial .tk{stroke:color-mix(in srgb,var(--accent) 18%,transparent);stroke-width:3}
+.futdial .td{stroke:var(--act);stroke-width:3}
+.futdial .sec{stroke:var(--fg);stroke-width:2;transform-origin:100px 100px;animation:futsec 60s linear infinite}
+@keyframes futsec{to{transform:rotate(360deg)}}
+.futdial b{font-size:25px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.futdial span{font-size:11px;line-height:1;opacity:.8}
+html.calm .futdial .sec{animation:none;display:none}
+@media (prefers-reduced-motion:reduce){.futdial .sec{animation:none;display:none}}
+@media (max-width:900px){html.future #v-home .futdial{display:none}}
+
+/* Settings → Look and the first-launch picker */
+.uip-future{background:#071420;color:#d5ecf6;border-color:#23536a}.uip-future i{background:#0c2030;border-color:#23536a}.uip-future b::before{background:#5fd9ff}.uip-future b::after{background:#ffc04d;clip-path:polygon(0 0,100% 0,100% 40%,calc(100% - 5px) 100%,0 100%)}

@@ -1307,7 +1307,7 @@ function flowColorNow(k) {
   const m = v.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i); return m ? '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3] : '#000000';
 }
 // the Flow's style: yours if you picked one ('plain' = Classic), otherwise the one that matches the app's style
-const flowStyleNow = () => { const f = S.settings.flowStyle; if (f) return f === 'plain' ? '' : f; return ({ modern: 'modern', soft: 'modern', paper: 'paper', terminal: 'terminal' })[typeof uiPack === 'function' ? uiPack() : ''] || ''; };
+const flowStyleNow = () => { const f = S.settings.flowStyle; if (f) return f === 'plain' ? '' : f; return ({ modern: 'modern', soft: 'modern', future: 'modern', paper: 'paper', terminal: 'terminal' })[typeof uiPack === 'function' ? uiPack() : ''] || ''; };
 function applyFlowLook() {
   document.documentElement.classList.toggle('ftopshow', !!S.settings.flowTopShow);
   document.documentElement.classList.toggle('ftophide', !!S.settings.flowTopHide);

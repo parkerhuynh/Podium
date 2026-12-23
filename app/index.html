@@ -7,7 +7,7 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon.svg">
 <meta name="theme-color" content="#ffffff">
-<script>(function(){try{var t=localStorage.getItem('dd-theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';if(localStorage.getItem('dd-logo')==='blue'){document.documentElement.dataset.logo='blue';document.querySelector('link[rel=icon]').href='./icon-blue.svg';}}catch(e){}})();</script>
+<script>(function(){try{var t=localStorage.getItem('dd-theme')||'system';var d=t==='dark'||localStorage.getItem('dd-ui')==='future'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';if(localStorage.getItem('dd-logo')==='blue'){document.documentElement.dataset.logo='blue';document.querySelector('link[rel=icon]').href='./icon-blue.svg';}}catch(e){}})();</script>
 <link rel="stylesheet" href="./app.css">
 <link rel="stylesheet" href="./rfds.css">
 <link rel="stylesheet" href="./judges.css">
@@ -25,6 +25,7 @@
 <link rel="stylesheet" href="./redesign.css">
 <link rel="stylesheet" href="./practice.css">
 <link rel="stylesheet" href="./judging.css">
+<link rel="stylesheet" href="./future.css">
 <link rel="stylesheet" href="./web.css">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -258,6 +259,7 @@
 <script src="./judging.js"></script>
 <script src="./practice.js"></script>
 <script src="./docdrop.js"></script>
+<script src="./future.js"></script>
 <script src="./web-after.js"></script>
 </body>
 </html>
