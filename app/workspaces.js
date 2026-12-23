@@ -81,6 +81,16 @@ const wsNormCode = c => String(c || '').toUpperCase().replace(/^\s*PODIUM[-\s]*/
 const wsFmtCode = c => 'PODIUM-' + c.match(/.{1,5}/g).join('-');
 const wsMemberId = () => { if (!S.settings.memberId) { S.settings.memberId = [...cRand(8)].map(x => x.toString(16).padStart(2, '0')).join(''); save(); } return S.settings.memberId; };
 const wsMyName = () => { const n = typeof shareName === 'function' ? shareName() : ((S.settings.shareName || '').trim()); return n && n !== 'Partner' ? n : 'A teammate'; };
+const wsNameField = () => `<label><span class="lbl">Your name (your team sees it)</span><input id="wsMe" value="${esc((S.settings.shareName || S.settings.userName || '').trim())}" placeholder="First name and last initial" maxlength="40"></label>`;
+const wsNameSave = () => { const n = ($('#wsMe')?.value || '').trim(); if (n) S.settings.shareName = n; };
+// You, in the open team workspace's list of members, so teammates can give you prep as soon as you join. Your own
+// workspace fills in the rest (sqSend).
+function wsListMe() {
+  const id = wsMemberId(), name = wsMyName(), a = Array.isArray(S.squad) ? S.squad : (S.squad = []), m = a.find(x => x.id === id);
+  if (m && m.name === name) return;
+  if (m) m.name = name; else a.push({ id, name, at: Date.now() });
+  save();
+}
 async function wsKeys(code) {
   const raw = await crypto.subtle.importKey('raw', cEnc.encode(code), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: cEnc.encode('podium-ws-v1'), iterations: 150000, hash: 'SHA-256' }, raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -95,9 +105,9 @@ async function wsSwitch(id) {
 
 /* ---------- syncing the open team workspace ---------- */
 // What stays on this computer: your settings, your work timer and drills, which doc is open, your live links.
-// (Drills are yours, so in a team workspace they stay here; your personal one syncs them to your other devices.)
+// (Drills and rounds you judged are yours, so in a team workspace they stay here; your personal one syncs them to your other devices.)
 const WS_LOCAL0 = new Set(['settings', '_rev', 'version', 'timer', 'cutDocId', 'cutSpeech', 'live', 'deletedEvents']);
-const WS_LOCAL = { has: p => WS_LOCAL0.has(p) || (p === 'drill' && !(WS.rec && WS.rec.personal)) };
+const WS_LOCAL = { has: p => WS_LOCAL0.has(p) || (['drill', 'judged'].includes(p) && !(WS.rec && WS.rec.personal)) };
 const WS = { rec: null, keys: null, room: null, shadow: {}, base: {}, kn: {}, pend: {}, up: false, peers: 0, dirty: false, warned: {}, t: 0, waiting: 0, merged: 0 };
 const wsMetaKey = () => 'podium-wsync:' + (WS.rec ? WS.rec.id : '');
 function wsLoadMeta() { try { const o = JSON.parse(localStorage.getItem(wsMetaKey()) || 'null'); if (o && o.code === WS.rec.code) return o; } catch { } return { seq: 0, shadow: {} }; }
@@ -227,7 +237,7 @@ function wsApplied() {
   if (!WS.dirty) return;
   clearTimeout(wsApplyT);
   wsApplyT = setTimeout(() => {
-    WS.dirty = false; save(); wsSaveMeta();
+    WS.dirty = false; save(); wsSaveMeta(); asgTell();
     // repaint, unless you're typing somewhere (it repaints after)
     const busy = document.activeElement?.closest('input,textarea,select,[contenteditable]');
     if (busy) { WS.dirty = true; return wsApplyLater(); }
@@ -254,6 +264,7 @@ async function wsOpen(rec) {
       WS.pend = {};
       if (!S.wsMeta && !rec.personal) { S.wsMeta = { name: rec.name }; WS.dirty = true; }
       const had = WS.waiting;
+      if (!rec.personal) wsListMe();
       wsApplied(); await wsPush();
       if (WS.merged) toast(`Back online: merged your changes with ${WS.merged} your ${rec.personal ? 'other devices' : 'team'} made meanwhile.`, 5000);
       else if (had) toast(`Back online: ${had} change${had === 1 ? '' : 's'} made offline went up.`, 4000);
@@ -311,6 +322,7 @@ function wsNewDlg() {
     <p class="note">A whole Podium for your team: flows, docs, notes, tournaments, RFDs and the rest. Everyone you invite has it, all the time, kept the same through Podium Cloud. It’s encrypted with the invite code before it leaves your computer.</p>
     ${cloudUrl() ? '' : wsNoCloud()}
     <label><span class="lbl">Name</span><input id="wsNewName" placeholder="Lincoln Debate" maxlength="60"></label>
+    ${wsNameField()}
     <div><span class="lbl">Start with</span>
       <label class="chk"><input type="radio" name="wsStart" value="starter" checked>A starter set: a sample tournament, doc, flow, note and tasks to show the team around</label>
       <label class="chk"><input type="radio" name="wsStart" value="copy">A copy of my own Podium: my tournaments, docs, flows, notes and the rest</label>
@@ -321,7 +333,7 @@ function wsNewDlg() {
   $('#wsNewGo').onclick = () => {
     const name = ($('#wsNewName').value || '').trim() || 'Team';
     const rec = { id: [...cRand(9)].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''), name, code: wsNewCode(), made: Date.now() };
-    wsList().push(rec); save(); closeDrawer();
+    wsNameSave(); wsList().push(rec); save(); closeDrawer();
     const start = ($('input[name=wsStart]:checked') || {}).value || 'empty';
     try { sessionStorage.setItem('podium-ws-new', start); } catch { }
     wsSwitch(rec.id);
@@ -332,6 +344,7 @@ function wsJoinDlg() {
     <p class="note">Paste the invite code a teammate sent you (it starts with PODIUM-). The workspace comes down to this computer and stays in sync.</p>
     ${cloudUrl() ? '' : wsNoCloud()}
     <label><span class="lbl">Invite code</span><input id="wsJoinCode" placeholder="PODIUM-XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" spellcheck="false"></label>
+    ${wsNameField()}
     <div class="actions"><button class="btn solid" id="wsJoinGo">Join</button></div>`, 'ws');
   setTimeout(() => $('#wsJoinCode')?.focus(), 50);
   $('#wsJoinCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#wsJoinGo').click(); });
@@ -340,7 +353,7 @@ function wsJoinDlg() {
     if (code.length !== 20) return toast('That doesn’t look like a whole invite code. It has 20 letters and numbers after PODIUM-.');
     const have = wsList().find(w => w.code === code); if (have) { closeDrawer(); return wsSwitch(have.id); }
     const rec = { id: [...cRand(9)].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''), name: 'Team', code, made: Date.now() };
-    wsList().push(rec); save(); closeDrawer(); wsSwitch(rec.id);
+    wsNameSave(); wsList().push(rec); save(); closeDrawer(); wsSwitch(rec.id);
   };
 }
 function wsManage() {
@@ -348,6 +361,7 @@ function wsManage() {
   openDrawer(`<h2>${esc(r.name || 'Team')}</h2>
     <p class="note">${!cloudUrl() ? 'Podium Cloud isn’t set up, so this workspace only changes on this computer.' : WS.up ? `Synced with Podium Cloud.${WS.peers ? ` ${WS.peers} teammate${WS.peers === 1 ? ' is' : 's are'} here now.` : ''}` : 'Connecting to Podium Cloud. What you change is saved here and goes up when it connects.'}</p>
     <label><span class="lbl">Name</span><input id="wsName" value="${esc(r.name || '')}" maxlength="60"></label>
+    ${wsNameField()}
     <div class="lbl">Invite code</div>
     <p class="note">Send this to teammates and your coach. In Podium they pick the workspace menu under the logo, then <b>Join with an invite code</b>. Anyone with the code can see and change everything here, so share it only with your team.</p>
     <div class="wscode"><code id="wsCode">${esc(wsFmtCode(r.code))}</code><button class="btn" id="wsCopy">Copy</button></div>
@@ -357,6 +371,7 @@ function wsManage() {
   $('#wsCopyMine').onclick = async () => { if (await pdAsk(`Copy your own Podium into ${r.name || 'this workspace'}?`, { body: 'Your teammates will see everything you copy. Nothing here gets replaced.', ok: 'Copy it' })) wsCopyMine(); };
   $('#wsCopy').onclick = () => navigator.clipboard.writeText(wsFmtCode(r.code)).then(() => toast('Invite code copied'), () => toast('Couldn’t copy. Select the code and copy it.'));
   $('#wsName').addEventListener('change', e => { const n = e.target.value.trim(); if (!n) return; r.name = n; S.wsMeta = Object.assign({}, S.wsMeta, { name: n }); save(); wsPaintBtn(); });
+  $('#wsMe').addEventListener('change', () => { wsNameSave(); save(); wsListMe(); });
   $('#wsLeave').onclick = async () => {
     if (!await pdAsk(`Leave ${r.name || 'this workspace'}?`, { body: 'It comes off this computer. Your team keeps it.', ok: 'Leave', danger: true })) return;
     S.settings.workspaces = wsList().filter(w => w.id !== r.id); save();
@@ -623,6 +638,64 @@ async function sqSend() {
   }
   try { localStorage.setItem('podium-squad-sent', JSON.stringify(sent)); } catch { }
 }
+
+/* ---------- files a teammate gave you (l.to on a file checklist, checklist.js) ---------- */
+// While your own workspace is open, Podium looks into each team about every 10 minutes for files that are yours, so
+// they show on your Home without opening the team. localStorage podium-asg = { <workspace id>: { seq, lists } }; seq
+// is how far it has read, so each look only gets what changed since.
+const asgRead = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
+const asgIs = l => fcMine(l) && Array.isArray(l.parts);
+function asgMine() {
+  if (wsInTeam()) return [];
+  const all = asgRead('podium-asg');
+  return wsList().flatMap(w => ((all[w.id] || {}).lists || []).filter(l => asgIs(l) && !fcDone(l)).map(l => ({ w, l }))).sort((a, b) => fcSort(a.l, b.l));
+}
+async function asgPull() {
+  if (wsInTeam() || !wsList().length || !cloudUrl()) return;
+  const all = asgRead('podium-asg'), out = {};
+  for (const w of wsList()) {
+    let a = all[w.id] || { seq: 0, lists: [] };
+    // you had the team open since: start from the copy on this computer
+    const meta = asgRead('podium-wsync:' + w.id);
+    if (meta.seq > a.seq) try { a = { seq: meta.seq, lists: ((await api('GET', './api/state?ws=' + encodeURIComponent(w.id))).fileLists || []).filter(asgIs) }; } catch { }
+    out[w.id] = a;
+    const keys = await wsKeys(w.code), got = new Map(a.lists.map(l => [l.id, l]));
+    await new Promise(done => {
+      const end = () => { clearTimeout(t); R.close(); done(); }, t = setTimeout(end, 60000);
+      const R = new CloudRoom(keys.room, keys.auth, {
+        put: async (k, v) => {
+          let m; try { m = await cDecrypt(keys.key, v); } catch { return; }
+          const [p, id] = wsSplit(String(m.n)); if (p !== 'fileLists') return;
+          if (!m.x && m.d && asgIs(m.d)) got.set(id, m.d); else got.delete(id);
+        },
+        ready: () => { out[w.id] = { seq: R.seq, lists: [...got.values()] }; end(); },
+      }, a.seq);
+    });
+  }
+  try { localStorage.setItem('podium-asg', JSON.stringify(out)); } catch { }
+  asgTell();
+  if (ui.view === 'home' && !document.activeElement?.closest('input,textarea,select,[contenteditable]')) renderHome();
+}
+// Says once, on this device, that a teammate gave you a file.
+function asgTell() {
+  const seen = asgRead('podium-asg-seen'), now = Date.now(), me = S.settings.memberId;
+  for (const l of wsInTeam() ? (S.fileLists || []).filter(l => asgIs(l) && !fcDone(l)) : asgMine().map(x => x.l)) {
+    const k = l.id + '|' + l.toAt;
+    if (seen[k] || !l.from || l.from.id === me || now - l.toAt > 14 * 864e5) continue;
+    seen[k] = now;
+    const title = `${l.from.name || 'A teammate'} gave you a file to cut`, body = l.name + (l.due ? `, due ${fmtDate(l.due)}` : '');
+    toast(`${title}: ${body}`, 10000);
+    if (typeof podNotify === 'function') podNotify(title, body, 'podium-asg-' + l.id, () => go(wsInTeam() ? 'tasks' : 'home'), '#home');
+  }
+  for (const [k, at] of Object.entries(seen)) if (now - at > 30 * 864e5) delete seen[k];
+  try { localStorage.setItem('podium-asg-seen', JSON.stringify(seen)); } catch { }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-asgws]');
+  if (b) { history.replaceState(null, '', '#tasks'); return wsSwitch(b.dataset.asgws); }
+  if (e.target.closest('[data-sq="assign"]')) asgNew();
+});
+function asgNew() { go('tasks'); setTimeout(() => { $('#fcTo')?.scrollIntoView({ block: 'center' }); $('#fcTo')?.focus(); }, 60); }
 VIEWS.push('squad');
 function renderSquad() {
   let v = $('#v-squad');
@@ -631,6 +704,7 @@ function renderSquad() {
   const min = s => Math.floor((s || 0) / 60), ago = t => typeof tAgo === 'function' ? tAgo(t) : new Date(t).toLocaleString();
   const ts = (S.tourns || []).filter(t => (t.end || t.date) >= today()).sort((a, b) => (a.date || '').localeCompare(b.date || '')).slice(0, 6);
   const tk = (S.tasks || []).filter(t => !t.done), tkd = (S.tasks || []).filter(t => t.done && (t.doneAt || 0) > Date.now() - 7 * 864e5);
+  const as = (S.fileLists || []).filter(l => l.to || l.due), asOpen = as.filter(l => !fcDone(l)).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')), late = asOpen.filter(fcLate).length;
   const fl = (S.flows || []).length, docs = (S.cutDocs || []).length;
   v.innerHTML = `<header class="vh"><div><div class="lbl">${esc(WS.rec.name || 'Team')}</div><h1>Squad dashboard</h1></div><div class="tools noprint"><button class="btn" data-wsa="manage">Invite</button><button class="btn" data-sq="print">Print</button></div></header>
     <div class="tnhead">
@@ -638,9 +712,13 @@ function renderSquad() {
       <div class="tnstat"><b>${ms.filter(m => m.goal ? m.today >= m.goal * 60 : m.today >= 60).length}</b><span>met today’s drill goal</span></div>
       <div class="tnstat"><b>${min(ms.reduce((a, m) => a + (m.week || 0), 0))}</b><span>drill minutes this week</span></div>
       <div class="tnstat"><b>${tk.length}</b><span>open team tasks${tkd.length ? ` · ${tkd.length} done this week` : ''}</span></div>
+      <div class="tnstat ${late ? 'fclateb' : ''}"><b>${late}</b><span>file${late === 1 ? '' : 's'} late · ${asOpen.length} assigned</span></div>
       <div class="tnstat"><b>${fl}</b><span>flows · ${docs} docs</span></div>
     </div>
     <div class="tngrid">
+      <div class="tncardx wide"><div class="lbl">Assigned prep</div>${asOpen.length ? `<table class="tntab sqtab"><thead><tr><th>File</th><th>For</th><th>Due</th><th>Parts done</th></tr></thead><tbody>
+        ${asOpen.map(l => `<tr><td><b>${esc(l.name)}</b></td><td>${l.to ? fcMine(l) ? 'You' : esc(l.to.name || 'A teammate') : '–'}</td><td>${fcDue(l) || '–'}</td><td>${(l.parts || []).filter(p => p.done).length} of ${(l.parts || []).length}</td></tr>`).join('')}</tbody></table>` : `<p class="note">${as.length ? 'Every assigned file is done.' : 'Give a teammate a file to cut and a due date, and it shows here, late ones first.'}</p>`}
+        <div class="actions"><button class="btn" data-sq="assign">Assign a file</button></div></div>
       <div class="tncardx wide"><div class="lbl">Members</div>${ms.length ? `<table class="tntab sqtab"><thead><tr><th>Debater</th><th>Streak</th><th>Drills today</th><th>This week</th><th>Their tasks</th><th>Next round</th><th>Record</th><th>Updated</th></tr></thead><tbody>
         ${ms.map(m => `<tr${m.id === me ? ' class="sqme"' : ''}><td><b>${esc(m.name || 'Teammate')}</b>${m.id === me ? ' <span class="lbl">you</span>' : ''}</td>
           <td>${m.streak ? `<b>${m.streak}</b> day${m.streak === 1 ? '' : 's'}` : '–'}${m.best > m.streak ? ` <span class="lbl">best ${m.best}</span>` : ''}</td>
@@ -670,7 +748,7 @@ if (typeof cutCheckDo === 'function') { const cc0 = cutCheckDo; cutCheckDo = fun
   else add('Do', 'Sign in or make an account', 'Your Podium on your computer and phone', () => acctGate(), '', 'account sign in log in sign up register google password sync devices phone');
   add('Do', 'New team workspace', 'A whole Podium your team shares, synced through Podium Cloud', wsNewDlg, '', 'workspace team new create notion');
   add('Do', 'Join a team workspace', 'Paste an invite code', wsJoinDlg, '', 'workspace team join invite code');
-  if (wsInTeam()) { add('Go', 'Squad dashboard', 'Every member’s drills, tasks and next round', () => go('squad'), '', 'squad coach dashboard team'); add('Do', 'Invite to this workspace', 'Copy the invite code', wsManage, '', 'invite team code share'); }
+  if (wsInTeam()) { add('Go', 'Squad dashboard', 'Every member’s drills, tasks and next round', () => go('squad'), '', 'squad coach dashboard team assigned prep late'); add('Do', 'Assign a file to a teammate', 'With a due date', asgNew, '', 'assign prep give file cut due homework'); add('Do', 'Invite to this workspace', 'Copy the invite code', wsManage, '', 'invite team code share'); }
   add('Do', 'Live link for this flow', 'Judges and spectators watch it in a browser', () => liveOpen('flow', typeof curFlow === 'function' && curFlow() ? curFlow().id : ''), '', 'live link share judge spectator flow watch');
   add('Do', 'Live link for this doc', 'Judges and spectators watch the speech doc in a browser', () => liveOpen('doc', S.cutDocId || ''), '', 'live link share judge spectator doc speech watch');
 });
@@ -691,4 +769,5 @@ if (typeof cutCheckDo === 'function') { const cc0 = cutCheckDo; cutCheckDo = fun
   if (id) { try { const st = sessionStorage.getItem('podium-ws-new'); if (st) { sessionStorage.removeItem('podium-ws-new'); await wsFirstOpen(st); setTimeout(wsManage, 400); } } catch { } }
   liveSoon();
   setTimeout(sqSend, 20000); setInterval(sqSend, 10 * 60 * 1000);
+  setTimeout(asgPull, 3000); setInterval(asgPull, 10 * 60 * 1000);
 })();

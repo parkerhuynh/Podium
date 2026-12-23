@@ -342,13 +342,15 @@ async function scReadXlsx(buf) {
   const colNo = ref => { let n = 0; for (const c of ref.replace(/\d+$/, '')) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
   return all(xml(files['xl/workbook.xml']), 'sheet').map(sh => {
     const d = xml(files[rels[sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]]);
+    let at = 0; // empty lines aren't in the file, so each row keeps its line number as .r
     const rows = all(d, 'row').map(row => {
       const out = [];
       for (const c of all(row, 'c')) {
         const t = c.getAttribute('t'), v = all(c, 'v')[0]?.textContent ?? '';
-        out[colNo(c.getAttribute('r') || '')] = t === 's' ? strings[+v] ?? '' : t === 'inlineStr' ? all(c, 't').map(x => x.textContent).join('') : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
+        out[c.getAttribute('r') ? colNo(c.getAttribute('r')) : out.length] = t === 's' ? strings[+v] ?? '' : t === 'inlineStr' ? all(c, 't').map(x => x.textContent).join('') : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
       }
-      return Array.from(out, x => x ?? '');
+      at = +row.getAttribute('r') || at + 1;
+      return Object.assign(Array.from(out, x => x ?? ''), { r: at });
     });
     return { name: sh.getAttribute('name') || '', rows };
   });
