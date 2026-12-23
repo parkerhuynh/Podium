@@ -170,6 +170,13 @@ report**, Podium shows a report with private things taken out; nothing is sent u
 Cloud (`cloud/reports.js`). To read them, set the `PODIUM_REPORTS_KEY` repository secret to a long password, run the
 "Podium Cloud" workflow, and open `<Podium Cloud address>/reports`.
 
+## Password reset emails
+
+"Forgot your password?" emails a code from a Gmail account that belongs to Podium (`cloud/mail.js`, up to 400 a day). To
+switch it on, turn on 2-Step Verification for that Gmail account, make an app password at
+https://myaccount.google.com/apppasswords, set the `PODIUM_MAIL_USER` (the address) and `PODIUM_MAIL_PASSWORD` (the app
+password) repository secrets, and run the "Podium Cloud" workflow. Until then the app says resets aren't switched on.
+
 ## License
 
 Copyright © 2026 Parker Huynh. All rights reserved. You may use Podium for free, but you may not copy, change or share
