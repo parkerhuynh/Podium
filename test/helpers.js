@@ -37,6 +37,8 @@ async function startPodium(opts = {}) {
     async stop() {
       try { await fetch(base + '/api/quit', { method: 'POST', headers: { Origin: base }, signal: AbortSignal.timeout(3000) }); } catch { }
       try { child.kill(); } catch { }
+      // Windows won't delete a folder a program is still running in, so wait until it's gone
+      if (child.exitCode === null && child.signalCode === null) await new Promise(ok => child.once('exit', ok));
       if (!opts.keepData) try { fs.rmSync(data, { recursive: true, force: true }); } catch { }
     },
   };
