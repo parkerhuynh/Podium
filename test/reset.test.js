@@ -135,6 +135,8 @@ test('the sign-in screen: ask for a code, set a new password, signed in', { skip
     await page.waitForTimeout(1500); await page.keyboard.press('Escape'); // What's new
     await page.evaluate(() => acctGate('signin'));
     const shot = n => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, n + '.png') });
+    // a field picked right as the screen appears keeps the cursor: the screen's own focus comes a moment later
+    assert.equal(await page.evaluate(async () => { $('#acctGate [data-am=signup]').click(); $('#acctGate [name=password]').focus(); await new Promise(r => setTimeout(r, 80)); const n = document.activeElement.name; $('#acctGate [data-am=signin]').click(); return n; }), 'password');
     await page.fill('#acctGate [name=email]', 'sam@x.org'); await shot('1-signin');
     await page.click('#acctGate [data-am=forgot]');
     assert.equal(await page.inputValue('#acctGate [name=email]'), 'sam@x.org', 'the email already typed is kept'); await shot('2-forgot');

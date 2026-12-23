@@ -498,7 +498,7 @@ function acctGate(mode) {
       ${offline ? '<p class="note acctoff">Podium can’t reach Podium Cloud right now. <button type="button" class="link" data-aa="retry">Try again</button> · <button type="button" class="link" data-aa="offline">Use Podium offline for now</button> (it asks again next time).</p>' : ''}
       <p class="note">By making an account you agree to the <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
     </form>`;
-    setTimeout(() => (box.querySelector(up ? '[name=name]' : S.settings.lastAccount ? '[name=password]' : '[name=email]') || box.querySelector('input'))?.focus(), 30);
+    setTimeout(() => !box.contains(document.activeElement) && (box.querySelector(up ? '[name=name]' : S.settings.lastAccount ? '[name=password]' : '[name=email]') || box.querySelector('input'))?.focus(), 30);
   };
   const paintForgot = () => {
     box.innerHTML = `<form class="terms-card acctcard" autocomplete="on" novalidate>
@@ -515,7 +515,7 @@ function acctGate(mode) {
       <div class="actions"><button class="btn solid" type="submit">${sentTo ? 'Set password and sign in' : 'Email me a code'}</button></div>
       <p class="note">${sentTo ? '<button type="button" class="link" data-aa="recode">Get a new code</button> · ' : ''}<button type="button" class="link" data-am="signin">Back to sign in</button></p>
     </form>`;
-    setTimeout(() => box.querySelector(sentTo ? '[name=code]' : '[name=email]')?.focus(), 30);
+    setTimeout(() => !box.contains(document.activeElement) && box.querySelector(sentTo ? '[name=code]' : '[name=email]')?.focus(), 30);
   };
   const forgot = async f => {
     const btn = $('[type=submit]', f), email = f.email.value.trim();
