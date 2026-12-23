@@ -2,7 +2,7 @@
 // Error codes and problem reports (public/errors.js): private things are taken out, nothing is sent without pressing
 // Send, and a page error or a crash is offered once.
 const test = require('node:test'), assert = require('node:assert/strict');
-const fs = require('fs'), path = require('path'), vm = require('vm');
+const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm');
 const { startPodium, ROOT } = require('./helpers');
 
 const code = fs.readFileSync(path.join(ROOT, 'public/errors.js'), 'utf8');
@@ -82,4 +82,23 @@ test('a page error offers a report once, and only Send sends it', { skip }, asyn
     await page.click('#crashBar [data-cr=no]'); await page.waitForTimeout(300); await page.evaluate(() => reportAsk());
     assert.equal(await page.$('#crashBar'), null); assert.equal(sent.length, 2);
   } finally { await browser.close(); await P.stop(); }
+});
+
+test('after an update, crashes of the version before aren’t reported as this one’s', async () => {
+  const { copyApp } = require('./helpers'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'podium-report-')), root = copyApp(path.join(home, 'app')), data = path.join(root, 'data');
+  const v = require(path.join(root, 'package.json')).version, log = path.join(home, 'server.log'), oom = 'FATAL ERROR: JavaScript heap out of memory\n';
+  const run = n => `\n  Podium ${n} is running → http://127.0.0.1\n`, line = t => new Date().toISOString() + ' ' + t + '\n';
+  fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(path.join(data, 'crash.log'), line('files (Podium 4.4.11): old')); fs.writeFileSync(path.join(home, 'app.log'), line('restarting the server: old'));
+  fs.writeFileSync(log, run('4.4.11') + oom + run(v));
+  const Q = await startPodium({ root, data, env: { PODIUM_SHELL: 'electron' } });
+  try {
+    let d = (await Q.req('GET', '/api/crash')).json;
+    assert.deepEqual(d.events, []); assert.equal(d.fatal, '');
+    // this version's own are, also after you've been asked once
+    await Q.req('POST', '/api/crash/seen', { at: 1, titles: [] });
+    fs.appendFileSync(path.join(home, 'app.log'), line('restarting the server: new')); fs.appendFileSync(log, oom + run(v));
+    d = (await Q.req('GET', '/api/crash')).json;
+    assert.deepEqual(d.events.map(e => e.text), ['restarting the server: new']); assert.match(d.fatal, /heap out of memory/);
+  } finally { await Q.stop(); fs.rmSync(home, { recursive: true, force: true }); }
 });

@@ -14,7 +14,8 @@ function renderHome() {
   const open = S.tasks.filter(t => !t.done && t.date && t.date <= wk).sort(taskSort);
   const late = open.filter(t => t.date < td), now = open.filter(t => t.date === td), soon = open.filter(t => t.date > td);
   const steps = ts.flatMap(t => tPrep(t).filter(p => !p.done && p.text && p.due && p.due <= ymd(new Date(Date.now() + 14 * 86400000))).map(p => ({ t, p }))).sort((a, b) => a.p.due.localeCompare(b.p.due));
-  const lists = (S.fileLists || []).filter(l => l.parts.length && l.parts.some(p => !p.done));
+  const lists = (S.fileLists || []).filter(l => l.parts.length && l.parts.some(p => !p.done)).sort(fcSort);
+  const mine = typeof asgMine === 'function' ? asgMine() : []; // files your teams gave you (workspaces.js)
   const fl = (S.flows || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0))[0];
   const grp = (name, l) => l.length ? `<div class="lbl h">${name} · ${l.length}</div><div class="list">${l.map(taskRow).join('')}</div>` : '';
   v.innerHTML = `<header class="vh homehero"><div><div class="lbl">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1>${hi}</h1>
@@ -32,7 +33,8 @@ function renderHome() {
         ${ts.length ? (steps.length ? '' : `<p class="note">${ahead.length || live.length ? 'Nothing to do before your tournaments right now.' : 'No tournaments coming up.'}</p>`) : '<p class="note">Add the tournaments you’re going to and they count down here.</p>'}
         <div class="actions"><button class="btn" data-h="upcoming">Find one on Tabroom</button>${ts.length ? '<button class="btn" data-h="day" title="Next round, judge, opponent, timer and partner chat on one screen">Tournament day mode</button>' : ''}</div></section>
       <section class="homep"><div class="hph"><b>File checklists</b><button class="link" data-h="tasks">Open</button></div>
-        ${lists.length ? lists.slice(0, 5).map(l => { const d = l.parts.filter(p => p.done).length; return `<button class="homelist" data-h="tasks"><span>${esc(l.name)}</span><span class="fcbar"><i style="width:${Math.round(d / l.parts.length * 100)}%"></i></span><span class="lbl">${d}/${l.parts.length}</span></button>`; }).join('') : '<p class="note">No files in progress.</p>'}</section>
+        ${mine.map(({ w, l }) => `<button class="homelist" data-asgws="${esc(w.id)}" title="Open it in ${esc(w.name || 'your team')}"><span>${esc(l.name)}<span class="lbl"> from ${esc((l.from || {}).name || 'a teammate')} · ${esc(w.name || 'Team')}</span></span>${fcDue(l)}<span class="lbl">${l.parts.filter(p => p.done).length}/${l.parts.length}</span></button>`).join('')}
+        ${lists.length ? lists.slice(0, 5).map(l => { const d = l.parts.filter(p => p.done).length; return `<button class="homelist" data-h="tasks"><span>${esc(l.name)}${l.to ? `<span class="lbl"> for ${fcMine(l) ? 'you' : esc(l.to.name || 'a teammate')}</span>` : ''}</span>${fcDue(l)}<span class="fcbar"><i style="width:${Math.round(d / l.parts.length * 100)}%"></i></span><span class="lbl">${d}/${l.parts.length}</span></button>`; }).join('') : mine.length ? '' : '<p class="note">No files in progress.</p>'}</section>
       <section class="homep"><div class="hph"><b>Flow</b><button class="link" data-h="flow">Open</button></div>
         ${fl ? `<button class="homelist" data-hflow="${fl.id}"><span>${esc(flowTitle(fl))}</span><span class="lbl">${esc(fl.date || '')}</span></button>` : '<p class="note">No rounds yet.</p>'}
         <div class="actions"><button class="btn" data-h="newround">${ic('plus')} New round</button></div></section>

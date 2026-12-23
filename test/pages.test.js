@@ -117,6 +117,9 @@ test('names and "are you sure?" use Podium’s own box, not browser pop-ups', { 
     assert.deepEqual(await page.evaluate(() => S.cutDocs.map(d => d.id)), ['d2']);
     await page.click('.tundo');
     assert.deepEqual(await page.evaluate(() => [S.cutDocs.map(d => d.id), S.cutDocId, /words/.test(S.cutDocs[0].html)]), [['d1', 'd2'], 'd1', true]);
+    // Files' two tabs switch in place; changing page still slides
+    const slides = v => page.evaluate(async v => { await new Promise(r => setTimeout(r, 400)); go(v); return document.querySelector('.view.on').getAnimations().length + document.querySelectorAll('.view.leaving').length; }, v);
+    assert.ok(await slides('files') > 0); assert.equal(await slides('library'), 0); assert.equal(await slides('files'), 0); assert.ok(await slides('tasks') > 0);
     // Flow's settings are in Settings, and still work
     await page.evaluate(() => openFlowSettings()); await page.click('[data-seg=fcx] [data-v=on]');
     assert.equal(await page.evaluate(() => S.settings.flowCx && ui.drawer), 'settings');
@@ -135,7 +138,7 @@ test('no page scrolls sideways, on a laptop or a phone', { skip }, async () => {
     await page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
     // Tabroom's list of upcoming tournaments, which this test can't count on reaching
     await page.evaluate(() => { const t = new Date(Date.now() + 864e5 * 3), d = ymd(t); UP.key = upKey(); UP.data = { at: Date.now(), list: [{ id: 1, name: 'A Very Long Invitational Tournament Name at Somewhere University', start: d, end: d, city: 'Springfield', loc: 'IL/US', mode: 'In person', reg: 'Open until December 30' }] }; });
-    for (const v of ['home', 'tasks', 'calendar', 'tracker', 'scout', 'tourn', 'prefs', 'rfds', 'cards', 'files', 'engine', 'judge', 'opp', 'coach', 'flow', 'drills', 'practice']) {
+    for (const v of ['home', 'tasks', 'calendar', 'tracker', 'scout', 'tourn', 'prefs', 'rfds', 'cards', 'files', 'engine', 'judge', 'opp', 'coach', 'flow', 'drills', 'practice', 'judging']) {
       const over = await page.evaluate(async v => { if (v === 'flow') sampleRound(); if (v === 'tourn') tu.id = 'upcoming'; go(v); await new Promise(r => setTimeout(r, 150)); const s = $('#v-' + v); return s.scrollWidth - s.clientWidth; }, v);
       if (over > 1) bad.push(`${v} at ${width}px: ${over}px too wide`);
     }

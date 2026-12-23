@@ -17,15 +17,15 @@
 #v-engine.leaving{display:flex;padding:0}
 @media (prefers-reduced-motion:reduce){.view.on,.view.leaving{animation:none!important}.view.leaving{display:none}}
 html.calm .view.leaving{display:none}
+html.navtab .view.on{animation:none!important}
 
 /* ---------- empty pages: a card with the page's icon, centered ---------- */
 .emptyx:not(.sm):not(.mapempty):not(.ntempty){align-items:center;text-align:center;margin:28px auto;max-width:560px;padding:44px 28px;
-  border:1px dashed color-mix(in srgb,var(--fg) 28%,transparent);animation:emin .4s cubic-bezier(.2,.8,.2,1) backwards}
+  border:1px dashed color-mix(in srgb,var(--fg) 28%,transparent)}
 .emptyx:not(.sm) .actions{justify-content:center;flex-wrap:wrap}
 .emptyx .emptyic{border-radius:50%;width:52px;height:52px;border-color:color-mix(in srgb,var(--fg) 30%,transparent);background:color-mix(in srgb,var(--accent,#0a84ff) 8%,var(--bg))}
 .emptyx .emptyic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
 html.tint .emptyx .emptyic{color:var(--accent,currentColor)}
-@keyframes emin{from{opacity:0;transform:translateY(8px)}}
 html[data-ui=modern] .emptyx:not(.sm):not(.mapempty):not(.ntempty),html[data-ui=soft] .emptyx:not(.sm):not(.mapempty):not(.ntempty){border-radius:16px;border-style:solid;border-color:var(--line);background:var(--soft)}
 html[data-ui=terminal] .emptyx .emptyic,html[data-ui=paper] .emptyx .emptyic{border-radius:0}
 html.compact .emptyx:not(.sm){padding:24px 18px;margin:14px auto}

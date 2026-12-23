@@ -782,8 +782,18 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fcx{opacity:0;font-size:14px;padding:0 4px}
 .fcpart:hover .fcx,.fcx:focus{opacity:.7}
 .fcadd{display:flex;gap:6px;margin-top:8px}
-.fcadd input{flex:1;border:1px solid var(--fg);padding:5px 8px;font:13px inherit;background:var(--bg);color:var(--fg)}
+.fcadd input{flex:1;min-width:0;border:1px solid var(--fg);padding:5px 8px;font:13px inherit;background:var(--bg);color:var(--fg)}
 .fcempty{margin-top:4px}
+.fchead{flex-wrap:wrap}
+.fcnew .fcduein{display:flex;align-items:center;gap:6px}
+.fcnew .fcduein input{flex:none;min-width:0}
+.fcto{font-size:12px;opacity:.75}
+.fcdue{flex:none;font-size:12px;white-space:nowrap}
+.fcdue.late,.fclateb b{color:var(--drop,#d93025);font-weight:600}
+@media (max-width:700px){.fcpart{grid-template-columns:minmax(0,1fr) auto}.fcpart .fcnote{grid-column:1/-1;grid-row:2;margin-left:22px;min-width:0}.fcpart .fcx{opacity:.7}}
+.fcwho{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:2px 0 8px}
+.fcwho label{display:flex;align-items:center;gap:6px}
+.fcwho select,.fcwho input{border:1px solid var(--fg);padding:4px 6px;font:13px inherit;background:var(--bg);color:var(--fg)}
 @media (max-width:1180px){.speechbar{gap:8px;padding:5px 8px}.speechbar .spchips{gap:3px}.speechbar .ftimer{gap:5px}.speechbar .fclock{font-size:22px;margin-right:0}.speechbar .fsep{margin:0 2px}}
 /* Flow macros */
 .machead,.macrow{display:grid;grid-template-columns:34px 110px 1fr 26px;gap:6px;align-items:center}
@@ -1672,7 +1682,7 @@ html[data-ui=modern] .nav .v.on{background:var(--accent-bg);color:var(--fg);box-
 html[data-ui=modern] .navgrp,html[data-ui=modern] .lbl{text-transform:none;letter-spacing:.01em;font-family:var(--sans);font-weight:600;opacity:.7}
 html[data-ui=modern] .lbl.h{border-bottom-color:var(--line)}
 html[data-ui=modern] .btn{border-radius:8px;font:500 12.5px var(--sans);text-transform:none;letter-spacing:0;padding:7px 14px;border-color:var(--line);box-shadow:0 1px 2px rgba(0,0,0,.05)}
-html[data-ui=modern] .btn:hover{background:var(--soft)}
+html[data-ui=modern] .btn:hover{background:var(--soft);color:var(--fg)}
 html[data-ui=modern] .btn.solid{background:var(--accent);border-color:var(--accent);color:#fff}
 html[data-ui=modern] .btn.solid:hover{filter:brightness(1.08);background:var(--accent);color:#fff}
 html[data-ui=modern] .seg{border-radius:9px;overflow:hidden;border-color:var(--line);background:var(--soft);padding:2px;gap:2px}
@@ -1861,3 +1871,8 @@ html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin:12px 0 -16px
 #chNav{position:relative}.chnavn{position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#e5484d;color:#fff;font:700 10px/16px var(--sans,system-ui);text-align:center}
 
 .reccap{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);max-width:86%;background:rgba(0,0,0,.72);color:#fff;padding:6px 14px;border-radius:6px;font:500 18px/1.4 var(--sans);text-align:center;z-index:3}.reccap[hidden]{display:none}
+.xfr{display:flex;flex-direction:column;gap:12px;padding:16px 0;border-top:1px solid var(--line)}
+.drawer .xfr .chk{display:flex;margin:0}
+.xfr .chk input{flex:none;margin:0}
+.xfr .chk>*{min-width:0;overflow-wrap:anywhere}
+.xfr [data-xfsheets]{display:flex;flex-direction:column;gap:6px}
