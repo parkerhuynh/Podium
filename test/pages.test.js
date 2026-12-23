@@ -164,3 +164,24 @@ test('when sign-in fails, Podium says whether it is the network or Podium Cloud'
   r = await tryIt(); assert.match(r.error, /limit for today/); assert.ok(r.offline);
   await ctx.close();
 });
+
+// Futuristic is Modern plus future.css and always dark; leaving it must put everything back.
+test('the Futuristic style turns on, stays dark in light mode, and turns off cleanly', { skip }, async () => {
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test' } });
+  const errs = [];
+  const { ctx, page } = await open(e => errs.push(e));
+  await page.addInitScript(() => localStorage.setItem('dd-theme', 'light'));
+  await page.goto(P.home());
+  await page.waitForFunction(() => typeof go === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
+  await page.waitForTimeout(1200); await page.keyboard.press('Escape');
+  const look = () => page.evaluate(() => { const h = document.documentElement, d = $('#v-home .futdial'); return [h.classList.contains('future'), h.dataset.ui, h.dataset.theme, !!d && getComputedStyle(d).display !== 'none', localStorage.getItem('dd-ui')]; });
+  const pick = v => page.evaluate(v => { go('home'); openAppSettings(); $(`.uipack[data-v="${v}"]`, drawer).click(); }, v);
+  const before = await look();
+  assert.deepEqual(before, [false, 'modern', 'light', false, null]);
+  await pick('future');
+  assert.deepEqual(await look(), [true, 'modern', 'dark', true, 'future']);
+  await pick('modern');
+  assert.deepEqual(await look(), before);
+  await ctx.close();
+  assert.deepEqual(errs, []);
+});
