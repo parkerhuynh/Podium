@@ -30,7 +30,7 @@ globalThis.PODIUM_TEST_CONNECT = (addr, opts) => {
     close: async () => { },
   };
 };
-const mail = () => { const m = gmail.log.at(-1); return Buffer.from(m.split('\r\n\r\n')[1].replace(/\r\n\.\r\n$/, ''), 'base64').toString('utf8'); };
+const mail = (type = 'plain') => Buffer.from(gmail.log.at(-1).split('--podium-part').find(p => p.includes('text/' + type)).split('\r\n\r\n')[1], 'base64').toString('utf8');
 const codeIn = text => text.match(/Your code: ([A-Z2-9]{4}-[A-Z2-9]{4})/)[1];
 
 let W;
@@ -59,7 +59,8 @@ test('a reset sets the new password and keeps the sync code, so synced data stay
   assert.deepEqual(await c.post('reset', { email: ' Sam@X.org ' }), { status: 200, sent: true });
   assert.equal(Buffer.from(gmail.log.find(l => l.startsWith('AUTH')).split(' ')[2], 'base64').toString(), '\0podium@gmail.com\0abcdefghijklmnop');
   assert.ok(gmail.log.includes('RCPT TO:<sam@x.org>\r\n')); assert.match(mail(), /made on \w+ \d+, \d{4}/);
-  const code = codeIn(mail());
+  const code = codeIn(mail()), html = mail('html');
+  assert.ok(html.includes(`>${code}<`) && html.includes('>sam@x.org<')); assert.match(html, /replies aren’t read/); assert.match(gmail.log.at(-1), /\r\n--podium-part--\r\n\.\r\n$/);
   assert.ok(!JSON.stringify(c.db.prepare('SELECT * FROM resets').all()).includes(code.replace('-', '')), 'the code itself isn’t stored');
   const r = await c.post('reset', { email: 'sam@x.org', code: ' ' + code.toLowerCase(), password: 'new password' });
   assert.deepEqual(r, { status: 200, email: 'sam@x.org', name: 'Sam', code: made.code });
