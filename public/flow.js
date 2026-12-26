@@ -668,9 +668,13 @@ function paintSel(scroll = true) {
   $$('#v-flow th.hsel').forEach(x => { if (!heads.has(x)) x.classList.remove('hsel'); });
   sel.forEach(x => x.classList.add('insel')); heads.forEach(x => x.classList.add('hsel')); if (a) a.classList.add('act');
   placeBox($('#fsel'), r0, r1, c0, c1);
+  fselWatch?.observe(g.querySelector('.fgrid'));
   syncBar();
   if (scroll && a) scrollCell(a);
 }
+// The outline is placed by measuring the box, so place it again whenever the table's size changes (the window,
+// the sidebar folding, a font arriving). Without this it could hang over the line below.
+const fselWatch = window.ResizeObserver && new ResizeObserver(() => { const { r0, r1, c0, c1 } = fRange(); placeBox($('#fsel'), r0, r1, c0, c1); });
 function boxRect(r0, r1, c0, c1) {
   const A = tdAt(r0, c0), B = tdAt(r1, c1); if (!A || !B) return null;
   const t = A.closest('table');
