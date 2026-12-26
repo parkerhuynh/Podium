@@ -146,7 +146,7 @@ test('the sign-in screen: ask for a code, set a new password, signed in', { skip
     await page.fill('#acctGate [name=password2]', 'new password'); await page.click('#acctGate [type=submit]');
     await page.waitForFunction(() => /SIGN-9/.test(document.querySelector('.accterr').textContent)); await shot('3-code');
     await page.fill('#acctGate [name=code]', 'ABCD-2345'); await page.click('#acctGate [type=submit]');
-    await page.waitForFunction(() => S.settings.account && S.settings.account.email === 'sam@x.org');
+    await page.waitForFunction(() => typeof S === 'object' && S.settings.account && S.settings.account.email === 'sam@x.org') // signing in reloads the page;
     assert.deepEqual(sent.at(-1), { email: 'sam@x.org', code: 'ABCD-2345', password: 'new password', fresh: false });
   } finally { await browser.close(); await P.stop(); }
 });

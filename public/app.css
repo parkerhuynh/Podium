@@ -1805,15 +1805,20 @@ html:not(.navtop) .nav{overflow-y:auto;scrollbar-width:thin}
 html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin:12px 0 -16px;padding-inline:16px!important;padding:8px 0 16px;background:inherit;z-index:1}
 /* 4.1: the account screen (public/workspaces.js) */
 .terms-gate.acctgate{z-index:1200}
-.acctcard{gap:10px}
+.acctcard{gap:10px;max-height:calc(100vh / var(--z,1) - 40px);overflow-y:auto}
+.acctcard>img{justify-self:center}.acctcard>.lbl,.acctcard>h2,.acctcard>.note{text-align:center}
+.acctcard>.actions{display:grid}
+html:is([data-ui=modern],[data-ui=soft]) .acctcard{border-radius:14px}
+.acctcard a{color:var(--accent,#1a73e8)}
+@media (max-height:820px){.acctcard{gap:7px;padding-top:18px;padding-bottom:18px}.acctcard>img{width:44px;height:44px}.acctcard input{padding-top:7px;padding-bottom:7px}}
 .acctcard label{display:grid;gap:4px}
 .acctcard input{width:100%}
 .acctcard .acctseg{display:flex}.acctcard .acctseg button{flex:1}
 .acctcard .acctg{display:flex;align-items:center;justify-content:center;gap:10px;width:100%}
 .acctcard .acctg .ic{width:18px;height:18px}
-.acctcard .acctor{display:flex;align-items:center;gap:10px;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.6}
+.acctcard .acctor{display:flex;align-items:center;gap:10px;font-size:12px;opacity:.6}
 .acctcard .acctor::before,.acctcard .acctor::after{content:"";flex:1;border-top:1px solid currentColor;opacity:.4}
-.acctcard .accterr{min-height:1.2em;font-size:13px;color:var(--red,#d33)}
+.acctcard .accterr{min-height:1.2em;font-size:13px;text-align:center;color:var(--red,#d33)}
 .acctcard .accterr:empty{min-height:0}
 .acctcard .note{font-size:12.5px}
 .acctcard label[hidden]{display:none}
