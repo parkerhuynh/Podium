@@ -33,9 +33,9 @@ test('the judges’ link opens straight on the page, and a whole round works fro
   // flow: Enter goes down, Tab goes across, and an argument the 1NC skipped is dropped once the 1NC has spoken
   await page.click('[data-jgc="0:0"]');
   await page.keyboard.type('Econ decline now'); await page.keyboard.press('Enter');
-  await page.keyboard.type('Plan solves'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Home'); await page.keyboard.press('ArrowUp');
+  await page.keyboard.type('Harms solved'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Home'); await page.keyboard.press('ArrowUp');
   await page.click('[data-jgc="0:0"]'); await page.keyboard.press('Tab'); await page.keyboard.type('No link <b>');
-  assert.deepEqual(await page.evaluate(() => S.judged[0].sheets[0].cells), { '0:0': 'Econ decline now', '1:0': 'Plan solves', '0:1': 'No link <b>' });
+  assert.deepEqual(await page.evaluate(() => S.judged[0].sheets[0].cells), { '0:0': 'Econ decline now', '1:0': 'Harms solved', '0:1': 'No link <b>' });
   // Enter on the last line makes more lines
   const lines = await page.locator('.jggrid tbody tr').count();
   await page.click(`[data-jgc="${lines - 1}:0"]`); await page.keyboard.type('Last'); await page.keyboard.press('Enter');
@@ -66,7 +66,7 @@ test('the judges’ link opens straight on the page, and a whole round works fro
 
   // the last speech's Next opens the ballot
   for (let i = 0; i < 8; i++) await page.click('[data-jgt=next]');
-  assert.match(await page.textContent('.jgballot'), /Plan solves/);
+  assert.match(await page.textContent('.jgballot'), /Harms solved/);
   await page.click('[data-seg=jgwin] [data-v=N]');
   for (const [i, p] of [[0, '29'], [1, '29.5'], [2, '28'], [3, '99']]) { await page.fill(`[data-jgpts="${i}"]`, p); await page.keyboard.press('Tab'); }
   assert.equal(await page.inputValue('[data-jgpts="3"]'), '30', 'points stay between 20 and 30');
