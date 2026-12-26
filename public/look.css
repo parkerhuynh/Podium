@@ -7,10 +7,10 @@
 html:is([data-ui=modern],[data-ui=soft]) .stats{border:0;gap:12px}
 html:is([data-ui=modern],[data-ui=soft]) .stats .stat{margin:0}
 
-/* Engine: same title icon and underline as every other page */
-html.pgcolor #v-engine.on .egmain > .vh h1{display:flex;align-items:center;gap:12px;position:relative;text-decoration:underline 3px var(--pc);text-underline-offset:10px;text-decoration-skip-ink:none;padding-bottom:14px;margin-bottom:-8px}
-html.pgcolor #v-engine.on .egmain > .vh h1::before{content:"";flex:none;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--pc) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--pc) 35%,transparent)}
-html.pgcolor #v-engine.on .egmain > .vh h1::after{content:"";position:absolute;width:18px;height:18px;margin-left:8px;background:var(--pc);-webkit-mask:var(--pgicon) center/contain no-repeat;mask:var(--pgicon) center/contain no-repeat}
+/* Engine and Notes: same title icon and underline as every other page */
+html.pgcolor #v-engine.on .egmain > .vh h1,html.pgcolor #v-notes.on .nthead h1{display:flex;align-items:center;gap:12px;position:relative;text-decoration:underline 3px var(--pc);text-underline-offset:10px;text-decoration-skip-ink:none;padding-bottom:14px;margin-bottom:-8px}
+html.pgcolor #v-engine.on .egmain > .vh h1::before,html.pgcolor #v-notes.on .nthead h1::before{content:"";flex:none;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--pc) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--pc) 35%,transparent)}
+html.pgcolor #v-engine.on .egmain > .vh h1::after,html.pgcolor #v-notes.on .nthead h1::after{content:"";position:absolute;width:18px;height:18px;margin-left:8px;background:var(--pc);-webkit-mask:var(--pgicon) center/contain no-repeat;mask:var(--pgicon) center/contain no-repeat}
 /* Engine starter buttons fit on one row instead of leaving one alone underneath */
 .egempty{max-width:680px}.egempty>p{max-width:520px;margin-inline:auto}
 
@@ -146,3 +146,13 @@ html:is([data-ui=classic],[data-ui=terminal],:not([data-ui])) :is(.askbox,.askbo
 /* due dates on file checklists match the boxes beside them */
 html:is([data-ui=modern],[data-ui=soft]) :is(#fcDue,.fcwho input[type=date]){border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);border-radius:8px;font-family:inherit}
 #v-squad .sqtab+.actions{margin-top:10px}
+
+/* Find anything (Ctrl+K): the soft highlight and app font, like every other list */
+html:is([data-ui=modern],[data-ui=soft]):not(.future) .cmdki.on{background:var(--accent-bg);color:var(--fg)}
+html:is([data-ui=modern],[data-ui=soft]) .cmdki .tag{font-family:var(--sans);letter-spacing:0;text-transform:none}
+/* Speaking card: the two weeks as soft squares, not dashed outlines */
+html:is([data-ui=modern],[data-ui=soft]) .pkdays i{border:0;border-radius:3px;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+html:is([data-ui=modern],[data-ui=soft]) .pkdays i.some{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+html:is([data-ui=modern],[data-ui=soft]) .pkdays i.on{background:var(--accent)}
+html:is([data-ui=modern],[data-ui=soft]) .pkdays i.td{outline:2px solid var(--accent)}
+html:is([data-ui=modern],[data-ui=soft]) .pkdays i.fut{opacity:.5}

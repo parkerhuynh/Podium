@@ -1808,6 +1808,8 @@ html:not(.navtop) .nav{overflow-y:auto;scrollbar-width:thin}
 html:not(.navtop) .nav .navfoot{position:sticky;bottom:-16px;margin:12px 0 -16px;padding-inline:16px!important;padding:8px 0 16px;background:inherit;z-index:1}
 /* 4.1: the account screen (public/workspaces.js) */
 .terms-gate.acctgate{z-index:1200}
+.acctcard>img,.acctcard>.lbl,.acctcard>h2,.acctcard>h2+.note{justify-self:center;text-align:center}
+.acctcard .actions .btn{width:100%}
 .acctcard{gap:10px}
 .acctcard label{display:grid;gap:4px}
 .acctcard input{width:100%}
