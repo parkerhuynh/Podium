@@ -94,3 +94,13 @@
   .tnuptable td{border:0;padding:0 8px;overflow-wrap:anywhere}.tnuptable td:nth-child(2){order:-1}.tnuptable td:empty{display:none}
   .upgrid,.calhead{grid-template-columns:repeat(7,minmax(0,1fr))}
 }
+
+/* phone layout slips: chart note over the Bars/Circle switch, Engine setup crowding the chat, cut-off task names,
+   the Docs side-pane button over the zoom, the map search floating on its own */
+@media (max-width:700px){
+  .chartempty{inset:auto 0 30px}
+  .egsetup{max-height:calc(36dvh / var(--z,1))}
+  .t-title{white-space:normal}
+  #v-cut .cxstatus:has(.cxbartog){padding-left:72px}
+  .maptools #mapSearch{width:100%}
+}
