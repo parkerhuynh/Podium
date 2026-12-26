@@ -1815,6 +1815,7 @@ html:is([data-ui=modern],[data-ui=soft]) .acctcard{border-radius:14px}
 .acctcard .acctor::before,.acctcard .acctor::after{content:"";flex:1;border-top:1px solid currentColor;opacity:.4}
 .acctcard .accterr{min-height:1.2em;font-size:13px;text-align:center;color:var(--red,#d33)}
 .acctcard .accterr:empty{min-height:0}
+.acctcard .accterr.wait{color:inherit;opacity:.7}
 .acctcard .note{font-size:12.5px}
 .acctcard label[hidden]{display:none}
 .acctcard .acctfresh{display:flex;align-items:flex-start;gap:8px;font-size:12.5px}.acctcard .acctfresh input{width:auto;margin-top:2px}

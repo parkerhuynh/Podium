@@ -66,6 +66,7 @@ async function auth(req, env, u) {
   const cb = u.origin + '/auth/callback', n = u.searchParams.get('n') || u.searchParams.get('state') || '';
   if (u.pathname === '/auth/password') return password(req, accounts);
   if (u.pathname === '/auth/reset') return reset(req, env, accounts);
+  if (u.pathname === '/auth/setpw') return setpw(req, accounts);
   if (u.pathname === '/auth/poll') {
     const r = NONCE.test(n) ? await accounts().take(n) : null;
     return new Response(JSON.stringify(r || { wait: true }), { headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' } });
@@ -163,10 +164,19 @@ async function reset(req, env, accounts) {
   const r = await accounts().resetStart(email);
   if (r.error) return json({ error: r.error, err: r.err }, r.status);
   try {
-    const m = resetMail(email, `${r.code.slice(0, 4)}-${r.code.slice(4)}`, r.made);
-    await sendMail(env, email, 'Your Podium password reset code', m.text, m.html);
+    const m = resetMail(email, `${r.code.slice(0, 4)}-${r.code.slice(4)}`, r.made, r.first);
+    await sendMail(env, email, r.first ? 'Your Podium password code' : 'Your Podium password reset code', m.text, m.html);
   } catch (e) { console.error(e && e.message); return json({ error: 'The email couldn’t be sent. Try again in a few minutes.', err: 'SIGN-11' }, 502); }
   return json({ sent: true });
+}
+/* POST /auth/setpw {code} says whether this account has a password: {has}. With {password} too, an account made with
+   Google that has none gets one. The code is the account's sync code, which only a signed-in device has. */
+async function setpw(req, accounts) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  const b = await req.json().catch(() => null) || {}, pw = b.password === undefined ? undefined : String(b.password);
+  if (pw !== undefined && (pw.length < 8 || pw.length > 200)) return json({ error: 'Passwords need at least 8 characters.' }, 400);
+  return json(await accounts().setPw(String(b.code || ''), pw));
 }
 async function pwHash(pw, salt) {
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
@@ -186,7 +196,7 @@ export class Accounts extends DurableObject {
   }
   async pwSignUp(email, pw, name) {
     if (this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) return { error: 'There’s already an account with this email. Choose Sign in instead.', err: 'SIGN-3', status: 409 };
-    if (this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length) return { error: 'This email already signs in with Google. Use Continue with Google, or set a password with “Forgot or never set a password?” under Sign in.', err: 'SIGN-4', status: 409 };
+    if (this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length) return { error: 'This email already signs in with Google. Use Continue with Google.', err: 'SIGN-4', status: 409 };
     const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await pwHash(pw, salt), now = Date.now(), code = newCode();
     this.sql.exec('INSERT INTO pw (email, salt, hash) VALUES (?, ?, ?)', email, salt, hash);
     this.sql.exec('INSERT OR REPLACE INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', 'pw:' + email, email, name, code, now, now);
@@ -194,6 +204,7 @@ export class Accounts extends DurableObject {
   }
   async pwSignIn(email, pw) {
     const row = this.sql.exec('SELECT salt, hash, fails, locked FROM pw WHERE email = ?', email).toArray()[0];
+    if (!row && this.googleUser(email)) return { error: 'This account doesn’t have a password yet. Use Continue with Google, or “Forgot your password?” to make one.', err: 'SIGN-13', status: 409 };
     const now = Date.now();
     if (row && row.locked > now) return { error: 'Too many wrong passwords. Wait 15 minutes and try again.', err: 'SIGN-2', status: 429 };
     // hash even when there's no such account, so the answer takes the same time either way
@@ -219,20 +230,31 @@ export class Accounts extends DurableObject {
     if (old && now - old.at < 60000) return { error: 'Too many tries. Wait a minute and try again.', err: 'SIGN-10', status: 429 };
     if ((old && old.n >= 5) || this.sql.exec('SELECT SUM(n) AS n FROM resets').one().n >= 400) return { error: 'Podium can’t send more reset emails today. Try again tomorrow.', err: 'SIGN-12', status: 429 };
     this.sql.exec('INSERT INTO resets (email, hash, at, n, since) VALUES (?, ?, ?, 1, ?) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, at = excluded.at, n = n + 1', email, hash, now, now);
-    return { code, made: u.made };
+    return { code, made: u.made, first: !this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length };
   }
   googleUser(email) { return this.sql.exec("SELECT name, code, made FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%' ORDER BY seen DESC", email).toArray()[0]; }
+  // a Google account's first password: the same sync code, so it's the same Podium
+  addPw(email, salt, hash, g) {
+    this.sql.exec('INSERT OR REPLACE INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', 'pw:' + email, email, g.name, g.code, g.made, Date.now());
+    this.sql.exec('INSERT OR REPLACE INTO pw (email, salt, hash) VALUES (?, ?, ?)', email, salt, hash);
+  }
+  async setPw(code, pw) {
+    const g = this.sql.exec("SELECT email, name, code, made FROM users WHERE code = ? AND sub NOT LIKE 'pw:%'", code).toArray()[0];
+    const email = g && String(g.email).toLowerCase(), has = () => !g || !email || this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length > 0;
+    if (has()) return { has: true };
+    if (pw === undefined) return { has: false };
+    const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await pwHash(pw, salt);
+    if (!has()) this.addPw(email, salt, hash, g); // one could have been made while this one was being scrambled
+    return { has: true };
+  }
   async resetFinish(email, code, pw, fresh) {
     const hash = await sha(email + ' ' + code), now = Date.now();
     // used up in the same step as it's checked, so it can't work twice; the row stays to keep counting emails
     if (!this.sql.exec("UPDATE resets SET hash = '' WHERE email = ? AND hash = ? AND at > ? RETURNING email", email, hash, now - RESET_MS).toArray().length) return { error: 'That code is wrong or has run out. Check it, or get a new one.', err: 'SIGN-9', status: 401 };
     const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
     const hashed = await pwHash(pw, salt);
-    if (!this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) { // first password on a Google account: same sync code, so it's the same Podium
-      const g = this.googleUser(email);
-      this.sql.exec('INSERT OR REPLACE INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', 'pw:' + email, email, g.name, g.code, g.made, now);
-      this.sql.exec('INSERT INTO pw (email, salt, hash) VALUES (?, ?, ?)', email, salt, hashed);
-    } else this.sql.exec('UPDATE pw SET salt = ?, hash = ?, fails = 0, locked = 0 WHERE email = ?', salt, hashed, email);
+    if (!this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) this.addPw(email, salt, hashed, this.googleUser(email));
+    else this.sql.exec('UPDATE pw SET salt = ?, hash = ?, fails = 0, locked = 0 WHERE email = ?', salt, hashed, email);
     // every way into this account moves to the new code, or Google sign-in would still open the old one
     if (fresh) this.sql.exec('UPDATE users SET code = ? WHERE code = (SELECT code FROM users WHERE sub = ?)', newCode(), 'pw:' + email);
     this.sql.exec('UPDATE users SET seen = ? WHERE sub = ?', now, 'pw:' + email);

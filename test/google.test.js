@@ -42,11 +42,12 @@ test.before(async () => {
 test.after(async () => { if (browser) await browser.close(); if (P) await P.stop(); if (cloud) { cloud.closeAllConnections(); cloud.close(); } });
 
 const ready = page => page.waitForFunction(() => typeof acctGate === 'function' && typeof BASE !== 'undefined' && BASE && S.settings, null, { timeout: 15000 });
-async function open(settings = {}) {
+async function open(settings = {}, desktop) {
   await P.req('PUT', '/api/state?force', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', cloudUrl: base, ...settings } });
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext(desktop ? { userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/140 Electron/45.7.0 Safari/537.36' } : {});
   await ctx.route(u => !u.href.startsWith(P.base) && !u.href.startsWith(base), r => r.abort());
-  await ctx.addInitScript(() => { window.open = u => { (window.OPENED = window.OPENED || []).push(u); return {}; }; });
+  // the desktop app sends the page to your own browser and window.open answers null
+  await ctx.addInitScript(desktop => { window.open = u => { (window.OPENED = window.OPENED || []).push(u); return desktop ? null : {}; }; }, !!desktop);
   const page = await ctx.newPage(); await page.goto(P.home()); await ready(page);
   return { ctx, page };
 }
@@ -67,6 +68,11 @@ const signedIn = async email => {
 };
 
 test('Google sign-in finishes', { skip }, async t => {
+  await t.test('in the desktop app, where window.open answers nothing', async () => { const { ctx, page } = await open({}, true); await finish(await press(page)); await signedIn('sam@x.org'); await ctx.close(); });
+  await t.test('asking Podium Cloud keeps failing: the sign-in screen says so', async () => {
+    const { ctx, page } = await open({}, true); await ctx.route('**/auth/poll**', r => r.abort()); await press(page);
+    await page.waitForFunction(() => /NET-|CLOUD-/.test(document.querySelector('#acctGate .accterr').textContent), null, { timeout: 20000 }); await ctx.close();
+  });
   await t.test('the plain way', async () => { const { ctx, page } = await open(); await finish(await press(page)); await signedIn('sam@x.org'); await ctx.close(); });
   await t.test('the button was pressed twice and the first tab finished', async () => { const { ctx, page } = await open(); const a = await press(page); await press(page); await finish(a); await signedIn('sam@x.org'); await ctx.close(); });
   await t.test('Podium loaded again while you were in the other tab', async () => { const { ctx, page } = await open(); const a = await press(page); await page.reload(); await ready(page); await finish(a); await signedIn('sam@x.org'); await ctx.close(); });

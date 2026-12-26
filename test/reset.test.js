@@ -107,6 +107,23 @@ test('a Google account can set a password, and both ways in open the same Podium
   assert.deepEqual([r.status, r.code, r.name], [200, google, 'Gee']);
   assert.equal((await c.into('g@x.org', 'new password')).code, google);
 });
+test('signing in by password on a Google account with none says so', { skip }, async () => {
+  const c = cloud(); c.box.signIn('n1', 'google1', 'g@x.org', 'Gee');
+  assert.equal((await c.into('g@x.org', 'some password')).err, 'SIGN-13');
+  gmail.log = []; await c.post('reset', { email: 'g@x.org' });
+  assert.match(mail(), /make a password/); assert.doesNotMatch(mail() + mail('html'), /Someone else made|stays the same/);
+});
+test('a signed-in Google account can make a password, once', { skip }, async () => {
+  const c = cloud(); c.box.signIn('n1', 'google1', 'g@x.org', 'Gee');
+  const code = c.box.take('n1').code, set = body => c.post('setpw', body);
+  assert.deepEqual(await set({ code }), { status: 200, has: false });
+  assert.equal((await set({ code, password: 'short' })).status, 400);
+  assert.deepEqual(await set({ code, password: 'new password' }), { status: 200, has: true });
+  assert.equal((await c.into('g@x.org', 'new password')).code, code);
+  await set({ code, password: 'another password' });
+  assert.equal((await c.into('g@x.org', 'new password')).code, code, 'it never replaces a password');
+  assert.deepEqual(await set({ code: 'NOTACODE', password: 'new password' }), { status: 200, has: true });
+});
 test('starting a Google account empty moves Google sign-in too', { skip }, async () => {
   const c = cloud(); c.box.signIn('n1', 'google1', 'g@x.org', 'Gee');
   const old = c.box.take('n1').code; gmail.log = [];
@@ -166,5 +183,35 @@ test('the sign-in screen: ask for a code, set a new password, signed in', { skip
     await page.fill('#acctGate [name=code]', 'ABCD-2345'); await page.click('#acctGate [type=submit]');
     await page.waitForFunction(() => typeof S === 'object' && S.settings.account && S.settings.account.email === 'sam@x.org') // signing in reloads the page;
     assert.deepEqual(sent.at(-1), { email: 'sam@x.org', code: 'ABCD-2345', password: 'new password', fresh: false });
+  } finally { await browser.close(); await P.stop(); }
+});
+
+test('the app asks for a password: after Google, and when signing in without one', { skip: !chromium && 'Playwright isn’t installed' }, async () => {
+  const P = await startPodium(), browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+  try {
+    await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test', cloudUrl: 'https://cloud.test', account: { email: 'g@x.org', name: 'Gee', code: 'A'.repeat(20) } } });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), sent = [];
+    await ctx.route(url => !url.href.startsWith(P.base), r => r.abort());
+    const head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
+    await ctx.route('https://cloud.test/auth/*', r => {
+      if (r.request().method() !== 'POST') return r.fulfill({ status: 204, headers: head });
+      const what = r.request().url().split('/').pop(), b = r.request().postDataJSON(); sent.push([what, b]);
+      const [status, body] = what === 'setpw' ? [200, { has: !!b.password }] : what === 'password' ? [409, { err: 'SIGN-13' }] : [200, { sent: true }];
+      return r.fulfill({ status, contentType: 'application/json', headers: head, body: JSON.stringify(body) });
+    });
+    const page = await ctx.newPage(); await page.goto(P.home());
+    await page.waitForFunction(() => typeof acctAskPw === 'function' && typeof S === 'object' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
+    await page.waitForTimeout(1500); await page.keyboard.press('Escape'); // What's new
+    const shot = n => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, n + '.png') });
+    await page.evaluate(() => acctAskPw());
+    await page.fill('#acctGate [name=password]', 'new password'); await page.fill('#acctGate [name=password2]', 'new password'); await shot('new-password');
+    await page.click('#acctGate [type=submit]');
+    await page.waitForFunction(() => !document.querySelector('#acctGate') && S.settings.account.pw === true);
+    assert.deepEqual(sent.at(-1), ['setpw', { code: 'A'.repeat(20), password: 'new password' }]);
+    await page.evaluate(() => { delete S.settings.account; acctGate('signin'); });
+    await page.fill('#acctGate [name=email]', 'g@x.org'); await page.fill('#acctGate [name=password]', 'whatever1'); await page.click('#acctGate [type=submit]');
+    await page.waitForSelector('#acctGate [name=code]');
+    assert.equal(await page.textContent('#acctH'), 'Create a password'); assert.equal(await page.$('#acctGate [name=fresh]'), null); await shot('create-code');
+    assert.deepEqual(sent.at(-1), ['reset', { email: 'g@x.org' }]);
   } finally { await browser.close(); await P.stop(); }
 });
