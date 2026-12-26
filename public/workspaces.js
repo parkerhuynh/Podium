@@ -421,10 +421,15 @@ async function wsFirstOpen(start) {
    Forgot password: /auth/reset emails a code, then takes the code with a new password and signs in.
    The account screen shows on every start until you're signed in; if Podium Cloud can't be reached it lets you
    carry on offline and asks again next time. */
-let acctWait = null;
+// asks: every Google sign-in started in the last 20 minutes ({n, at}), kept in localStorage too, so it still finishes
+// if the button was pressed twice or Podium loaded again (phones do that) while you were in the other tab.
+const ACCT_ASKS = 'podium-google-asks', ACCT_MS = 20 * 60000;
+let acctWait = null, acctAsks = [];
+const acctAsksSet = a => { acctAsks = a; try { if (a.length) localStorage.setItem(ACCT_ASKS, JSON.stringify(a)); else localStorage.removeItem(ACCT_ASKS); } catch { } };
 const GOOGLE_G = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="#4285F4" stroke="none" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" stroke="none" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" stroke="none" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" stroke="none" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>`;
 async function acctDone(r) {
   if (!r || !r.code) return false;
+  clearInterval(acctWait); acctAsksSet([]);
   const last = S.settings.lastAccount;
   // someone else's data may still be here after they signed out: don't fold it into a new account without asking
   if (last && last !== r.email && !await pdAsk(`Add ${last}’s data to this account?`, { body: `This device still has Podium data from ${last}. Signing in as ${r.email} adds that data to ${r.email}’s Podium too.`, ok: 'Sign in and add it' })) return false;
@@ -444,13 +449,26 @@ async function acctSignIn() {
   const n = cHex(cRand(24)), w = window.open(`${cloudUrl()}/auth/start?n=${n}`, '_blank');
   if (!w && !window.podium) return toast(perr('SIGN-5'), 7000);
   toast('Finish signing in with Google in the window that opened.', 8000);
-  clearInterval(acctWait); const t0 = Date.now();
+  acctAsksSet([...acctAsks, { n, at: Date.now() }]); acctListen();
+}
+function acctListen() {
+  clearInterval(acctWait);
   acctWait = setInterval(async () => {
-    if (Date.now() - t0 > 10 * 60 * 1000) { clearInterval(acctWait); return toast(perr('SIGN-6'), 8000); }
-    let r; try { r = await (await fetch(`${cloudUrl()}/auth/poll?n=${n}`, { cache: 'no-store' })).json(); } catch { return; }
-    if (!r || !r.code) return;
-    clearInterval(acctWait); acctDone(r);
+    if (S.settings.account) { clearInterval(acctWait); return acctAsksSet([]); } // signed in some other way, or in another window
+    const live = acctAsks.filter(a => Date.now() - a.at < ACCT_MS);
+    if (live.length < acctAsks.length) acctAsksSet(live);
+    if (!live.length) { clearInterval(acctWait); return toast(perr('SIGN-6'), 8000); }
+    for (const a of live) {
+      let r; try { r = await (await fetch(`${cloudUrl()}/auth/poll?n=${a.n}`, { cache: 'no-store' })).json(); } catch { continue; }
+      if (r && r.code && acctAsks.includes(a)) return acctDone(r); // not in the list any more: an earlier answer already signed in
+    }
   }, 2000);
+}
+// Podium loaded again in the middle of a Google sign-in: keep asking
+function acctResume() {
+  if (S.settings.account || window.PX_GUEST) return;
+  try { acctAsks = JSON.parse(localStorage.getItem(ACCT_ASKS) || '[]').filter(a => Date.now() - a.at < ACCT_MS); } catch { }
+  if (acctAsks.length) acctListen();
 }
 // mode 'signup' | 'signin'. Answers the account, or { error }.
 const acctPassword = (mode, email, password, name) => acctPost('password', { mode, email, password, name });
@@ -800,7 +818,7 @@ if (typeof cutCheckDo === 'function') { const cc0 = cutCheckDo; cutCheckDo = fun
   const id = wsCur();
   if (id && !wsRec(id)) return wsSwitch('');
   if (!cloudUrl()) await cloudFind(); else cloudFind(); // a workspace you left: back to your own
-  acctGateSoon();
+  acctResume(); acctGateSoon();
   try { if (sessionStorage.getItem('pd-acct-new')) { sessionStorage.removeItem('pd-acct-new'); if (!S.settings.tourDone && typeof onboardNext === 'function') setTimeout(onboardNext, 900); } } catch { }
   if (id) await wsOpen(wsRec(id));
   else if (S.settings.account && S.settings.account.code) await wsOpen({ id: '', name: 'Personal', code: S.settings.account.code, personal: true });
