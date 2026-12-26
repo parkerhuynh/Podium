@@ -697,19 +697,17 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .mffdrop.on{border-color:var(--accent);background:var(--accent-bg);opacity:1}
 
 /* ---------- flow: several responses to one argument ---------- */
-/* They read as one block: a shared tint, no lines between them, and a bar down the left side with rounded ends. */
-.fgrid td.fcell.grp{background-image:linear-gradient(color-mix(in srgb,var(--accent) 8%,transparent),color-mix(in srgb,var(--accent) 8%,transparent))}
-.fgrid td.fcell.g-top,.fgrid td.fcell.g-mid{border-bottom-color:transparent}
-.fgrid td.grp::before{content:'';position:absolute;z-index:1;left:3px;top:0;bottom:-2px;width:3px;background:var(--accent);pointer-events:none}
-.fgrid td.g-top::before{top:5px;border-radius:3px 3px 0 0}
-.fgrid td.g-end::before{bottom:5px;border-radius:0 0 3px 3px}
-.fgrid td.grp .ct,.fgrid td.grp .bd{padding-left:14px}
-
+/* A thin bar down the left side, only for responses you linked. */
+.fgrid td.grp::before{content:'';position:absolute;z-index:1;left:2px;top:0;bottom:-1px;width:2px;background:var(--accent);opacity:.7;pointer-events:none}
+.fgrid td.g-top::before{top:4px}
+.fgrid td.g-end::before{bottom:4px}
+.fgrid td.g-top,.fgrid td.g-mid{border-bottom-color:transparent}
 /* ---------- flow: numbered arguments ---------- */
-.fgrid td.num::after{content:attr(data-num);position:absolute;left:6px;top:5px;font:600 10.5px/1.4 var(--mono);color:color-mix(in srgb,var(--fg) 60%,transparent);pointer-events:none}
-.fgrid td.num.grp::after{left:10px;color:var(--accent)}
-.fgrid td.num .ct,.fgrid td.num .bd{padding-left:30px}
-.fgrid td.num.grp .ct,.fgrid td.num.grp .bd{padding-left:34px}
+/* The number sits in its own gutter inside the box. #v-flow so a Flow style's padding can't pull the text over it. */
+#v-flow .fgrid td.fcell .ct{position:relative}
+#v-flow .fgrid td.fcell.grp .ct,#v-flow .fgrid td.fcell.grp .bd{padding-left:11px}
+#v-flow .fgrid td.fcell.num .ct,#v-flow .fgrid td.fcell.num .bd{padding-left:34px}
+#v-flow .fgrid td.fcell .ct[data-num]::before{content:attr(data-num);position:absolute;left:5px;width:23px;text-align:right;font:500 .78em/1.8 var(--mono);opacity:.45;pointer-events:none}
 .ftools .tb.on,.ftools .tb.on:hover{background:var(--fg);color:var(--bg);opacity:1}
 .tbnum{font:600 11px var(--mono);letter-spacing:0}
 /* speech bar: everything on one centered row */
@@ -1532,7 +1530,6 @@ html.ftophide body:not(.touring) #v-flow .ftop{display:none} /* Flow settings â†
 .fmenul .fmsep{padding:6px 10px 2px;font-size:10px;opacity:.6;border-top:1px solid color-mix(in srgb,var(--fg) 15%,transparent);margin-top:4px}
 .cxnotes{display:flex;flex-direction:column;gap:4px;margin:6px 0}.cxnotes textarea{font:13px/1.4 var(--ffont,inherit);border:1px solid var(--fg);padding:6px 8px;background:var(--bg);color:var(--fg);resize:vertical}
 .stab .sby{font:9.5px var(--mono);opacity:.7;margin-left:6px;padding:0 4px;border:1px solid currentColor;border-radius:3px}
-.fgrid .bd .bans{color:var(--accent);font-weight:600}
 .blklist{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}.blkpick{width:100%;display:flex!important;flex-direction:column;align-items:flex-start;gap:2px;text-transform:none;letter-spacing:0;text-align:left;font:13px var(--sans,inherit)}.blkpick .note{margin:0;font-size:11px}
 .besidepane{width:min(32%,460px);flex:none;overflow:auto;border:1px solid var(--fg);padding:8px 10px;font-size:12px}
 .besidepane .bshead{display:flex;align-items:center;gap:10px;margin-bottom:6px}.besidepane .bshead .lbl{flex:1}

@@ -53,3 +53,44 @@ for (const [what, leave] of [
     assert.deepEqual(errs, []);
   });
 }
+
+test('lines typed one after another don’t group; ⌘/Ctrl+Enter responses do', { skip }, async () => {
+  const { ctx, page, errs } = await openFlow();
+  await page.evaluate(() => { const s = fsel(); Object.assign(s, { ar: 1, br: 1, ac: 1, bc: 1 }); gridEl().focus(); });
+  for (const t of ['one', 'two', 'three']) { await page.keyboard.type(t); await page.keyboard.press('Enter'); }
+  const grouped = () => page.locator('#v-flow td.grp').count();
+  assert.equal(await grouped(), 0);
+  await page.evaluate(() => { const s = fsel(); Object.assign(s, { ar: 0, br: 0, ac: 1, bc: 1 }); gridEl().focus(); });
+  await page.keyboard.type('answer');
+  await page.keyboard.press('Control+Enter');
+  await page.keyboard.type('another answer');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  assert.equal(await grouped(), 2);
+  const col = await page.evaluate(() => [0, 1, 2, 3, 4].map(r => curSheet(curFlow()).cells[r + ':1'] || ''));
+  await ctx.close();
+  assert.deepEqual(col, ['answer', 'another answer', '', 'one', 'two']);
+  assert.deepEqual(errs, []);
+});
+
+test('a 1NC doc: each off-case gets a sheet, case answers go on the advantage, analytics are kept', { skip }, async () => {
+  const { ctx, page, errs } = await openFlow();
+  const r = await page.evaluate(() => {
+    const p = (text, level = 0, more) => ({ text, level, allBold: false, lead: '', ...more });
+    const items = docArgs([
+      p('1NC', 1), p('Off', 2), p('1NC---T', 3), p('Interpretation: metering is not regulation', 4), p('Smith 24, professor', 0, { lead: 'Smith 24' }), p('card words', 0, { cut: true }),
+      p('No ground for the neg'), p('OFF---Spending DA', 3), p('Spending is capped now', 4), p('their link is new'),
+      p('Case', 2), p('AT: Adv one', 3), p('No solvency: pilots fail', 4),
+    ]);
+    const f = curFlow(); f.sheets[0].name = 'Advantage 1: one'; f.sheets.push(newSheet('DA---Spending', 'N'));
+    flowDoc(f, items, 1, true, true);
+    return Object.fromEntries(f.sheets.map(s => [s.name, Object.keys(s.cells).filter(k => k.endsWith(':1')).map(k => s.cells[k])]));
+  });
+  const aff = await page.evaluate(() => docPositions(docArgs([{ text: '1AC', level: 1 }, { text: 'Plan', level: 3 }, { text: 'Meter every well', level: 4 }, { text: 'Advantage 1---Water', level: 3 }, { text: 'Aquifers drain', level: 4 }]), true).map(p => [p.name, p.boxes.map(b => b.text)]));
+  await ctx.close();
+  assert.deepEqual(r.T, ['Interpretation: metering is not regulation — Smith 24', 'No ground for the neg']);
+  assert.deepEqual(r['DA---Spending'], ['Spending is capped now', 'their link is new']);
+  assert.deepEqual(r['Advantage 1: one'], ['No solvency: pilots fail']);
+  assert.deepEqual(aff, [['Advantage 1---Water', ['Aquifers drain']]]);
+  assert.deepEqual(errs, []);
+});
