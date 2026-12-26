@@ -514,7 +514,7 @@ function acctGate(mode) {
       <div class="actions"><button class="btn solid" type="submit">${up ? 'Make my account' : 'Sign in'}</button></div>
       ${up ? '' : '<p class="note"><button type="button" class="link" data-am="forgot">Forgot your password?</button></p>'}
       ${offline ? '<p class="note acctoff">Podium can’t reach Podium Cloud right now. <button type="button" class="link" data-aa="retry">Try again</button> · <button type="button" class="link" data-aa="offline">Use Podium offline for now</button> (it asks again next time).</p>' : ''}
-      <p class="note">By making an account you agree to the <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+      <p class="note">By ${up ? 'making an account' : 'signing in'} you agree to the <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
     </form>`;
     setTimeout(() => !box.contains(document.activeElement) && (box.querySelector(up ? '[name=name]' : S.settings.lastAccount ? '[name=password]' : '[name=email]') || box.querySelector('input'))?.focus(), 30);
   };
