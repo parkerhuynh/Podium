@@ -489,6 +489,7 @@ function acctGate(mode) {
       <button type="button" class="btn acctg" data-aa="google">${GOOGLE_G}<span>Continue with Google</span></button>
       <div class="acctor"><span>or with email</span></div>
       ${up ? '<label><span class="lbl">Name</span><input name="name" autocomplete="name" maxlength="80" placeholder="Your name"></label>' : ''}
+      ${up ? mtFieldHTML() : ''}
       <label><span class="lbl">Email</span><input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" value="${esc(up ? '' : typed)}"></label>
       <label><span class="lbl">Password</span><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8" maxlength="200" placeholder="${up ? 'At least 8 characters' : ''}"></label>
       ${up ? '<label><span class="lbl">Password again</span><input name="password2" type="password" autocomplete="new-password" required maxlength="200"></label>' : ''}
@@ -540,7 +541,7 @@ function acctGate(mode) {
     const m = e.target.closest('[data-am]')?.dataset.am, a = e.target.closest('[data-aa]')?.dataset.aa;
     if (m && m !== mode) { if (box.querySelector('[name=email]').value) typed = box.querySelector('[name=email]').value.trim(); mode = m; sentTo = ''; paint(); }
     if (a === 'recode') { typed = sentTo; sentTo = ''; paint(); }
-    if (a === 'google') acctSignIn();
+    if (a === 'google') { mtKeep(box.querySelector('[name=team]')?.value); acctSignIn(); }
     if (a === 'retry') cloudFind().then(() => { offline = !cloudUrl(); paint(); if (offline) err('Still can’t reach Podium Cloud.'); });
     if (a === 'offline') { try { sessionStorage.setItem('pd-acct-later', '1'); } catch { } box.remove(); }
   });
@@ -554,13 +555,14 @@ function acctGate(mode) {
     const btn = $('[type=submit]', f); btn.disabled = true; err(mode === 'signup' ? 'Making your account…' : 'Signing in…');
     const r = await acctPassword(mode, email, pw, mode === 'signup' ? f.name.value.trim() : '');
     btn.disabled = false;
-    if (r && r.code) { if (!await acctDone(r)) err(''); return; }
+    if (r && r.code) { mtKeep(f.team?.value); if (!await acctDone(r)) err(''); return; }
     if (r && r.offline && !offline) { offline = true; const em = email; paint(); box.querySelector('[name=email]').value = em; }
     err((r && r.error) || 'Something went wrong. Try again.');
   });
   box.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); }, true);
   paint();
   document.body.appendChild(box);
+  mtSuggest();
 }
 // Shown once nothing else is on screen (the first-launch intro, look picker, beta notice and terms come first).
 async function acctGateSoon() {
