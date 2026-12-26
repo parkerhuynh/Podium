@@ -92,7 +92,7 @@
    the Docs side-pane button over the zoom, the map search floating on its own */
 @media (max-width:700px){
   .chartempty{inset:auto 0 30px}
-  .egsetup{max-height:calc(42dvh / var(--z,1))}
+  .egsetup{max-height:calc(36dvh / var(--z,1))}
   .t-title{white-space:normal}
   #v-cut .cxstatus:has(.cxbartog){padding-left:72px}
   .maptools #mapSearch{width:100%}
