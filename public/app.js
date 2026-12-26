@@ -759,7 +759,7 @@ function renderTracker() {
   const days = [...Array(14)].map((_, i) => addDays(td, i - 13));
   const data = days.map(d => ({ d, v: [...Array(nC)].map((_, i) => totals(s => sessDay(s) === d && inCat(s, i))) }));
   const maxH = Math.max(2, ...data.map(x => x.v.reduce((a, b) => a + b, 0) / 3600000));
-  const W = 840, H = 170, bw = W / 14, top = 18, base = H - 22, sc = (base - top) / maxH;
+  const W = innerWidth < 700 ? 420 : 840, H = 170, bw = W / 14, top = 18, base = H - 22, sc = (base - top) / maxH;
   let bars = '';
   data.forEach((x, i) => {
     const X = i * bw + bw * 0.22, w = bw * 0.56, dt = parseYmd(x.d);

@@ -156,3 +156,14 @@ html:is([data-ui=modern],[data-ui=soft]) .pkdays i.some{background:color-mix(in 
 html:is([data-ui=modern],[data-ui=soft]) .pkdays i.on{background:var(--accent)}
 html:is([data-ui=modern],[data-ui=soft]) .pkdays i.td{outline:2px solid var(--accent)}
 html:is([data-ui=modern],[data-ui=soft]) .pkdays i.fut{opacity:.5}
+
+/* long names and full pages (checked with sample data) */
+.it.tnm,.it.tnu{display:block} /* calendar tournament names end in … (.tnm is also the bracket's column box) */
+.nttitle{text-overflow:ellipsis}
+@media (max-width:1500px){.pftab .pfsch{max-width:170px}.pftab .pfnote{min-width:100px}} /* the judge table ran off the page */
+/* Home's round card: three boxes in a row with the buttons under them, not one box wrapping alone */
+@media (min-width:901px){
+  .htoday{display:grid;grid-template-columns:1fr 1.4fr 1fr}
+  .htoday .go{grid-column:1/-1;margin:0}
+  html .htoday>div.go{border-left:0;border-top:1px solid color-mix(in srgb,var(--accent,var(--fg)) 30%,transparent)}
+}
