@@ -94,3 +94,16 @@ test('a 1NC doc: each off-case gets a sheet, case answers go on the advantage, a
   assert.deepEqual(aff, [['Advantage 1---Water', ['Aquifers drain']]]);
   assert.deepEqual(errs, []);
 });
+
+test('from the 1AC only an unanswered impact counts as dropped', { skip }, async () => {
+  const { ctx, page, errs } = await openFlow();
+  const rows = await page.evaluate(() => {
+    const f = curFlow(), sh = curSheet(f);
+    sh.cells = { '0:0': 'Inherency: states cap pumping', '1:0': 'Impact: famine in the Plains', '2:0': 'Solvency', '3:0': 'Harms', '4:0': 'Crops fail', '0:1': '', '9:1': '' };
+    sh.head = { '3:0': 1 }; f.cur = 5;
+    return Object.keys(sheetDrops(f, sh)).sort();
+  });
+  await ctx.close();
+  assert.deepEqual(rows, ['1:0', '3:0', '4:0']);
+  assert.deepEqual(errs, []);
+});

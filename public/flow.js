@@ -81,13 +81,6 @@ function expandInBox(el, after) {
   document.execCommand('insertText', false, mac.text + (after || ''));
   return true;
 }
-function expandInBar(inp, after) {
-  const at = inp.selectionStart; if (at !== inp.selectionEnd) return false;
-  const m = inp.value.slice(0, at).match(/(^|\s)(\S+)$/), mac = m && macroFor(m[2]); if (!mac) return false;
-  inp.setRangeText(mac.text + (after || ''), at - m[2].length, at, 'end');
-  inp.dispatchEvent(new Event('input', { bubbles: true }));
-  return true;
-}
 // Everything about using the flow, in one page (it used to run along the bottom of the flow).
 function openFlowHelp() {
   const k = t => `<kbd>${t}</kbd>`;
@@ -128,7 +121,7 @@ function openFlowHelp() {
       [k(fkey('space5')), 'Add 5 empty lines below.'],
       [k(fkey('newsheet')), 'Add a sheet (pick the kind, then Enter).'],
       [k(fkey('drop')), 'Mark it dropped (press again to undo).'],
-      ['Dropped list', 'An argument counts as dropped when the other team’s next speech is over and nothing sits beside it. The list beside the flow shows them; use Dropped or Answered there to override. » folds the list away.'],
+      ['Dropped list', 'An argument counts as dropped when the other team’s next speech is over and nothing sits beside it (in the 1AC, only impacts). The list beside the flow shows them; use Dropped or Answered there to override. » folds the list away.'],
     ])}
     ${sec('Speech docs', [
       [k(fkey('speech')), 'Sends the selected boxes to your CardMirror speech doc: the sheet name as the heading and the boxes as analytics under it.'],
@@ -237,6 +230,14 @@ function answerCols(f, c) {
   while (i < cols.length && cols[i][1] !== side) out.push(i++);
   return out;
 }
+// In the first speech only an impact nobody answered counts as dropped. It's an impact if it says so (or names one:
+// war, extinction, death…) or sits under an "Impact" or "Harms" header box. Dropped (⌘D) still marks anything.
+const IMPACT = /\b(impacts?|harms?|mpx|extinction|existential|war(s|fare)?|nuclear|nukes?|deaths?|die[sd]?|dying|kill(s|ed|ing)?|famine|starvation|pandemics?|genocide|violence|suffering|poverty|recession|depression|collapse|catastroph\w*|cris[ie]s|disasters?|loss(es)?)\b/i;
+function isImpact(sh, r, c) {
+  if (IMPACT.test(cellText(sh, r, c))) return true;
+  for (let x = r - 1; x >= 0; x--) if (sh.head[cellKey(x, c)]) return IMPACT.test(cellText(sh, x, c));
+  return false;
+}
 function sheetDrops(f, sh, given = givenCols(f)) {
   normSheet(sh);
   const vis = visCols(f, sh), res = {}, maxR = sheetRows(sh);
@@ -246,7 +247,7 @@ function sheetDrops(f, sh, given = givenCols(f)) {
       if (!cellText(sh, r, c).trim()) continue;
       const k = cellKey(r, c), mark = sh.marks[k];
       if (mark === 'drop') { res[k] = 'drop'; continue; }
-      if (mark === 'ok' || !ans.length || !ans.some(a => given.has(a))) continue;
+      if (mark === 'ok' || !ans.length || !ans.some(a => given.has(a)) || (c === 0 && !isImpact(sh, r, c))) continue;
       // this argument's rows: down to the next row that starts something new in this column or an earlier one
       let end = r + 1;
       while (end < maxR && !vis.filter(x => x <= c).some(x => cellText(sh, end, x).trim())) end++;
@@ -291,14 +292,13 @@ function renderFlow() {
   setTimeout(() => typeof paintShare === 'function' && paintShare());
   if (ui.fselSheet !== sh.id) { ui.fsel = { ar: 0, ac: 0, br: 0, bc: 0 }; ui.fselSheet = sh.id; }
   el.innerHTML = `
-    <div class="ftop">
+    <div class="fbartop"><div class="ftop">
       <label class="sr" for="flowSel">Round</label>
-      <select id="flowSel">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
+      <select id="flowSel" title="${esc(F.name)}">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
       <button class="btn" data-fa="new" title="Start a new round">${ic('plus')} Round</button>
-      <span class="lbl fevent">${esc(F.name.split(' (')[0])}</span>
       <span class="grow"></span>
-      <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')} Share<span class="shstat"></span></button>
-      <button class="btn solid" data-fa="dropbox" title="Save this round to your Flows folder (Documents › Podium › Flows, or the folder you chose)">${ic('cloud')} Save</button>
+      <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')}<span class="pw"> Share</span><span class="shstat"></span></button>
+      <button class="btn solid" data-fa="dropbox" title="Save this round to your Flows folder (Documents › Podium › Flows, or the folder you chose)">${ic('cloud')}<span class="pw"> Save</span></button>
       <details class="fmenu"><summary class="btn" title="Round details, Flow a doc, download, manage and settings">More ▾</summary>
         <div class="fmenul" role="menu">
           <button role="menuitem" data-fa="details">Round details…</button>
@@ -317,9 +317,8 @@ function renderFlow() {
           <button role="menuitem" data-fa="fsettings">${ic('settings')} Flow settings…</button>
         </div></details>
     </div>
-    <div class="speechbar${S.settings.flowSpShut ? ' spshut' : ''}" role="group" aria-label="Speech timer">
-      <button class="sptog" data-fa="sptog" aria-expanded="${S.settings.flowSpShut ? 'false' : 'true'}" title="${S.settings.flowSpShut ? 'Show every speech' : 'Show only the current speech'}">${S.settings.flowSpShut ? '▸' : '▾'}</button>
-      <div class="spchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === (f.cur || 0) ? 'on' : i < (f.cur || 0) ? 'done' : ''}" data-sp="${i}" role="listitem" aria-current="${i === (f.cur || 0) ? 'step' : 'false'}" title="${esc(n)} · ${m} min">${esc(n.replace('CX of ', 'CX '))}</button>`).join('')}<button class="spc end ${(f.cur || 0) >= F.speeches.length ? 'on' : ''}" data-sp="${F.speeches.length}" role="listitem" title="After the last speech: shows what the last rebuttal dropped">Round over</button></div>
+    <div class="speechbar spshut" role="group" aria-label="Speech timer">
+      <div class="spchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === (f.cur || 0) ? 'on' : i < (f.cur || 0) ? 'done' : ''}" data-sp="${i}" role="listitem" aria-current="${i === (f.cur || 0) ? 'step' : 'false'}" title="${esc(n)} · ${m} min${i === (f.cur || 0) ? ' · click to jump to another speech' : ''}">${k === 'cx' && n.startsWith('CX of ') ? 'CX' : esc(n)}</button>`).join('')}<button class="spc end ${(f.cur || 0) >= F.speeches.length ? 'on' : ''}" data-sp="${F.speeches.length}" role="listitem" title="After the last speech: shows what the last rebuttal dropped">Round over</button></div>
       <div class="ftimer">
         <div class="fclock" id="fClock" aria-live="off">${mmss(ftLeft(f))}</div>
         <div class="flbl" id="fClockLbl">${esc(ftLabel(f))}</div>
@@ -334,10 +333,10 @@ function renderFlow() {
         <button class="btn" data-fa="popout" title="Open the timer in its own small window that stays on top">${ic('ext')}<span class="pw"> Pop out timer</span></button>
       </div>
       <div class="sr" id="fAnnounce" aria-live="assertive"></div>
-    </div>
+    </div></div>
     ${(() => { const sp = F.speeches[f.cur || 0]; if (!S.settings.flowCx || !sp || sp[2] !== 'cx') return ''; f.cx = f.cx || {};
       return `<div class="cxnotes"><label class="lbl" for="cxBox">${esc(sp[0])}: questions and answers</label><textarea id="cxBox" data-cx="${esc(sp[0])}" rows="3" placeholder="Q: Why does the plan solve? A: …">${esc(f.cx[sp[0]] || '')}</textarea></div>`; })()}
-    <div class="sheettabs" role="tablist" aria-label="Sheets">
+    <div class="fhead"><div class="sheettabs" role="tablist" aria-label="Sheets">
       ${(() => { ui._given = givenCols(f); return ''; })()}${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" draggable="true" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Drag to move. Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}${sheetStrip(f, s)}${f.share && f.split && s.by ? `<span class="sby" title="Flowed by ${esc(s.by)}">${esc(s.by.slice(0, 12))}</span>` : ''}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
       <button class="stab stabadd" data-quicksheet title="New sheet: one click, then type its name. Or double-click the empty space here, or right-click a tab" aria-label="New sheet">+</button>
       <details class="fmenu addmenu"><summary class="link" title="Add a sheet, or change this one">+ Sheet ▾</summary>
@@ -347,24 +346,23 @@ function renderFlow() {
       <button class="tb" data-ft="undo" title="Undo (${MOD}Z)" aria-label="Undo">${ic('undo')}</button>
       <button class="tb" data-ft="redo" title="Redo (${MOD}⇧Z)" aria-label="Redo">${ic('redo')}</button>
       <span class="tsep"></span>
-      <button class="tb star" data-ft="star" title="Star — your key arguments (${MOD}⇧8)">${ic('star')}<span>Star</span></button>
-      <button class="tb drop" data-ft="drop" title="Mark dropped (${MOD}D)">${ic('drop')}<span>Dropped</span></button>
-      <button class="tb ok" data-ft="ok" title="Mark answered — not dropped">${ic('okk')}<span>Answered</span></button>
-      <button class="tb ext" data-ft="ext" title="Mark extended (${MOD}E)">${ic('ext')}<span>Extend</span></button>
-      <button class="tb" data-ft="clearmarks" title="Clear star, dropped and extended marks">${ic('eraser')}<span>Clear marks</span></button>
-      <button class="tb ${S.settings.flowNumber ? 'on' : ''}" data-ft="number" aria-pressed="${!!S.settings.flowNumber}" title="Number each argument 1, 2, 3 and letter responses to the same argument 1a, 1b"><span class="tbnum" aria-hidden="true">1a</span><span>Number</span></button>
-      <button class="tb" data-ft="macros" title="Your shortcuts: type one and press space, or ${ALT}1–9"><span class="tbnum" aria-hidden="true">${ALT.replace('+', '')}1</span><span>Macros</span></button>
-      <button class="tb" data-ft="help" title="How to flow: every key and trick"><span class="tbnum" aria-hidden="true">?</span><span>How to</span></button>
+      <button class="tb star" data-ft="star" aria-label="Star" title="Star — your key arguments (${MOD}⇧8)">${ic('star')}</button>
+      <button class="tb drop" data-ft="drop" aria-label="Dropped" title="Mark dropped (${MOD}D)">${ic('drop')}</button>
+      <button class="tb ok" data-ft="ok" aria-label="Answered" title="Mark answered — not dropped">${ic('okk')}</button>
+      <button class="tb ext" data-ft="ext" aria-label="Extend" title="Mark extended (${MOD}E)">${ic('ext')}</button>
+      <button class="tb" data-ft="clearmarks" aria-label="Clear marks" title="Clear star, dropped and extended marks">${ic('eraser')}</button>
+      <button class="tb ${S.settings.flowNumber ? 'on' : ''}" data-ft="number" aria-label="Number arguments" aria-pressed="${!!S.settings.flowNumber}" title="Number each argument 1, 2, 3 and letter responses to the same argument 1a, 1b"><span class="tbnum" aria-hidden="true">1a</span></button>
+      <button class="tb" data-ft="macros" aria-label="Macros" title="Your shortcuts: type one and press space, or ${ALT}1–9"><span class="tbnum" aria-hidden="true">${ALT.replace('+', '')}1</span></button>
+      <button class="tb" data-ft="help" aria-label="How to flow" title="How to flow: every key and trick"><span class="tbnum" aria-hidden="true">?</span></button>
       <span class="tsep"></span>
       <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
       <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
       <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
-      <button class="tb" data-ft="resetsize" title="Put every column of this sheet back to its original width"><span class="tbnum" aria-hidden="true">↔</span><span>Reset size</span></button>
+      <button class="tb" data-ft="resetsize" aria-label="Reset column sizes" title="Put every column of this sheet back to its original width"><span class="tbnum" aria-hidden="true">↔</span><span>Reset size</span></button>
       <span class="tsep"></span>
       <button class="tb" data-fa="upload" title="Flow a speech doc (.docx): each position gets its own sheet. You can also drag the file onto the flow">${ic('flow')}<span>Flow a doc</span></button>
       <span class="fref" id="fRef" title="Arguments in this speech: boxes with something written in them"></span>
-    </div>
-    <div class="fbar"><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
+    </div></div>
     <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
       <div class="gridscroll" id="gridScroll" tabindex="0" aria-label="${esc(sh.name)} flow. Arrow keys move, type to write, Enter to edit.">${gridHtml(f, sh)}</div>
       ${besideHtml()}
@@ -696,19 +694,14 @@ function select(r, vc, extend) {
   if (extend) { s.br = r; s.bc = vc; } else { s.ar = s.br = r; s.ac = s.bc = vc; }
   paintSel();
 }
-function syncBar() {
-  const f = curFlow(), sh = curSheet(f), s = fsel(), inp = $('#fInput'); if (!inp) return;
+function syncBar() { // the argument counter
+  const f = curFlow(), sh = curSheet(f), s = fsel(); if (!$('#fRef')) return;
   const c = visCols(f, sh)[s.ac], { r0, r1, c0, c1 } = fRange();
   // argument counter: boxes with writing in this speech's column (empty lines don't count)
   const args = Object.keys(sh.cells).filter(k => +k.split(':')[1] === c && sh.cells[k].trim()).map(k => +k.split(':')[0]).sort((a, b) => a - b);
   const at = args.indexOf(s.ar), n = args.length;
   $('#fRef').textContent = `${fmt(f).cols[c][0]} · ` + (at > -1 ? `arg ${at + 1} of ${n}` : `${n} ${n === 1 ? 'argument' : 'arguments'}`) + (r1 > r0 || c1 > c0 ? `  (${(r1 - r0 + 1) * (c1 - c0 + 1)} boxes)` : '');
-  if (document.activeElement !== inp) inp.value = cellText(sh, s.ar, c);
-  growBar();
 }
-// Browsers with field-sizing grow the bar from CSS. Measuring it here made the browser lay out the whole flow on every key.
-const BAR_SIZES_ITSELF = !!window.CSS?.supports?.('field-sizing', 'content');
-function growBar() { const inp = $('#fInput'); if (!inp || BAR_SIZES_ITSELF) return; inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 90) + 'px'; }
 
 /* ---------- undo ---------- */
 const undoStacks = {}, redoStacks = {};
@@ -1337,8 +1330,6 @@ function flowColorNow(k) {
 // the Flow's style: yours if you picked one ('plain' = Classic), otherwise the one that matches the app's style
 const flowStyleNow = () => { const f = S.settings.flowStyle; if (f) return f === 'plain' ? '' : f; return ({ modern: 'modern', soft: 'modern', future: 'modern', paper: 'paper', terminal: 'terminal' })[typeof uiPack === 'function' ? uiPack() : ''] || ''; };
 function applyFlowLook() {
-  document.documentElement.classList.toggle('ftopshow', !!S.settings.flowTopShow);
-  document.documentElement.classList.toggle('ftophide', !!S.settings.flowTopHide);
   const el = $('#v-flow'); if (!el) return;
   const c = S.settings.flowColors || {}, dark = document.documentElement.dataset.theme === 'dark';
   for (const [k] of FLOW_COLORS) { const v = c[k] && (c[k][dark ? 'dark' : 'light'] || c[k].light); if (v) el.style.setProperty('--' + k, v); else el.style.removeProperty('--' + k); }
@@ -1526,11 +1517,10 @@ function bindGridPointer(v) {
     if (fa === 'importxl') return openFlowImport();
     if (fa === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
     if (fa === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } ftPaint(); return; }
-    if (fa === 'sptog') { S.settings.flowSpShut = !S.settings.flowSpShut; save(); const bar = e.target.closest('.speechbar'), shut = S.settings.flowSpShut, b = bar.querySelector('.sptog'); bar.classList.toggle('spshut', shut); b.textContent = shut ? '▸' : '▾'; b.setAttribute('aria-expanded', String(!shut)); b.title = shut ? 'Show every speech' : 'Show only the current speech'; return; }
     if (fa === 'next') return setSpeech((curFlow().cur || 0) + 1);
     if (fa === 'prepA' || fa === 'prepN') { const k = fa.slice(4); return ui.ft && ui.ft.running && ui.ft.kind === k ? ftPause() : ftStart(k); }
     const ft = e.target.closest('[data-ft]'); if (ft) { tool(ft.dataset.ft); const g = gridEl(); g && g.focus({ preventScroll: true }); return; }
-    const sp = e.target.closest('[data-sp]'); if (sp) { const bar = sp.closest('.speechbar'); if (bar && bar.classList.contains('spshut') && sp.classList.contains('on')) return bar.querySelector('.sptog').click(); return setSpeech(+sp.dataset.sp); }
+    const sp = e.target.closest('[data-sp]'); if (sp) { const bar = sp.closest('.speechbar'); if (sp.classList.contains('on')) return void bar.classList.toggle('spshut'); return setSpeech(+sp.dataset.sp); }
     const ds = e.target.closest('[data-delsheet]'); if (ds) { const f = curFlow(); deleteSheet(f, f.sheets.find(x => x.id === ds.dataset.delsheet)); return; }
     if (e.target.closest('[data-shname]')) { if (Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; e.target.blur(); openSheetMenu(); } return; } // second click of a double-click that switched tabs
     const st = e.target.closest('[data-sheet]'); if (st) { if (st.dataset.sheet === ui.sheetId && Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; return openSheetMenu(); } if (ui.sheetId !== st.dataset.sheet) ui.tabSwitched = Date.now(); ui.sheetId = st.dataset.sheet; renderFlow(); return; }
@@ -1564,7 +1554,6 @@ function bindGridPointer(v) {
   v.addEventListener('keydown', e => {
     if (e.target.id === 'gridScroll') return onGridKey(e);
     if (e.target.classList.contains('ct')) return onEditKey(e);
-    if (e.target.id === 'fInput') return onBarKey(e);
     if (e.target.matches('[data-shname]')) {
       if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); const g = gridEl(); g && g.focus({ preventScroll: true }); }
       if (e.key === 'Escape') { const sh = curSheet(curFlow()); e.target.value = sh.name; e.target.blur(); }
@@ -1583,23 +1572,12 @@ function bindGridPointer(v) {
     if (el.classList.contains('ct') && ui.fedit) {
       const sh = editSheet(), t = readCell(el);
       if (sh) { if (t) sh.cells[ui.fedit.k] = t; else delete sh.cells[ui.fedit.k]; }
-      const inp = $('#fInput'); if (inp) { inp.value = t; growBar(); }
       flowEdited();
     }
-    if (el.id === 'fInput') {
-      const f = curFlow(), sh = curSheet(f), s = fsel(), k = cellKey(s.ar, visCols(f, sh)[s.ac]);
-      if (el.value) sh.cells[k] = el.value; else delete sh.cells[k];
-      const td = tdAt(s.ar, s.ac); if (td) td.querySelector('.ct').textContent = el.value;
-      growBar(); flowEdited();
-    }
-  });
-  v.addEventListener('focusin', e => {
-    if (e.target.id === 'fInput') { if (ui.fedit) commitEdit(true); pushUndo(curSheet(curFlow())); const s = fsel(); s.br = s.ar; s.bc = s.ac; paintSel(false); ui.barOrig = e.target.value; }
   });
   v.addEventListener('focusout', e => {
     // clicking away from a box you're writing in saves it, like Sheets
     if (e.target.classList.contains('ct') && ui.fedit && !v.contains(e.relatedTarget)) setTimeout(() => { if (ui.fedit && !document.activeElement.closest('#v-flow')) commitEdit(true); }, 0);
-    if (e.target.id === 'fInput') { const sh = curSheet(curFlow()), s = fsel(), k = cellKey(s.ar, visCols(curFlow(), sh)[s.ac]); if (!sh.cells[k]) storeCell(sh, k, ''); if (e.target.value === (ui.barOrig || '')) dropNoopUndo(sh); refreshDrops(true); }
   });
   v.addEventListener('paste', e => {
     if (e.target.classList && e.target.classList.contains('ct')) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n')); }
@@ -1633,23 +1611,6 @@ function bindGridPointer(v) {
   v.addEventListener('dragend', () => { if (ui.tabDrag) { ui.tabDrag = null; } $$('.stab', v).forEach(x => x.classList.remove('dragging', 'dropl', 'dropr')); });
   bindGridPointer(v);
 })();
-
-function onBarKey(e) {
-  e.stopPropagation();
-  const s = fsel(), sh = curSheet(curFlow());
-  const mk = macroKey(e);
-  if (mk !== undefined) { e.preventDefault(); if (mk && mk.text) { e.target.setRangeText(mk.text, e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); } return; }
-  if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && expandInBar(e.target, ' ')) { e.preventDefault(); return; }
-  if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) expandInBar(e.target);
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey) { e.preventDefault(); gridEl().focus(); refreshDrops(true); return anotherResponse(sh, s); }
-  if (e.key === 'Enter' && !e.shiftKey && !e.altKey) { e.preventDefault(); const wrote = !!e.target.value.trim(); gridEl().focus(); refreshDrops(true); return enterDown(sh, s, wrote); }
-  if (e.key === 'Tab') { e.preventDefault(); gridEl().focus(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
-  if (e.key === 'Escape') {
-    e.preventDefault(); const k = cellKey(s.ar, visCols(curFlow(), sh)[s.ac]); storeCell(sh, k, ui.barOrig || '');
-    const td = tdAt(s.ar, s.ac); if (td) td.querySelector('.ct').textContent = ui.barOrig || '';
-    flowEdited(); gridEl().focus(); syncBar();
-  }
-}
 
 /* ---------- changing the event of a round ---------- */
 // Boxes follow their speech by name (1NC stays 1NC); speeches the new event doesn't have keep their place.
@@ -2025,7 +1986,6 @@ function flowSetHTML() {
     <label><span class="lbl">Number arguments</span><small class="sethint">1, 2, 3, and 1a, 1b for responses to one argument.</small>${seg('fnum', [['on', 'On'], ['off', 'Off']], st.flowNumber ? 'on' : 'off')}</label>
     <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'On'], ['off', 'Off']], st.flowPanel === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
-    <label><span class="lbl">Round bar at the top</span><small class="sethint">The round, + Round, Share, Save and More.</small>${seg('ftopshow', [['hover', 'Show when I point at it'], ['always', 'Always show'], ['hide', 'Hide']], st.flowTopHide ? 'hide' : st.flowTopShow ? 'always' : 'hover')}</label>
     <label><span class="lbl">Cross-ex notes</span><small class="sethint">A notes box during each CX, saved with the round.</small>${seg('fcx', [['on', 'On'], ['off', 'Off']], st.flowCx ? 'on' : 'off')}</label>
     <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
@@ -2055,7 +2015,6 @@ function bindFlowSet() {
   segSet('fextc', v => { st.extendCopy = v === 'on'; });
   segSet('fsound', v => { st.flowSound = v === 'on'; });
   segSet('fcx', v => { st.flowCx = v === 'on'; });
-  segSet('ftopshow', v => { st.flowTopShow = v === 'always'; st.flowTopHide = v === 'hide'; document.documentElement.classList.toggle('ftopshow', st.flowTopShow); document.documentElement.classList.toggle('ftophide', st.flowTopHide); });
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
   segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
   $('#fsMacros').addEventListener('click', openMacros);

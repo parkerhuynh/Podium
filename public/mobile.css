@@ -61,6 +61,13 @@
   #v-flow .ftop>*,#v-flow .spc,#v-flow .stab,#v-flow .ftools>*{flex:none}
   #v-flow .ftop select{max-width:60vw}
   #v-flow .speechbar{padding:8px;gap:8px}
+  #v-flow .fbartop .ftop{display:flex;flex:0 0 100%;flex-wrap:wrap;overflow:visible}
+  #v-flow .fbartop #flowSel{max-width:34vw}
+  #v-flow .fbartop .ftimer{flex-wrap:wrap;overflow:visible;justify-content:center}
+  #v-flow .ftimer>*{flex:none}
+  #v-flow .fbartop .speechbar{flex:0 0 100%}
+  #v-flow .fhead{flex:none}
+  #v-flow .fhead>*{flex:0 0 100%;min-width:0;margin-left:0}
   #v-flow .fclock{font-size:28px;min-width:0}
   #v-flow .flowwrap{min-height:260px}
   #v-flow .fref{display:none}
