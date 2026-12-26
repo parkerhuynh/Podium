@@ -13,7 +13,7 @@ const ERRS = {
   'SIGN-1': 'Wrong email or password.',
   'SIGN-2': 'Too many wrong passwords. Wait 15 minutes and try again.',
   'SIGN-3': 'There’s already an account with this email. Choose Sign in instead.',
-  'SIGN-4': 'This email already signs in with Google. Use Continue with Google.',
+  'SIGN-4': 'This email already signs in with Google. Use Continue with Google, or set a password with “Forgot or never set a password?” under Sign in.',
   'SIGN-5': 'Your browser blocked the sign-in window. Allow pop-ups for Podium and try again.',
   'SIGN-6': 'Google sign-in wasn’t finished in time. Press Continue with Google to try again.',
   'SIGN-7': 'Resetting a password by email isn’t switched on yet. Send feedback from Settings → About and we’ll help.',

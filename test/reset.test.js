@@ -97,12 +97,30 @@ test('a reset also ends the lock from too many wrong passwords', { skip }, async
   await c.post('reset', { email: 'a@x.org' }); await c.post('reset', { email: 'a@x.org', code: codeIn(mail()), password: 'new password' });
   assert.equal((await c.into('a@x.org', 'new password')).status, 200);
 });
+test('a Google account can set a password, and both ways in open the same Podium', { skip }, async () => {
+  const c = cloud(); c.box.signIn('n1', 'google1', 'G@x.org', 'Gee');
+  const google = c.box.take('n1').code;
+  assert.equal((await c.up('g@x.org')).err, 'SIGN-4', 'signing up can’t claim it: only the emailed code can');
+  gmail.log = [];
+  assert.equal((await c.post('reset', { email: 'g@x.org' })).sent, true);
+  const r = await c.post('reset', { email: 'g@x.org', code: codeIn(mail()), password: 'new password' });
+  assert.deepEqual([r.status, r.code, r.name], [200, google, 'Gee']);
+  assert.equal((await c.into('g@x.org', 'new password')).code, google);
+});
+test('starting a Google account empty moves Google sign-in too', { skip }, async () => {
+  const c = cloud(); c.box.signIn('n1', 'google1', 'g@x.org', 'Gee');
+  const old = c.box.take('n1').code; gmail.log = [];
+  await c.post('reset', { email: 'g@x.org' });
+  const r = await c.post('reset', { email: 'g@x.org', code: codeIn(mail()), password: 'new password', fresh: true });
+  assert.notEqual(r.code, old);
+  c.box.signIn('n2', 'google1', 'g@x.org', 'Gee'); assert.equal(c.box.take('n2').code, r.code);
+});
 test('limits how many emails go out, and says why none was sent', { skip }, async t => {
   const c = cloud(); await c.up('a@x.org'); await c.box.signIn('n', 'google1', 'g@x.org', 'G');
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const ask = async email => (await c.post('reset', { email })).err;
   gmail.log = [];
-  assert.equal(await ask('g@x.org'), 'SIGN-4'); assert.equal(await ask('nobody@x.org'), 'SIGN-8'); assert.equal(gmail.log.length, 0);
+  assert.equal(await ask('nobody@x.org'), 'SIGN-8'); assert.equal(gmail.log.length, 0);
   assert.equal(await ask('a@x.org'), undefined); assert.equal(await ask('a@x.org'), 'SIGN-10');
   for (let i = 0; i < 4; i++) { t.mock.timers.tick(61000); assert.equal(await ask('a@x.org'), undefined); }
   t.mock.timers.tick(61000); assert.equal(await ask('a@x.org'), 'SIGN-12');

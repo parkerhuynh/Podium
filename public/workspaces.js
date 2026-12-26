@@ -513,7 +513,7 @@ function acctGate(mode) {
       ${up ? '<label><span class="lbl">Password again</span><input name="password2" type="password" autocomplete="new-password" required maxlength="200"></label>' : ''}
       <div class="accterr" role="alert" aria-live="polite"></div>
       <div class="actions"><button class="btn solid" type="submit">${up ? 'Make my account' : 'Sign in'}</button></div>
-      ${up ? '' : '<p class="note"><button type="button" class="link" data-am="forgot">Forgot your password?</button></p>'}
+      ${up ? '' : '<p class="note"><button type="button" class="link" data-am="forgot">Forgot or never set a password?</button></p>'}
       ${offline ? '<p class="note acctoff">Podium can’t reach Podium Cloud right now. <button type="button" class="link" data-aa="retry">Try again</button> · <button type="button" class="link" data-aa="offline">Use Podium offline for now</button> (it asks again next time).</p>' : ''}
       <p class="note">By ${up ? 'making an account' : 'signing in'} you agree to the <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="${window.PODIUM_WEB ? 'legal.html' : '/legal.html'}#privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
     </form>`;
@@ -523,8 +523,8 @@ function acctGate(mode) {
     box.innerHTML = `<form class="terms-card acctcard" autocomplete="on" novalidate>
       <img src="${typeof logoUrl === 'function' ? logoUrl() : '/icon.svg'}" alt="" width="56" height="56">
       <div class="lbl">Podium account</div>
-      <h2 id="acctH">${sentTo ? 'Set a new password' : 'Reset your password'}</h2>
-      <p class="note">${sentTo ? `We emailed a code to <b>${esc(sentTo)}</b>. It works for 30 minutes. If it isn’t there, check your spam folder.` : 'We’ll email you a code to set a new password. Everything in your account stays.'}</p>
+      <h2 id="acctH">${sentTo ? 'Set a new password' : 'Set or reset your password'}</h2>
+      <p class="note">${sentTo ? `We emailed a code to <b>${esc(sentTo)}</b>. It works for 30 minutes. If it isn’t there, check your spam folder.` : 'We’ll email you a code to set a password, also if you’ve only used Google so far. Everything in your account stays.'}</p>
       <label ${sentTo ? 'hidden' : ''}><span class="lbl">Email</span><input name="email" type="email" autocomplete="username" required maxlength="254" placeholder="you@example.com" value="${esc(sentTo || typed)}"></label>
       ${sentTo ? `<label><span class="lbl">Code from the email</span><input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required maxlength="20" placeholder="ABCD-2345"></label>
       <label><span class="lbl">New password</span><input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" placeholder="At least 8 characters"></label>

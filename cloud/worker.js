@@ -186,7 +186,7 @@ export class Accounts extends DurableObject {
   }
   async pwSignUp(email, pw, name) {
     if (this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) return { error: 'There’s already an account with this email. Choose Sign in instead.', err: 'SIGN-3', status: 409 };
-    if (this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length) return { error: 'This email already signs in with Google. Use Continue with Google.', err: 'SIGN-4', status: 409 };
+    if (this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length) return { error: 'This email already signs in with Google. Use Continue with Google, or set a password with “Forgot or never set a password?” under Sign in.', err: 'SIGN-4', status: 409 };
     const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await pwHash(pw, salt), now = Date.now(), code = newCode();
     this.sql.exec('INSERT INTO pw (email, salt, hash) VALUES (?, ?, ?)', email, salt, hash);
     this.sql.exec('INSERT OR REPLACE INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', 'pw:' + email, email, name, code, now, now);
@@ -210,10 +210,9 @@ export class Accounts extends DurableObject {
   }
   // a new reset code for this email: one a minute and 5 a day each, 400 a day in all (Gmail stops at 500)
   async resetStart(email) {
-    const u = this.sql.exec('SELECT u.made FROM pw JOIN users u ON u.sub = ? WHERE pw.email = ?', 'pw:' + email, email).toArray()[0];
-    if (!u) return this.sql.exec("SELECT 1 FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%'", email).toArray().length
-      ? { error: 'This email already signs in with Google. Use Continue with Google.', err: 'SIGN-4', status: 409 }
-      : { error: 'There’s no Podium account with this email. Check the spelling, or make an account.', err: 'SIGN-8', status: 404 };
+    // an account made with Google has no password yet: the emailed code is how it gets one
+    const u = this.sql.exec('SELECT u.made FROM pw JOIN users u ON u.sub = ? WHERE pw.email = ?', 'pw:' + email, email).toArray()[0] || this.googleUser(email);
+    if (!u) return { error: 'There’s no Podium account with this email. Check the spelling, or make an account.', err: 'SIGN-8', status: 404 };
     const code = newCode(8), hash = await sha(email + ' ' + code), now = Date.now();
     this.sql.exec('DELETE FROM resets WHERE since < ? AND at < ?', now - 86400000, now - RESET_MS);
     const old = this.sql.exec('SELECT at, n FROM resets WHERE email = ?', email).toArray()[0];
@@ -222,13 +221,20 @@ export class Accounts extends DurableObject {
     this.sql.exec('INSERT INTO resets (email, hash, at, n, since) VALUES (?, ?, ?, 1, ?) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, at = excluded.at, n = n + 1', email, hash, now, now);
     return { code, made: u.made };
   }
+  googleUser(email) { return this.sql.exec("SELECT name, code, made FROM users WHERE lower(email) = ? AND sub NOT LIKE 'pw:%' ORDER BY seen DESC", email).toArray()[0]; }
   async resetFinish(email, code, pw, fresh) {
     const hash = await sha(email + ' ' + code), now = Date.now();
     // used up in the same step as it's checked, so it can't work twice; the row stays to keep counting emails
     if (!this.sql.exec("UPDATE resets SET hash = '' WHERE email = ? AND hash = ? AND at > ? RETURNING email", email, hash, now - RESET_MS).toArray().length) return { error: 'That code is wrong or has run out. Check it, or get a new one.', err: 'SIGN-9', status: 401 };
     const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-    this.sql.exec('UPDATE pw SET salt = ?, hash = ?, fails = 0, locked = 0 WHERE email = ?', salt, await pwHash(pw, salt), email);
-    if (fresh) this.sql.exec('UPDATE users SET code = ? WHERE sub = ?', newCode(), 'pw:' + email);
+    const hashed = await pwHash(pw, salt);
+    if (!this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length) { // first password on a Google account: same sync code, so it's the same Podium
+      const g = this.googleUser(email);
+      this.sql.exec('INSERT OR REPLACE INTO users (sub, email, name, code, made, seen) VALUES (?, ?, ?, ?, ?, ?)', 'pw:' + email, email, g.name, g.code, g.made, now);
+      this.sql.exec('INSERT INTO pw (email, salt, hash) VALUES (?, ?, ?)', email, salt, hashed);
+    } else this.sql.exec('UPDATE pw SET salt = ?, hash = ?, fails = 0, locked = 0 WHERE email = ?', salt, hashed, email);
+    // every way into this account moves to the new code, or Google sign-in would still open the old one
+    if (fresh) this.sql.exec('UPDATE users SET code = ? WHERE code = (SELECT code FROM users WHERE sub = ?)', newCode(), 'pw:' + email);
     this.sql.exec('UPDATE users SET seen = ? WHERE sub = ?', now, 'pw:' + email);
     return this.sql.exec('SELECT email, name, code FROM users WHERE sub = ?', 'pw:' + email).one();
   }
