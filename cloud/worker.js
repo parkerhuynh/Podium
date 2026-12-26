@@ -57,8 +57,8 @@ async function route(req, env) {
 /* ---------- Sign in with Google: your personal Podium on every device ----------
    The app makes a secret n, opens /auth/start?n=… in a browser, and asks /auth/poll?n=… until it answers. Google sends
    the browser back to /auth/callback with n as its state; there the Google account gets its sync code (made once, kept
-   in Accounts), and the code waits for /auth/poll for 10 minutes. The app syncs your personal workspace with that code
-   exactly like a team workspace. Needs the GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET secrets (see the workflow). */
+   in Accounts), and the code waits for /auth/poll for 10 minutes, and 2 once it's been
+   answered, in case that answer got lost. The app syncs your personal workspace with that code exactly like a team workspace. Needs the GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET secrets (see the workflow). */
 const NONCE = /^[0-9a-f]{32,64}$/;
 const page = (title, body, status = 200) => new Response(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:16px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;max-width:30rem;margin:18vh auto;padding:0 1rem;text-align:center"><h1 style="font-size:1.4rem">${title}</h1><p>${body}</p>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'referrer-policy': 'no-referrer' } });
 async function auth(req, env, u) {
@@ -243,8 +243,10 @@ export class Accounts extends DurableObject {
   take(n) {
     const p = this.sql.exec('SELECT sub, at FROM pending WHERE n = ?', n).toArray()[0];
     if (!p) return null;
-    this.sql.exec('DELETE FROM pending WHERE n = ?', n);
-    if (Date.now() - p.at > 600000) return null;
+    const now = Date.now();
+    if (now - p.at > 600000) { this.sql.exec('DELETE FROM pending WHERE n = ?', n); return null; }
+    // answered once: good for 2 minutes from the first answer, in case the answer never reached the app (a phone puts it to sleep mid-request)
+    this.sql.exec('UPDATE pending SET at = ? WHERE n = ?', Math.min(p.at, now - 480000), n);
     const u = this.sql.exec('SELECT email, name, code FROM users WHERE sub = ?', p.sub).toArray()[0];
     return u ? { email: u.email, name: u.name, code: u.code } : null;
   }

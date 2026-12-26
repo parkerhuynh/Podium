@@ -15,7 +15,7 @@ const ERRS = {
   'SIGN-3': 'There’s already an account with this email. Choose Sign in instead.',
   'SIGN-4': 'This email already signs in with Google. Use Continue with Google.',
   'SIGN-5': 'Your browser blocked the sign-in window. Allow pop-ups for Podium and try again.',
-  'SIGN-6': 'Google sign-in wasn’t finished within 10 minutes. Press Continue with Google to try again.',
+  'SIGN-6': 'Google sign-in wasn’t finished in time. Press Continue with Google to try again.',
   'SIGN-7': 'Resetting a password by email isn’t switched on yet. Send feedback from Settings → About and we’ll help.',
   'SIGN-8': 'There’s no Podium account with this email. Check the spelling, or make an account.',
   'SIGN-9': 'That code is wrong or has run out. Check it, or get a new one.',
