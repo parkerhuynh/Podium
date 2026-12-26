@@ -22,6 +22,7 @@ const ERRS = {
   'SIGN-10': 'Too many tries. Wait a minute and try again.',
   'SIGN-11': 'The email couldn’t be sent. Try again in a few minutes.',
   'SIGN-12': 'Podium can’t send more reset emails today. Try again tomorrow.',
+  'SIGN-13': 'This account doesn’t have a password yet.',
   'SYNC-1': 'Something was too big to sync. Try removing big pictures from it.',
   'SYNC-2': 'This team workspace is full on Podium Cloud (about 900 MB). Delete big docs or recordings to make room.',
   'SAVE-1': 'Not saved: your disk or this browser’s storage is full. Free up some space. Podium keeps trying while it’s open.',
