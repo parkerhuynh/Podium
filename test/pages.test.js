@@ -138,7 +138,7 @@ test('no page scrolls sideways, on a laptop or a phone', { skip }, async () => {
     await page.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
     // Tabroom's list of upcoming tournaments, which this test can't count on reaching
     await page.evaluate(() => { const t = new Date(Date.now() + 864e5 * 3), d = ymd(t); UP.key = upKey(); UP.data = { at: Date.now(), list: [{ id: 1, name: 'A Very Long Invitational Tournament Name at Somewhere University', start: d, end: d, city: 'Springfield', loc: 'IL/US', mode: 'In person', reg: 'Open until December 30' }] }; });
-    for (const v of ['home', 'tasks', 'calendar', 'tracker', 'scout', 'myteam', 'tourn', 'prefs', 'rfds', 'cards', 'files', 'engine', 'judge', 'opp', 'coach', 'flow', 'drills', 'practice', 'judging']) {
+    for (const v of ['home', 'tasks', 'calendar', 'tracker', 'scout', 'tourn', 'prefs', 'rfds', 'cards', 'files', 'engine', 'judge', 'opp', 'coach', 'flow', 'drills', 'practice', 'judging']) {
       const over = await page.evaluate(async v => { if (v === 'flow') sampleRound(); if (v === 'tourn') tu.id = 'upcoming'; go(v); await new Promise(r => setTimeout(r, 150)); const s = $('#v-' + v); return s.scrollWidth - s.clientWidth; }, v);
       if (over > 1) bad.push(`${v} at ${width}px: ${over}px too wide`);
     }

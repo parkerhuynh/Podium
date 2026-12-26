@@ -25,10 +25,15 @@ test('My team counts that team’s rounds and draws the picture', { skip }, asyn
     page.on('pageerror', e => errs.push(String(e)));
     await page.goto(P.home());
     await page.waitForFunction(() => typeof mtStats === 'function' && S && S.settings && S.settings.booted, null, { timeout: 15000 });
-    const s = await page.evaluate(() => { go('myteam'); return mtStats('northfield ab'); });
+    const s = await page.evaluate(() => { go('home'); return mtStats('northfield ab'); });
     assert.deepEqual([s.all.w, s.all.l, s.aff.w, s.neg.l, s.tourns], [1, 1, 1, 1, 2]);
-    assert.match(await page.textContent('#v-myteam'), /Northfield AB[\s\S]*1–1/);
+    assert.match(await page.textContent('#homeTeam'), /Northfield AB[\s\S]*1–1/);
     assert.ok((await page.evaluate(() => mtPicture(mtTeam(), mtStats(mtTeam().code)).toDataURL())).length > 5000);
+    // picking another team from Home
+    await page.dispatchEvent('#homeTeam [data-mt=edit]', 'click'); // the What’s new box may be on top
+    await page.fill('#homeTeam [name=team]', 'Northfield AC');
+    await page.dispatchEvent('#homeTeam .mtform .solid', 'click'); // the What’s new box may be on top
+    assert.match(await page.textContent('#homeTeam'), /Northfield AC[\s\S]*2–1/);
     await page.evaluate(() => acctGate('signup'));
     assert.equal(await page.isVisible('#acctGate [name=team]'), true);
     assert.deepEqual(errs, []);

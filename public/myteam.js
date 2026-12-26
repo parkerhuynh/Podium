@@ -1,9 +1,7 @@
-/* ---------------- My team: your team code's season on one page, and a picture of it to share ----------------
-   The team code (school and initials, like "Northfield AB") is picked when you make an account or on this page, and
+/* ---------------- My team: your team code's season on Home, under the cards, and a picture of it to share ----------------
+   The team code (school and initials, like "Northfield AB") is picked when you make an account or on Home, and
    syncs with your account (S.settings.myTeam). Record and rounds come from your Tournaments and RFDs (stats.js),
    practice time from your drill days (streak.js), and the Extinction.GG season record if the team is ranked. No AI. */
-VIEWS.push('myteam');
-ICONS.myteam = '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 14.5a6 6 0 0 1 3 5.5"/>';
 const MT = { edit: false, top: {}, rec: {} };
 const mtTeam = () => (S.settings.myTeam && S.settings.myTeam.code ? S.settings.myTeam : null);
 function mtKeep(code, fmt) {
@@ -43,7 +41,7 @@ const mtTiles = cells => `<div class="tnhead">${cells.map(([v, l]) => `<div clas
 // Extinction.GG's season record for a ranked team; fetched once, then the page repaints.
 function mtPublicHTML(team) {
   const top = MT.top[team.fmt];
-  const later = p => p.then(() => { if (ui.view === 'myteam' && !MT.edit) renderMyTeam(); });
+  const later = p => p.then(() => { if (!MT.edit) mtPaint(); });
   if (!top) { later(mtTop(team.fmt)); return '<p class="note">Getting Extinction.GG’s rankings…</p>'; }
   if (top.error) return `<p class="note">${esc(top.error)}</p>`;
   const row = top.teams.find(x => stNorm(x.team) === stNorm(team.code));
@@ -57,25 +55,29 @@ function mtPublicHTML(team) {
     + `<p class="note">From <a href="${esc(row.url)}" target="_blank" rel="noopener">Extinction.GG</a> (bid tournaments).</p>`;
 }
 
-function renderMyTeam() {
-  const v = $('#v-myteam'), team = mtTeam();
-  const head = `<header class="vh"><h1>${team ? esc(team.code) : 'My team'}</h1>${team && !MT.edit ? '<div class="actions"><button class="btn" data-mt="edit">Change team</button><button class="btn solid" data-mt="share">Share picture</button></div>' : ''}</header>`;
-  if (!team || MT.edit) {
-    v.innerHTML = `${head}<form class="mtform">${mtFieldHTML(team ? team.code : '')}
+function mtHTML() {
+  const team = mtTeam();
+  const head = `<div class="hph"><b>${team ? esc(team.code) : 'My team'}</b>${team && !MT.edit ? '<span><button class="link" data-mt="share">Share picture</button> <button class="link" data-mt="edit">Change team</button></span>' : ''}</div>`;
+  if (MT.edit) return `${head}<form class="mtform">${mtFieldHTML(team ? team.code : '')}
       <label><span class="lbl">Event</span><select name="fmt">${[['HSPolicy', 'Policy (HS)'], ['HSLD', 'LD (HS)'], ['HSPF', 'PF (HS)'], ['CollegePolicy', 'Policy (college)']].map(([k, n]) => `<option value="${k}" ${team && team.fmt === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <p class="note">Use the code Tabroom shows for you, so your rounds in Tournaments match.</p>
-      <div class="actions"><button class="btn solid">Save team</button>${team ? '<button type="button" class="btn" data-mt="cancel">Cancel</button>' : ''}</div></form>`;
-    mtSuggest(team ? team.fmt : 'HSPolicy');
-    return;
-  }
+      <div class="actions"><button class="btn solid">Save team</button><button type="button" class="btn" data-mt="cancel">Cancel</button></div></form>`;
+  if (!team) return `${head}<p class="note">Pick your debate team code to see your season here.</p><div class="actions"><button class="btn" data-mt="edit">Pick your team</button></div>`;
   const s = mtStats(team.code);
-  v.innerHTML = `${head}<div class="lbl h">Your ${esc(s.season)} season</div>${mtTiles(mtCells(s))}
+  return `${head}<div class="lbl h">Your ${esc(s.season)} season</div>${mtTiles(mtCells(s))}
     <p class="note">From your rounds in Tournaments and your RFDs, and your time on Drills.${s.all.n ? '' : ' No results yet: log an RFD with Won or Lost, or click winners on a tournament.'}</p>
     <div class="lbl h">Public record</div>${mtPublicHTML(team)}
     <p class="note">What the team has disclosed: ${teamLink(team.code)}</p>`;
 }
-RENDERERS.myteam = renderMyTeam;
-{ const b = $('.nav .v[data-view="myteam"]'); if (b) { b.dataset.ord = 99; if (typeof applyPages === 'function') applyPages(); } }
+// Only this section repaints, so whatever is being typed elsewhere on Home stays.
+function mtPaint() { const el = $('#homeTeam'); if (el) el.innerHTML = mtHTML(); }
+// redesign.js wraps Home after this and reshapes the cards above; the team stays under them.
+const mtHome = RENDERERS.home;
+RENDERERS.home = renderHome = function () {
+  const r = mtHome.apply(this, arguments);
+  if (!window.PX_GUEST) $('#v-home').insertAdjacentHTML('beforeend', `<section class="hometeam" id="homeTeam" aria-label="My team">${mtHTML()}</section>`);
+  return r;
+};
 
 // The season on a square picture: your own numbers only.
 function mtPicture(team, s) {
@@ -102,13 +104,14 @@ async function mtShare() {
   tplSave(blob, name); toast('Picture saved to your downloads');
 }
 document.addEventListener('click', e => {
-  const a = e.target.closest('#v-myteam [data-mt]')?.dataset.mt; if (!a) return;
+  const a = e.target.closest('#homeTeam [data-mt]')?.dataset.mt; if (!a) return;
   if (a === 'share') return mtShare();
-  MT.edit = a === 'edit'; renderMyTeam();
+  MT.edit = a === 'edit'; mtPaint();
+  if (MT.edit) { mtSuggest((mtTeam() || {}).fmt); $('#homeTeam [name=team]').focus(); }
 });
 document.addEventListener('submit', e => {
   if (!e.target.matches('.mtform')) return;
   e.preventDefault();
   if (!e.target.team.value.trim()) return toast('Type your team code');
-  mtKeep(e.target.team.value, e.target.fmt.value); MT.edit = false; renderMyTeam();
+  mtKeep(e.target.team.value, e.target.fmt.value); MT.edit = false; mtPaint();
 });
