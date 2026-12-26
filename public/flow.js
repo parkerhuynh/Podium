@@ -619,7 +619,7 @@ function dropPanelHtml(f) {
     });
     Object.keys(sh.star).filter(k => (sh.cells[k] || '').trim()).sort(order).forEach(k => { const [r, c] = k.split(':').map(Number); stars.push({ sh, r, vc: vis.indexOf(c), c, t: cellText(sh, r, c) }); });
   }
-  const list = (items, cls) => items.length ? `<ul>${items.map(x => `<li><button class="dropitem ${cls}" data-go="${x.sh.id}:${x.r}:${x.vc}"><span class="lbl">${esc(x.sh.name)} · ${esc(F.cols[x.c][0])}</span>${esc(x.t.split('\n')[0].slice(0, 90))}</button></li>`).join('')}</ul>` : '<p class="note">Nothing yet.</p>';
+  const list = (items, cls) => items.length ? `<ul>${items.slice(0, 40).map(x => `<li><button class="dropitem ${cls}" data-go="${x.sh.id}:${x.r}:${x.vc}"><span class="lbl">${esc(x.sh.name)} · ${esc(F.cols[x.c][0])}</span>${esc(x.t.split('\n')[0].slice(0, 90))}</button></li>`).join('')}${items.length > 40 ? `<li class="note">and ${items.length - 40} more</li>` : ''}</ul>` : '<p class="note">Nothing yet.</p>';
   // Each list folds up when you click its heading, and the whole panel folds to a thin strip (») beside the flow.
   const shut = S.settings.flowPanelShut || {};
   if (S.settings.flowPanelMin) return `<button class="dpstrip" data-dpmin title="Show the starred and dropped list" aria-label="Show the starred and dropped list"><span>«</span><span class="dpv">★ ${stars.length}</span><span class="dpv">Dropped ${byN.length + byA.length}</span></button>`;
@@ -653,15 +653,20 @@ function refreshDrops(now) {
 }
 
 /* ---------- selection ---------- */
-const tdAt = (r, vc) => $(`#v-flow td.fcell[data-r="${r}"][data-vc="${vc}"]`);
+const tdAt = (r, vc) => $('#v-flow .fgrid')?.tBodies[0].rows[r]?.cells[vc + 1]; // by position: a selector search of a long sheet on every key adds up
 function paintSel(scroll = true) {
   const g = $('#gridScroll'); if (!g) return;
   const { r0, r1, c0, c1 } = fRange(), s = fsel();
-  $$('#v-flow td.insel, #v-flow td.act, #v-flow th.hsel').forEach(x => x.classList.remove('insel', 'act', 'hsel'));
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = tdAt(r, c); if (td) td.classList.add('insel'); }
-  const a = tdAt(s.ar, s.ac); if (a) a.classList.add('act');
-  $$('#v-flow thead th[data-vc]').forEach(th => { if (+th.dataset.vc >= c0 && +th.dataset.vc <= c1) th.classList.add('hsel'); });
-  $$('#v-flow th.rn').forEach(th => { if (+th.dataset.vr >= r0 && +th.dataset.vr <= r1) th.classList.add('hsel'); });
+  // touch only what changes: taking every mark off and putting it back restyled the whole table on each arrow key
+  const sel = new Set(), heads = new Set();
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = tdAt(r, c); if (td) sel.add(td); }
+  $$('#v-flow thead th[data-vc]').forEach(th => { if (+th.dataset.vc >= c0 && +th.dataset.vc <= c1) heads.add(th); });
+  for (let r = r0; r <= r1; r++) { const th = tdAt(r, 0)?.parentElement.cells[0]; if (th) heads.add(th); }
+  const a = tdAt(s.ar, s.ac);
+  $$('#v-flow td.insel').forEach(x => { if (!sel.has(x)) x.classList.remove('insel'); });
+  $$('#v-flow td.act').forEach(x => { if (x !== a) x.classList.remove('act'); });
+  $$('#v-flow th.hsel').forEach(x => { if (!heads.has(x)) x.classList.remove('hsel'); });
+  sel.forEach(x => x.classList.add('insel')); heads.forEach(x => x.classList.add('hsel')); if (a) a.classList.add('act');
   placeBox($('#fsel'), r0, r1, c0, c1);
   syncBar();
   if (scroll && a) scrollCell(a);
@@ -697,7 +702,9 @@ function syncBar() {
   if (document.activeElement !== inp) inp.value = cellText(sh, s.ar, c);
   growBar();
 }
-function growBar() { const inp = $('#fInput'); if (!inp) return; inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 90) + 'px'; }
+// Browsers with field-sizing grow the bar from CSS. Measuring it here made the browser lay out the whole flow on every key.
+const BAR_SIZES_ITSELF = !!window.CSS?.supports?.('field-sizing', 'content');
+function growBar() { const inp = $('#fInput'); if (!inp || BAR_SIZES_ITSELF) return; inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 90) + 'px'; }
 
 /* ---------- undo ---------- */
 const undoStacks = {}, redoStacks = {};
