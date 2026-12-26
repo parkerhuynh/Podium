@@ -26,26 +26,29 @@ const ST_ARGS = [
 ];
 const stArgs = text => ST_ARGS.filter(([, re]) => re.test(text)).map(([n]) => n);
 
-// Every decided round, newest tournament last.
-function stRounds() {
-  const out = [], byKey = new Map();
+// Every decided round, newest tournament last. With a team code (My team), only that team's: a tournament set to
+// another code is left out (and its RFDs), and one with no code set still counts if the code is in its pairings.
+function stRounds(code) {
+  const out = [], byKey = new Map(), other = new Set();
   const add = r => { const k = stNorm(r.tourn) + '|' + stRoundKey(r.round); if (r.round && byKey.has(k)) return byKey.get(k); if (r.round) byKey.set(k, r); out.push(r); return r; };
   // Tournaments first: they carry flows, speaks and the full judge panel
   for (const t of (typeof tourns === 'function' ? tourns() : [])) {
-    if (!t.me) continue;
-    for (const r of t.rounds || []) for (const p of r.pairs || []) if ((p.aff === t.me || p.neg === t.me) && p.win) {
-      const aff = p.aff === t.me, fl = typeof tFlowFor === 'function' ? tFlowFor(t, r, p) : null;
+    if (code && t.me && stNorm(t.me) !== stNorm(code)) { other.add(stNorm(t.name)); continue; }
+    const me = t.me || (code && (t.rounds || []).flatMap(r => (r.pairs || []).flatMap(p => [p.aff, p.neg])).find(c => stNorm(c) === stNorm(code)));
+    if (!me) continue;
+    for (const r of t.rounds || []) for (const p of r.pairs || []) if ((p.aff === me || p.neg === me) && p.win) {
+      const aff = p.aff === me, fl = typeof tFlowFor === 'function' ? tFlowFor(t, r, p) : null;
       add({ tourn: t.name, date: t.date || '', round: r.name, elim: !!r.elim, side: aff ? 'aff' : 'neg', opp: aff ? p.neg : p.aff, judge: p.judge || '', won: (p.win === 'A') === aff,
         text: fl ? (fl.sheets || []).filter(s => s.side !== fl.side && !/^case$/i.test(s.name || '')).map(s => s.name).join(' · ') : '', from: 'tourn' });
     }
-    const hasElims = (t.rounds || []).some(r => r.elim && r.pairs.some(p => p.win && (p.aff === t.me || p.neg === t.me)));
+    const hasElims = (t.rounds || []).some(r => r.elim && r.pairs.some(p => p.win && (p.aff === me || p.neg === me)));
     const b = !hasElims && t.bracket && Object.keys(t.bracket.wins || {}).length && typeof tBracket === 'function' ? tBracket(t, tStandings(t)) : null;
-    if (b) for (const r of b.rounds) for (const m of r.ms) if (m.win && m.a && m.c && (m.a === t.me || m.c === t.me))
-      add({ tourn: t.name, date: t.date || '', round: r.name, elim: true, side: '', opp: m.a === t.me ? m.c : m.a, judge: '', won: m.win === t.me, text: '', from: 'tourn' });
+    if (b) for (const r of b.rounds) for (const m of r.ms) if (m.win && m.a && m.c && (m.a === me || m.c === me))
+      add({ tourn: t.name, date: t.date || '', round: r.name, elim: true, side: '', opp: m.a === me ? m.c : m.a, judge: '', won: m.win === me, text: '', from: 'tourn' });
   }
   // Then RFDs: a round already here gets the judge's reasons (and side or judge if missing); a new one is added.
   for (const r of (typeof rfds === 'function' ? rfds() : [])) {
-    if (r.result !== 'W' && r.result !== 'L') continue;
+    if ((r.result !== 'W' && r.result !== 'L') || other.has(stNorm(r.tourn))) continue;
     const x = add({ tourn: r.tourn || '', date: r.date || '', round: r.round || '', elim: stIsElim(r.round), side: r.side || '', opp: r.opp || '', judge: r.judge || '', won: r.result === 'W', text: '', from: 'rfd' });
     if (x.from === 'tourn') { if (!x.side) x.side = r.side || ''; if (!x.judge) x.judge = r.judge || ''; if (!x.date) x.date = r.date || ''; }
     x.rfd = r.rfd || ''; x.text = [x.text, r.rfd || ''].filter(Boolean).join('\n');

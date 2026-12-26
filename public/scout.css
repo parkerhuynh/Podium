@@ -90,3 +90,12 @@ html:is([data-ui=modern],[data-ui=soft]) .sctcite{border-radius:8px}
 .scside i{font-style:normal;font-weight:500;font-size:10px;opacity:.65}
 .scside.aff{color:#1f6feb}.scside.neg{color:#c4314b}
 .scside.w{box-shadow:inset 0 -2px 0 #30a46c}.scside.l{box-shadow:inset 0 -2px 0 #e5484d;opacity:.85}
+
+/* My team (myteam.js) */
+.mtform{display:flex;flex-direction:column;gap:14px;max-width:420px}
+.mtform label{display:flex;flex-direction:column;gap:4px}
+.mtform :is(input,select){border:1px solid var(--line,var(--fg));background:var(--bg);color:inherit;padding:8px 10px;font:inherit}
+html:is([data-ui=modern],[data-ui=soft]) .mtform :is(input,select){border-radius:8px}
+.hometeam{border:1px solid var(--fg);padding:14px 16px 16px;margin-top:18px}
+.hometeam .lbl.h{display:block;margin:14px 0 8px}
+html:is([data-ui=modern],[data-ui=soft]) .hometeam{border-radius:12px}
