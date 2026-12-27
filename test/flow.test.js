@@ -54,7 +54,7 @@ for (const [what, leave] of [
   });
 }
 
-test('lines typed one after another don’t group; ⌘/Ctrl+Enter responses do', { skip }, async () => {
+test('lines typed one after another don’t group, nor does ⌘/Ctrl+Enter; ⌘/Ctrl+G responses do', { skip }, async () => {
   const { ctx, page, errs } = await openFlow();
   await page.evaluate(() => { const s = fsel(); Object.assign(s, { ar: 1, br: 1, ac: 1, bc: 1 }); gridEl().focus(); });
   for (const t of ['one', 'two', 'three']) { await page.keyboard.type(t); await page.keyboard.press('Enter'); }
@@ -62,7 +62,7 @@ test('lines typed one after another don’t group; ⌘/Ctrl+Enter responses do',
   assert.equal(await grouped(), 0);
   await page.evaluate(() => { const s = fsel(); Object.assign(s, { ar: 0, br: 0, ac: 1, bc: 1 }); gridEl().focus(); });
   await page.keyboard.type('answer');
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('Control+g');
   await page.keyboard.type('another answer');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
@@ -124,5 +124,22 @@ test('doc layouts: positions named on their own lines, no heading styles, conden
   await ctx.close();
   assert.deepEqual(got.labelled, [['T - Metering', ['Metering is not regulation']], ['Courts CP', ['Courts should do it']], ['Spec', ['Failure to specify an agent is a voting issue']], ['Adv---Water', ['No shortage']]]);
   assert.deepEqual(got.bare, [['Metering is not regulation', ['Metering is not regulation']], ['Politics DA', ['Plan costs capital']], ['States CP', ['States solve']], ['Case', ['No shortage']]]);
+  assert.deepEqual(errs, []);
+});
+
+test('⌘/Ctrl+G groups in the first column and away from the argument, ⌘/Ctrl+Enter only adds a line', { skip }, async () => {
+  const { ctx, page, errs } = await openFlow();
+  const go = async (ar, ac, keys) => {
+    await page.evaluate(([ar, ac]) => { Object.assign(curSheet(curFlow()), { cells: {}, ans: {} }); renderFlow(); Object.assign(fsel(), { ar, br: ar, ac, bc: ac }); gridEl().focus(); }, [ar, ac]);
+    for (const k of keys) k.startsWith('=') ? await page.keyboard.type(k.slice(1)) : await page.keyboard.press(k);
+    return page.locator('#v-flow td.grp').count();
+  };
+  assert.equal(await go(0, 0, ['=a', 'Control+Enter', '=b', 'Enter']), 0);
+  assert.equal(await go(0, 0, ['=a', 'Control+g', '=b', 'Enter']), 2);
+  assert.equal(await go(3, 1, ['=a', 'Control+g', '=b', 'Control+g', '=c', 'Enter']), 3);
+  assert.equal(await go(0, 1, ['=a', 'Enter', '=b', 'Control+g', 'Enter']), 0, 'a written box starts its own group, waiting for the next line');
+  assert.equal(await go(0, 1, ['=a', 'Enter', 'Control+g', '=b', 'Enter']), 2, 'an empty box joins the one above');
+  assert.equal(await go(0, 1, ['=a', 'Enter', '=b', 'Enter', 'ArrowUp', 'ArrowUp', 'Shift+ArrowDown', 'Control+g']), 2, 'selected boxes');
+  await ctx.close();
   assert.deepEqual(errs, []);
 });
