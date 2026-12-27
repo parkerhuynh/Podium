@@ -266,7 +266,7 @@
   const kb = t => `<kbd>${esc(t)}</kbd>`;
   function pageKeys(v) {
     if (v === 'flow' && typeof FLOW_KEYS !== 'undefined') {
-      return ['Flow', [['Type', 'Write in the box'], ['Enter', 'Next line'], ['Tab / ⇧Tab', 'Next / previous speech'], ['Esc', 'Undo the box you’re typing in'], [MODK + 'Enter', 'Another response to the same argument'], [MODK + 'Z', 'Undo']]
+      return ['Flow', [['Type', 'Write in the box'], ['Enter', 'Next line'], ['Tab / ⇧Tab', 'Next / previous speech'], ['Esc', 'Undo the box you’re typing in'], [MODK + 'Z', 'Undo']]
         .concat(FLOW_KEYS.map(([id, label]) => [fkey(id), label]).filter(x => x[0]))];
     }
     if (v === 'cut') return ['Docs', [['F4 F5 F6 F7', 'Block, Hat, Pocket, Tag'], ['F1', 'Cite'], ['F8 F9 F10', 'Highlight, underline, emphasis'], ['F12', 'Clear formatting'], ['F2 / F3', 'Paste plain / condense'], [MODK + '/', 'Shrink what isn’t underlined'], ['`', 'Send the card to your speech doc'], [MODK + 'H', 'Find and replace'], [MODK + '⇧M', 'Comment'], ['Alt R', 'Read mode (Tab marks where you stopped)'], [MODK + 'C X V', 'Copy, cut, paste a picked heading']]];
