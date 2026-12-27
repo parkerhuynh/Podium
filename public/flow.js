@@ -295,10 +295,10 @@ function renderFlow() {
     <div class="fbartop"><div class="ftop">
       <label class="sr" for="flowSel">Round</label>
       <select id="flowSel" title="${esc(F.name)}">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
-      <button class="btn" data-fa="new" title="Start a new round">${ic('plus')} Round</button>
+      <button class="btn" data-fa="new" title="Start a new round" aria-label="New round">${ic('plus')}<span class="nw"> Round</span></button>
       <span class="grow"></span>
       <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')}<span class="pw"> Share</span><span class="shstat"></span></button>
-      <button class="btn solid" data-fa="dropbox" title="Save this round to your Flows folder (Documents › Podium › Flows, or the folder you chose)">${ic('cloud')}<span class="pw"> Save</span></button>
+      <button class="btn" data-fa="dropbox" title="Save this round to your Flows folder (Documents › Podium › Flows, or the folder you chose)">${ic('cloud')}<span class="pw"> Save</span></button>
       <details class="fmenu"><summary class="btn" title="Round details, Flow a doc, download, manage and settings">More ▾</summary>
         <div class="fmenul" role="menu">
           <button role="menuitem" data-fa="details">Round details…</button>
