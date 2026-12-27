@@ -1722,21 +1722,25 @@ async function docParagraphs(file) {
   if (/\.(txt|md)$/i.test(file.name)) return (await file.text()).split(/\r?\n/).map(t => ({ text: t.trim(), level: 0, allBold: false, lead: '' }));
   const get = await readZip(await file.arrayBuffer()), xml = await get('word/document.xml');
   if (!xml) throw new Error('That file isn’t a Word .docx');
-  const P = new DOMParser(), names = {}, sx = await get('word/styles.xml');
+  const P = new DOMParser(), names = {}, boldStyles = new Set(), outline = {}, sx = await get('word/styles.xml');
   if (sx) for (const st of P.parseFromString(sx, 'application/xml').getElementsByTagNameNS(WNS, 'style')) {
     const nm = st.getElementsByTagNameNS(WNS, 'name')[0];
-    names[st.getAttributeNS(WNS, 'styleId')] = (nm ? nm.getAttributeNS(WNS, 'val') : st.getAttributeNS(WNS, 'styleId')).toLowerCase();
+    const sid = st.getAttributeNS(WNS, 'styleId'), b = st.getElementsByTagNameNS(WNS, 'b')[0], ol = st.getElementsByTagNameNS(WNS, 'outlineLvl')[0];
+    names[sid] = (nm ? nm.getAttributeNS(WNS, 'val') : sid).toLowerCase();
+    if (b && !/^(0|false)$/.test(b.getAttributeNS(WNS, 'val') || '')) boldStyles.add(sid);
+    if (ol) outline[sid] = +ol.getAttributeNS(WNS, 'val');
   }
   const out = [];
   for (const p of P.parseFromString(xml, 'application/xml').getElementsByTagNameNS(WNS, 'p')) {
     const ps = p.getElementsByTagNameNS(WNS, 'pStyle')[0], id = ps ? ps.getAttributeNS(WNS, 'val') : '', sn = (names[id] || id).toLowerCase();
-    const hm = sn.match(/heading\s*(\d)/), level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
+    const ol = p.getElementsByTagNameNS(WNS, 'outlineLvl')[0], deep = ol ? +ol.getAttributeNS(WNS, 'val') : outline[id];
+    const hm = sn.match(/heading\s*(\d)/), level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : deep < 4 ? deep + 1 : 0;
     let text = '', lead = '', leading = true, allBold = true, cut = false;
     for (const r of p.getElementsByTagNameNS(WNS, 'r')) {
       let t = ''; for (const c of r.childNodes) t += c.localName === 't' ? c.textContent : (c.localName === 'tab' || c.localName === 'br') ? ' ' : '';
       if (!t) continue;
       const rp = r.getElementsByTagNameNS(WNS, 'rPr')[0], b = rp && rp.getElementsByTagNameNS(WNS, 'b')[0], rs = rp && rp.getElementsByTagNameNS(WNS, 'rStyle')[0];
-      const strong = (b && !/^(0|false)$/.test(b.getAttributeNS(WNS, 'val') || '')) || /cite|strong/.test(rs ? (names[rs.getAttributeNS(WNS, 'val')] || '') : '');
+      const strong = (b && !/^(0|false)$/.test(b.getAttributeNS(WNS, 'val') || '')) || (rs && (boldStyles.has(rs.getAttributeNS(WNS, 'val')) || /cite|strong/.test(names[rs.getAttributeNS(WNS, 'val')] || '')));
       if (!strong && t.trim()) { allBold = false; leading = false; }
       if (strong && leading) lead += t;
       // card text is underlined, highlighted, boxed or shrunk; an analytic is none of these
@@ -1747,11 +1751,33 @@ async function docParagraphs(file) {
   }
   return out;
 }
-function docArgs(paras) {
+// "<<CONDENSED, NONE OMITTED>>", "[Figure 4 omitted]", "PARAGRAPH BREAKS RESUME": notes about the card, never arguments.
+function docNote(t) {
+  if (/^<{2,}.*>{2,}$/.test(t)) return true;
+  const core = t.replace(/^[\s<\[({*=~_-]+|[\s>\])}*=~_.-]+$/g, '');
+  return core.length < 90 && (/^[<\[({*=~]/.test(t) || core === core.toUpperCase()) && /\b(condensed|omitted|paragraph (integrity|breaks?)|(word|line) breaks?|breaks? (resumes?|omitted)|card (ends|continues))\b|^marked$/i.test(core);
+}
+// a heading that only says which speech or which number: the position's name is elsewhere
+const DOC_LABEL = /^([12](nc|ac|nr|ar)|off([- ]?case)?( ?#?\d+)?|\d{1,2})$/i;
+// A position named in an ordinary line ("Politics DA", "T - Substantial", "Case", "2") with no heading style.
+function docNamed(t) {
+  if (t.length > 50 || /[.!?;,]$/.test(t) || t.split(/\s+/).some(w => w.length > 3 && /^[a-z]/.test(w))) return 0;
+  if (/^([12]nc|off([- ]?case)?( positions?)?|\d{1,2} ?off|on[- ]?case|case)$/i.test(t)) return 1;
+  return DOC_LABEL.test(t) || /^(t|topicality)\s*([-–—:]|$)|\b(da|disad(vantage)?|cp|counterplan|pic|k|kritik)$|^(adv(antage)?|contention)\b/i.test(t) ? 3 : 0;
+}
+function docArgs(all) {
+  const paras = all.map(p => ({ ...p, text: p.text.replace(/<<[^<>]*>>/g, ' ').replace(/\s+/g, ' ').trim() || '' })).filter(p => p.text && !docNote(p.text));
+  const tagLike = p => p && (p.level === 4 || p.allBold);
   const styled = paras.some(p => p.level === 4), items = []; let state = 'none', last = null, sawCut = false;
   const link = /https?:|www\./i;
-  for (const p of paras) {
-    if (!p.text) continue;
+  for (let i = 0; i < paras.length; i++) {
+    const p = paras[i], next = paras[i + 1], prev = items[items.length - 1];
+    if (!p.level && !p.lead && !p.cut && !p.kind) {
+      const after = prev && prev.head >= 3 && DOC_LABEL.test(prev.text) && !/^off[- a-z]*$/i.test(prev.text) && !DOC_LABEL.test(p.text), level = docNamed(p.text);
+      // the line right under a "1NC" heading names the position
+      if (after && p.text.length <= 50 && !/[.!?]$/.test(p.text) && tagLike(next) && !p.allBold) { prev.text = p.text; continue; }
+      if (level && next && (tagLike(next) || next.level || docNamed(next.text))) { items.push({ head: level, text: p.text }); state = 'none'; continue; }
+    }
     if (p.level >= 1 && p.level <= 3) { items.push({ head: p.level, text: p.text }); state = 'none'; continue; }
     if (p.level === 4 || (!styled && p.allBold && p.text.length < 400)) { last = { text: p.text }; items.push(last); state = 'tag'; sawCut = false; continue; }
     if (p.kind === 'undertag') continue;
@@ -1797,16 +1823,19 @@ function docPositions(items, first) {
   const collect = n => n.boxes.filter(keep).concat(...n.kids.filter(k => !isPlan(k.title)).map(k => { const inner = collect(k), name = docTitle(k.title); return inner.length && name ? [{ text: name, head: true }, ...inner] : inner; }));
   const out = [];
   const add = (name, kind, boxes) => { if (!boxes.some(b => !b.head)) return; const had = out.find(p => p.name.toLowerCase() === name.toLowerCase()); if (had) had.boxes.push(...boxes); else out.push({ name, kind, boxes }); };
+  // "1NC" over a lone tag: name the sheet after what the tag says
+  const unnamed = n => { const t = DOC_LABEL.test(n.title) ? (n.boxes.find(b => !b.head) || { text: '' }).text : ''; return /fail(s|ed|ure)? to specify/i.test(t) ? 'Spec' : t.split(/---|[.;:]/)[0].trim(); };
   const walk = (n, ctx) => {
     if (isPlan(n.title)) return;
     const name = docTitle(n.title), raw = n.title.toLowerCase();
     const group = !n.level || /^(|off([- ]?case)?( positions?)?|\d+ ?off|on[- ]?case|case( (neg|defense|answers|attacks))?|neg|negative|aff)$/i.test(name)
+      || (!n.boxes.length && n.kids.length && /\b(1nc|2nc|vs\.?)(?![a-z])/i.test(n.title))
       || (n.level === 1 && !n.boxes.length && n.kids.length > 1 && !DOC_OFF.test(name) && !DOC_CASE.test(name));
     if (group && (n.kids.length || !n.level)) {
       const inside = /off/.test(raw) ? 'off' : /case/.test(raw) ? 'case' : ctx;
       add(inside === 'off' ? 'Off' : inside === 'case' ? 'Case' : '', inside, n.boxes.filter(keep));
       n.kids.forEach(k => walk(k, inside));
-    } else add((name || n.title).slice(0, 40), ctx || (DOC_OFF.test(name) ? 'off' : DOC_CASE.test(name) ? 'case' : ''), collect(n));
+    } else add((name && !DOC_LABEL.test(name) ? name : unnamed(n) || name || n.title).slice(0, 40), ctx || (DOC_OFF.test(name) ? 'off' : DOC_CASE.test(name) ? 'case' : ''), collect(n));
   };
   walk(root, '');
   return out;
@@ -1823,12 +1852,12 @@ function sheetFor(f, name) {
 // Where each position goes: [{ ...position, sheet (one that exists, or null for a new one), side }]
 function docPlan(f, items, col) {
   const list = docPositions(items, col === 0), aff = f.sheets.filter(s => s.start === 'A');
-  const blank = col === 0 && f.sheets.find(s => /^advantage 1$/i.test(s.name) && !Object.keys(s.cells).length);
+  const cases = list.filter(p => p.kind === 'case').length, blank = f.sheets.find(s => /^advantage 1$/i.test(s.name) && !Object.keys(s.cells).length);
   let blankUsed = false;
   return list.map(p => {
     if (!p.name) return { ...p, sheet: curSheet(f) };
-    let sheet = sheetFor(f, p.name) || (col > 0 && p.kind === 'case' && aff.length === 1 ? aff[0] : null), rename = false;
-    if (!sheet && blank && !blankUsed && p.kind !== 'off') { sheet = blank; rename = blankUsed = true; }
+    let sheet = sheetFor(f, p.name) || (col > 0 && p.kind === 'case' && cases === 1 && aff.length === 1 ? aff[0] : null), rename = false;
+    if (!sheet && blank && !blankUsed && (col === 0 ? p.kind !== 'off' : p.kind === 'case')) { sheet = blank; rename = blankUsed = true; }
     return { ...p, sheet, rename, side: col === 0 || p.kind === 'case' ? 'A' : 'N' };
   });
 }

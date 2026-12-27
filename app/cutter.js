@@ -1055,7 +1055,15 @@ function cxFlow() {
   const f = curFlow(); if (!f) { go('flow'); return toast('Start a round first, then Flow it again from Docs'); }
   const items = [];
   for (const b of cxEd().children) {
-    const lv = CX_BLOCK[b.tagName], t = b.textContent.replace(/\s+/g, ' ').trim(); if (!lv || !t) continue;
+    const lv = CX_BLOCK[b.tagName], t = b.textContent.replace(/\s+/g, ' ').trim(); if (!t) continue;
+    if (!lv) { // a position named on a plain line, under "1NC" or before its first tag
+      const prev = items[items.length - 1], next = b.nextElementSibling;
+      if (t.length <= 50 && next && CX_BLOCK[next.tagName]) {
+        if (prev && prev.head >= 3 && DOC_LABEL.test(prev.text) && !/[.!?]$/.test(t)) prev.text = t;
+        else if (docNamed(t)) items.push({ head: docNamed(t), text: t });
+      }
+      continue;
+    }
     if (lv < 4) { items.push({ head: lv, text: t }); continue; }
     const c = b.classList.contains('an') ? null : cxCardAt(b);
     const cite = c && c.cite ? cxRuns(c.cite).filter(([fl]) => fl & 10).map(r => r[1]).join('').trim() : '';
