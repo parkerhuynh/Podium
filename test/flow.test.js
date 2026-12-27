@@ -107,3 +107,22 @@ test('from the 1AC only an unanswered impact counts as dropped', { skip }, async
   assert.deepEqual(rows, ['1:0', '3:0', '4:0']);
   assert.deepEqual(errs, []);
 });
+
+test('doc layouts: positions named on their own lines, no heading styles, condensing notes left out', { skip }, async () => {
+  const { ctx, page, errs } = await openFlow();
+  const got = await page.evaluate(() => {
+    const p = (text, level = 0, more) => ({ text, level, allBold: false, lead: '', cut: false, ...more });
+    const sheets = paras => docPositions(docArgs(paras), false).map(s => [s.name, s.boxes.filter(b => !b.head).map(b => b.text)]);
+    const card = words => [p('Lee 24, professor', 0, { lead: 'Lee 24' }), p(words, 0, { cut: true }), p('<<CONDENSED, NONE OMITTED>>'), p('[Figure 4 omitted]'), p('PARAGRAPH INTEGRITY RESUMES'), p('more words', 0, { cut: true })];
+    return {
+      // every block is called "1NC"; the name is the plain line under it
+      labelled: sheets([p('1NC vs Somebody', 1), p('1NC', 3), p('T - Metering'), p('Metering is not regulation', 4), ...card('words'), p('1NC', 3), p('Courts CP'), p('Courts should do it <<MARKED>>', 4), p('1NC', 3), p('Failure to specify an agent is a voting issue', 4), p('Adv---Water', 2), p('Aquifers---1NC', 3), p('No shortage', 4)]),
+      // no heading styles at all: bold tags, plain position names
+      bare: sheets([p('1NC'), p('OFF'), p('1'), p('Metering is not regulation', 0, { allBold: true }), ...card('words'), p('Politics DA'), p('Plan costs capital', 0, { allBold: true }), ...card('words'), p('States CP'), p('States solve', 0, { allBold: true }), p('Case'), p('No shortage', 0, { allBold: true })]),
+    };
+  });
+  await ctx.close();
+  assert.deepEqual(got.labelled, [['T - Metering', ['Metering is not regulation']], ['Courts CP', ['Courts should do it']], ['Spec', ['Failure to specify an agent is a voting issue']], ['Adv---Water', ['No shortage']]]);
+  assert.deepEqual(got.bare, [['Metering is not regulation', ['Metering is not regulation']], ['Politics DA', ['Plan costs capital']], ['States CP', ['States solve']], ['Case', ['No shortage']]]);
+  assert.deepEqual(errs, []);
+});
