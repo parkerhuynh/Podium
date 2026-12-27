@@ -96,7 +96,8 @@ function openFlowHelp() {
       [k('Delete'), 'Clears the selected boxes.'],
     ])}
     ${sec('Answering arguments', [
-      [k(MOD + 'Enter'), 'Another response to the same argument: type it on the line below. The responses are bracketed together and, with Number on, lettered 1a, 1b, 1c. Plain Enter never groups.'],
+      [fkey('group'), 'Several responses to one argument: type one, press this, type the next. Or select boxes already written and press it. They are bracketed together and, with Number on, lettered 1a, 1b, 1c. Enter never groups.'],
+      [k(MOD + 'Enter'), 'Adds an empty line below.'],
       [k(MOD + '⇧Enter'), 'Adds an empty line above.'],
       [k(MOD + '⇧Delete'), 'Deletes the line.'],
       ['Number', 'In the toolbar: numbers each argument 1, 2, 3.'],
@@ -376,8 +377,7 @@ function renderFlow() {
 // bracket down their left edge. Only linked boxes group: writing line after line never does.
 function cellGroups(f, sh) {
   const vis = visCols(f, sh), rows = sheetRows(sh), out = {};
-  for (let vc = 1; vc < vis.length; vc++) {
-    const c = vis[vc];
+  for (const c of vis) {
     let run = [], src = null;
     for (let r = 0; r <= rows; r++) {
       const v = r < rows && cellText(sh, r, c).trim() && sh.ans && sh.ans[cellKey(r, c)], s = v ? r - ansUp(v) : null;
@@ -804,19 +804,35 @@ function enterDown(sh, s, wrote) {
   if (s.ar + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(); }
   select(s.ar + 1, s.ac);
 }
-// ⌘/Ctrl+Enter: another response to the same argument. Moves down a line in this column, and if the next line
-// already holds the next argument (in this column or one to its left), opens a fresh line first so the new
-// response stays beside the argument it answers. This, not plain Enter, is what groups responses.
-function anotherResponse(sh, s) {
-  const f = curFlow(), vis = visCols(f, sh), mine = vis.slice(0, s.ac + 1), c = vis[s.ac], k = cellKey(s.ar, c), row = s.ar + 1;
-  const src = sh.ans[k] ? s.ar - ansUp(sh.ans[k]) : s.ac > 0 && cellText(sh, s.ar, c).trim() && cellText(sh, s.ar, vis[s.ac - 1]).trim() ? s.ar : null;
-  pushUndo(sh);
+// Moves down a line in this column, first opening a fresh one if that line already holds the next argument.
+function openBelow(sh, s) {
+  const mine = visCols(curFlow(), sh).slice(0, s.ac + 1), row = s.ar + 1;
   if (mine.some(x => cellText(sh, row, x).trim())) insertRows(sh, row, 1);
   else if (row >= sheetRows(sh)) sh.rows = sheetRows(sh) + 10;
-  if (src !== null) { sh.ans[k] = 1 + s.ar - src; sh.ans[cellKey(row, c)] = 1 + row - src; }
+  return row;
+}
+// ⌘/Ctrl+Enter: a new line under this box. It groups nothing.
+function lineBelow(sh, s) {
+  pushUndo(sh); const row = openBelow(sh, s);
   flowEdited(); rerenderGrid(); select(row, s.ac);
-  announce('Another response');
-  if (src !== null) startEdit();
+}
+// ⌘/Ctrl+G: several responses to one argument, in any column and wherever the argument is. On a written box: it and the
+// next line you type. On an empty box: it joins the box above. On several selected boxes: groups those.
+function groupResponses(sh, s) {
+  const vis = visCols(curFlow(), sh), { r0, r1, c0, c1 } = fRange(), c = vis[s.ac], has = r => !!cellText(sh, r, c).trim();
+  const top = r => sh.ans[cellKey(r, c)] ? r - ansUp(sh.ans[cellKey(r, c)]) : r;
+  const link = (rows, src) => rows.forEach(r => { sh.ans[cellKey(r, c)] = 1 + r - src; });
+  if (r1 > r0 && c0 === c1) {
+    const rows = []; for (let r = r0; r <= r1; r++) if (has(r)) rows.push(r);
+    if (rows.length < 2) return toast('Select two or more written boxes to group them');
+    pushUndo(sh); link(rows, top(rows[0])); flowEdited(); rerenderGrid(); return announce('Grouped');
+  }
+  if (!has(s.ar) && !(s.ar && has(s.ar - 1))) return startEdit();
+  pushUndo(sh);
+  let row = s.ar;
+  if (has(row)) { const src = top(row); row = openBelow(sh, s); link([s.ar, row], src); }
+  else link([row - 1, row], top(row - 1));
+  flowEdited(); rerenderGrid(); select(row, s.ac); announce('Another response'); startEdit();
 }
 function shiftMaps(sh, fn) { for (const m of MAPS) { const out = {}; for (const [k, v] of Object.entries(sh[m])) { const [r, c] = k.split(':').map(Number), r2 = fn(r); if (r2 != null) out[cellKey(r2, c)] = v; } sh[m] = out; } }
 // An answer remembers how many lines up its argument is, so moving lines moves that count too.
@@ -1247,6 +1263,7 @@ const FLOW_KEYS = [
   ['newsheet', 'Add a sheet', 'Alt+Shift+N'],
   ['prevsheet', 'Previous sheet', 'Mod+['],
   ['nextsheet', 'Next sheet', 'Mod+]'],
+  ['group', 'Group several responses to one argument', 'Mod+G'],
   ['answer', 'Answer this argument (again adds another response; on a reply, jumps back)', 'Mod+Shift+G'],
   ['blocks', 'Suggest blocks from your Files for this argument', 'Mod+Shift+B'],
   ['speech', 'Send to your speech doc (CardMirror, or Docs’)', '~'],
@@ -1282,6 +1299,7 @@ function runFlowKey(id) {
     const i = f.sheets.findIndex(x => x.id === sh.id), n = f.sheets.length, to = f.sheets[(i + (id === 'nextsheet' ? 1 : -1) + n) % n];
     if (!to || to.id === sh.id) return; ui.sheetId = to.id; renderFlow(); gridEl() && gridEl().focus({ preventScroll: true }); return announce(to.name);
   }
+  if (id === 'group') return groupResponses(sh, s);
   if (id === 'answer') return answerArg(f, sh, s);
   if (id === 'blocks') return suggestBlocks();
   if (id === 'speech') return sendToSpeech();
@@ -1363,7 +1381,7 @@ function onGridKey(e) {
     if (kl === 'y') { handled(); return undoRedo(true); }
     if (kl === 'a') { handled(); Object.assign(s, { ar: 0, ac: 0, br: curRows() - 1, bc: curCols() - 1 }); return paintSel(false); }
     if (k === 'Enter' && e.shiftKey) { handled(); return tool('rowabove'); }
-    if (k === 'Enter') { handled(); return anotherResponse(curSheet(curFlow()), s); }
+    if (k === 'Enter') { handled(); return lineBelow(curSheet(curFlow()), s); }
     if ((k === 'Backspace' || k === 'Delete') && e.shiftKey) { handled(); return tool('rowdel'); }
     if (kl === 'c' || kl === 'x') {
       e.stopPropagation(); // let the browser copy from the hidden box
@@ -1398,7 +1416,7 @@ function onEditKey(e) {
   if ((k === 'Enter' || k === 'Tab') && !e.shiftKey) expandInBox(e.target);
   if (k === 'Enter' && (e.altKey || e.shiftKey) && !mod) { if (e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak') || document.execCommand('insertText', false, '\n'); } return; }
   if (k === 'Enter' && mod && e.shiftKey) { e.preventDefault(); commitEdit(); return tool('rowabove'); }
-  if (k === 'Enter' && mod) { e.preventDefault(); commitEdit(); return anotherResponse(sh, s); }
+  if (k === 'Enter' && mod) { e.preventDefault(); commitEdit(); return lineBelow(sh, s); }
   if (k === 'Enter') { e.preventDefault(); const wrote = !!readCell(e.target).trim(); commitEdit(); return enterDown(sh, s, wrote); }
   if (k === 'Tab') { e.preventDefault(); commitEdit(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
   if (k === 'Escape') { e.preventDefault(); return cancelEdit(); }
