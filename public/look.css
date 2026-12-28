@@ -22,13 +22,13 @@ html:is([data-ui=modern],[data-ui=soft]) .fsempty p{margin:0 auto 14px;opacity:.
 html:is([data-ui=modern],[data-ui=soft]) .fsempty .actions{justify-content:center;flex-wrap:wrap}
 
 /* Dropdowns: one style everywhere (app font, rounded, same height as buttons, a chevron) */
-html:is([data-ui=modern],[data-ui=soft]) :is(.tnupbar .upsel select,.maptools select,.ftop select,.recdevs select,#v-tasks select,#egModel,.view select.u){
+html:is([data-ui=modern],[data-ui=soft]) :is(.tnupbar .upsel select,.maptools select,.ftop select,.recdevs select,#v-tasks select,#egModel,.tnevpick select,#v-practice select,#v-judging select,.view select.u){
   font:500 12.5px var(--sans);letter-spacing:0;text-transform:none;color:var(--fg);background-color:var(--bg);
   border:1px solid var(--line);border-radius:8px;padding:6px 30px 6px 10px;min-height:31px;
   -webkit-appearance:none;appearance:none;box-shadow:0 1px 2px rgba(0,0,0,.05);
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right 9px center;background-size:12px 12px}
-html[data-ui=soft] :is(.tnupbar .upsel select,.maptools select,.ftop select,.recdevs select,#v-tasks select,#egModel){border-radius:999px;padding-left:14px}
+html[data-ui=soft] :is(.tnupbar .upsel select,.maptools select,.ftop select,.recdevs select,#v-tasks select,#egModel,.tnevpick select,#v-practice select,#v-judging select){border-radius:999px;padding-left:14px}
 html:is([data-ui=modern],[data-ui=soft]) .tnupbar #upQ{font:13px var(--sans);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:31px}
 html[data-ui=soft] .tnupbar #upQ{border-radius:999px;padding-inline:14px}
 
@@ -100,7 +100,7 @@ html:is([data-ui=modern],[data-ui=soft]) .rfdtools :is(select,input){border:1px 
 #v-flow.fs-modern .spc{border-color:var(--line)}
 #v-flow.fs-modern .spc.on{border-color:var(--fg)}
 #v-flow.fs-modern .spc.cx{border-style:solid}
-#v-flow.fs-modern .addmenu>summary.link{text-decoration:none;font-size:12.5px;color:var(--accent)}
+#v-flow.fs-modern .addmenu>summary.link{text-decoration:none;font-size:12.5px}
 /* side panels: pick-one buttons are as wide as their options, and all the options of a form's row stay on one line */
 .drawer .seg{width:fit-content}
 .drawer .pfform .seg{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:auto}
