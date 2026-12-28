@@ -132,6 +132,17 @@ async function tab(u) {
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS } });
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+// What a new password needs (sign-up, reset, first password), and what's wrong with one that doesn't have it. Signing in
+// never checks this, so passwords made before these rules keep working. public/workspaces.js has the same function.
+const COMMON_PW = /^(password\d{1,4}|passw0rd\d*|qwerty\d+|abc12345\d*|1q2w3e4r\w*|iloveyou\d+|welcome\d+|letmein\d+|debate\d+|podium\d+)[!.]*$/i;
+export function pwProblem(pw, email) {
+  if (pw.length < 8 || pw.length > 200) return 'Passwords need at least 8 characters.';
+  if (!/\p{L}/u.test(pw) || !/\d/.test(pw)) return 'Passwords need at least one letter and one number.';
+  const name = String(email || '').split('@')[0].toLowerCase();
+  if (name.length >= 4 && pw.toLowerCase().includes(name)) return 'Don’t put your email name in your password.';
+  if (COMMON_PW.test(pw)) return 'That password is too easy to guess. Pick another.';
+  return '';
+}
 async function password(req, accounts) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
@@ -139,6 +150,8 @@ async function password(req, accounts) {
   const email = String((b && b.email) || '').trim().toLowerCase(), pw = String((b && b.password) || ''), name = String((b && b.name) || '').trim().slice(0, 80);
   if (!EMAIL.test(email) || email.length > 254) return json({ error: 'That email address doesn’t look right.' }, 400);
   if (pw.length < 8 || pw.length > 200) return json({ error: 'Passwords need at least 8 characters.' }, 400);
+  const weak = b.mode === 'signup' && pwProblem(pw, email);
+  if (weak) return json({ error: weak }, 400);
   const r = b.mode === 'signup' ? await accounts().pwSignUp(email, pw, name) : await accounts().pwSignIn(email, pw);
   const { status, ...out } = r;
   return json(out, r.error ? (status || 400) : 200);
@@ -156,7 +169,8 @@ async function reset(req, env, accounts) {
   const email = String(b.email || '').trim().toLowerCase(), pw = String(b.password || '');
   if (!EMAIL.test(email) || email.length > 254) return json({ error: 'That email address doesn’t look right.' }, 400);
   if (b.code !== undefined) {
-    if (pw.length < 8 || pw.length > 200) return json({ error: 'Passwords need at least 8 characters.' }, 400);
+    const weak = pwProblem(pw, email);
+    if (weak) return json({ error: weak }, 400);
     const { status, ...out } = await accounts().resetFinish(email, String(b.code).toUpperCase().replace(/[^A-Z0-9]/g, ''), pw, b.fresh === true);
     return json(out, status || 200);
   }
@@ -175,8 +189,10 @@ async function setpw(req, accounts) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   const b = await req.json().catch(() => null) || {}, pw = b.password === undefined ? undefined : String(b.password);
-  if (pw !== undefined && (pw.length < 8 || pw.length > 200)) return json({ error: 'Passwords need at least 8 characters.' }, 400);
-  return json(await accounts().setPw(String(b.code || ''), pw));
+  const weak = pw !== undefined && pwProblem(pw); // setPw checks it again against the account's email
+  if (weak) return json({ error: weak }, 400);
+  const { status, ...out } = await accounts().setPw(String(b.code || ''), pw);
+  return json(out, status || 200);
 }
 async function pwHash(pw, salt) {
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
@@ -243,6 +259,8 @@ export class Accounts extends DurableObject {
     const email = g && String(g.email).toLowerCase(), has = () => !g || !email || this.sql.exec('SELECT 1 FROM pw WHERE email = ?', email).toArray().length > 0;
     if (has()) return { has: true };
     if (pw === undefined) return { has: false };
+    const weak = pwProblem(pw, email);
+    if (weak) return { error: weak, status: 400 };
     const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await pwHash(pw, salt);
     if (!has()) this.addPw(email, salt, hash, g); // one could have been made while this one was being scrambled
     return { has: true };
