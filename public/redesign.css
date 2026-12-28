@@ -11,6 +11,7 @@ html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover,html:is([data-ui=m
 html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover :is(.btn,input,.homelist,.homestep,.task,.fcbar,.lbl.h),html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:focus-within :is(.btn,input,.homelist,.homestep,.task,.fcbar,.lbl.h){border-color:var(--line,var(--fg));color:inherit}
 html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover .btn.solid{background:var(--accent,var(--fg));color:#fff}
 html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover .fcbar i{background:var(--accent,var(--fg))}
+html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover .drbars i{background:var(--accent,var(--fg))}
 
 /* Settings: a grouped side list with icons */
 .drawer[data-kind=settings]{width:640px;display:grid;grid-template-columns:156px minmax(0,1fr);column-gap:22px;row-gap:18px;align-content:start}
