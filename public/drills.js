@@ -167,10 +167,6 @@ function drSpeedHTML() {
   const d = drS(), n = drWords().length;
   return `<div class="drflash" id="drFlash" aria-live="off"><div class="drctx" id="drCtx"></div><div class="drword" id="drWord"></div><div class="drguide" aria-hidden="true"></div></div>
     <div class="drprog"><i id="drProg"></i></div>
-    <div class="drramp">
-      <div class="drmeter"><b id="drNow">${d.wpm}</b><span class="lbl">wpm</span><div class="drbar" aria-hidden="true"><i id="drSpd"></i></div><span class="lbl" id="drFrom"></span></div>
-      ${d.ramp ? '<div class="drmeter"><b id="drNext"></b><span class="lbl">to +10</span><div class="drbar" aria-hidden="true"><i id="drCount"></i></div></div>' : ''}
-    </div>
     <div class="drctl">
       <button class="btn" data-dr="back" title="Back 10 words (←)">‹ 10</button>
       <button class="btn solid drplay" data-dr="play">${DR.playing ? 'Pause' : 'Play'} <kbd>Space</kbd></button>
@@ -199,7 +195,6 @@ function drShow() {
   $('#drCtx').textContent = chunk[0] && chunk[0].tag ? 'Tag' : '';
   $('#drProg').style.width = (w.length ? (DR.i / w.length) * 100 : 0) + '%';
   $('#drPos').textContent = `${DR.i.toLocaleString()} of ${w.length.toLocaleString()} · ${drFmt((w.length - DR.i) / d.wpm * 60)} left`;
-  drPaintRamp();
   const pb = $('[data-dr=play]'); if (pb) pb.innerHTML = `${DR.playing ? 'Pause' : 'Play'} <kbd>Space</kbd>`;
 }
 function drTick() {
@@ -211,20 +206,12 @@ function drTick() {
   DR.i += d.chunk;
   drShow(); DR.to = setTimeout(drTick, ms);
 }
-function drSetWpm(n) { const d = drS(); d.wpm = Math.max(100, Math.min(900, n)); const r = $('#drWpm'); if (r) { r.value = d.wpm; $('#drWpmV').textContent = d.wpm; } drPaintRamp(); if (DR.playing) { d.top = d.top || {}; d.top[today()] = Math.max(d.top[today()] || 0, d.wpm); } }
-// The speed bar, and with ramp up on, the countdown to the next +10.
-function drPaintRamp() {
-  const d = drS(), el = $('#drSpd'); if (!el) return;
-  el.style.width = (d.wpm - 100) / 8 + '%'; $('#drNow').textContent = d.wpm;
-  $('#drFrom').textContent = DR.from && d.wpm > DR.from ? `up ${d.wpm - DR.from} from ${DR.from}` : '100–900';
-  const c = $('#drCount'); if (c) { c.style.width = (DR.rampMs || 0) / 100 + '%'; $('#drNext').textContent = Math.ceil((10000 - (DR.rampMs || 0)) / 1000) + 's'; }
-}
-// Ramp up: +10 words a minute for every 10 seconds of playing.
+function drSetWpm(n) { const d = drS(); d.wpm = Math.max(100, Math.min(900, n)); const r = $('#drWpm'); if (r) { r.value = d.wpm; $('#drWpmV').textContent = d.wpm; } if (DR.playing) { d.top = d.top || {}; d.top[today()] = Math.max(d.top[today()] || 0, d.wpm); } }
+// Ramp up: +10 words a minute for every 10 seconds of playing. The speed slider shows it climbing.
 function drRampStep(ms) {
   if (!drS().ramp) return;
   DR.rampMs = (DR.rampMs || 0) + ms;
   while (DR.rampMs >= 10000) { DR.rampMs -= 10000; drSetWpm(drS().wpm + 10); }
-  drPaintRamp();
 }
 function drPlay(on) {
   DR.playing = on === undefined ? !DR.playing : on;
