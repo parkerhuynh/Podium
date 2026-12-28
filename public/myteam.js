@@ -1,4 +1,4 @@
-/* ---------------- My team: your team code's season on Home, under the cards, and a picture of it to share ----------------
+/* ---------------- My team: your team code's season on Home and Team profile, and a picture of it to share ----------------
    The team code (school and initials, like "Northfield AB") is picked when you make an account or on Home, and
    syncs with your account (S.settings.myTeam). Record and rounds come from your Tournaments and RFDs (stats.js),
    practice time from your drill days (streak.js), and the Extinction.GG season record if the team is ranked. No AI. */
@@ -69,8 +69,8 @@ function mtHTML() {
     <div class="lbl h">Public record</div>${mtPublicHTML(team)}
     <p class="note">What the team has disclosed: ${teamLink(team.code)}</p>`;
 }
-// Only this section repaints, so whatever is being typed elsewhere on Home stays.
-function mtPaint() { const el = $('#homeTeam'); if (el) el.innerHTML = mtHTML(); }
+// The section is on Home and on Team profile. Only it repaints, so whatever is being typed elsewhere stays.
+function mtPaint() { for (const el of $$('.hometeam')) el.innerHTML = mtHTML(); }
 // redesign.js wraps Home after this and reshapes the cards above; the team stays under them.
 const mtHome = RENDERERS.home;
 RENDERERS.home = renderHome = function () {
@@ -104,10 +104,11 @@ async function mtShare() {
   tplSave(blob, name); toast('Picture saved to your downloads');
 }
 document.addEventListener('click', e => {
-  const a = e.target.closest('#homeTeam [data-mt]')?.dataset.mt; if (!a) return;
+  const a = e.target.closest('.hometeam [data-mt]')?.dataset.mt; if (!a) return;
+  const box = e.target.closest('.hometeam');
   if (a === 'share') return mtShare();
   MT.edit = a === 'edit'; mtPaint();
-  if (MT.edit) { mtSuggest((mtTeam() || {}).fmt); $('#homeTeam [name=team]').focus(); }
+  if (MT.edit) { mtSuggest((mtTeam() || {}).fmt); $('[name=team]', box).focus(); }
 });
 document.addEventListener('submit', e => {
   if (!e.target.matches('.mtform')) return;
