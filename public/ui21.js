@@ -176,7 +176,7 @@ function cmdkItems() {
   add('Do', 'New pref sheet', 'Judge prefs', () => { go('prefs'); pfSettings(Object.assign(pfDefaults(), { name: '', date: '' }), false); }, '', 'judges tiers');
   add('Do', 'New note', 'Notes', () => ntNew(), '', 'notes document doc write');
   add('Do', 'Import a Google Doc', 'Notes', () => { go('notes'); ntImport(); }, '', 'notes docx word import');
-  add('Do', 'Log an RFD', 'RFDs', () => { go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
+  add('Do', 'Log an RFD', 'RFDs', () => { ru.tab = 'rounds'; go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
   if (typeof renderJudge === 'function') {
     add('Page', 'Judge profiles', 'Judge prefs', () => { JD.key = ''; go('judge'); }, '', 'judges paradigm record history');
     add('Do', 'Round prep sheet', 'Tournaments', () => rpOpen(), '', 'prep opponent judge print scout');

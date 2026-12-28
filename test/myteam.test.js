@@ -34,6 +34,11 @@ test('My team counts that team’s rounds and draws the picture', { skip }, asyn
     await page.fill('#homeTeam [name=team]', 'Northfield AC');
     await page.dispatchEvent('#homeTeam .mtform .solid', 'click'); // the What’s new box may be on top
     assert.match(await page.textContent('#homeTeam'), /Northfield AC[\s\S]*2–1/);
+    // the same team section leads Team profile, with the RFDs on its own tab
+    await page.evaluate(() => go('rfds'));
+    assert.match(await page.textContent('#v-rfds'), /Team profile[\s\S]*Northfield AC/);
+    await page.dispatchEvent('#v-rfds [data-seg=rftab] [data-v=rounds]', 'click');
+    assert.match(await page.textContent('#v-rfds .rfdlist'), /Winter Open/);
     await page.evaluate(() => acctGate('signup'));
     assert.equal(await page.isVisible('#acctGate [name=team]'), true);
     assert.deepEqual(errs, []);
