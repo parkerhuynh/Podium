@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('podiumApp', {
     status: () => ipcRenderer.invoke('podium:media-status'),
     ask: kinds => ipcRenderer.invoke('podium:media-ask', kinds),
   },
+  // Bring Podium's window back, from the floating call window.
+  show: () => ipcRenderer.send('podium:show'),
   // Sign in to openCaselist on its own website in a small window; answers the sign-in token, or null if closed.
   caselist: { signIn: () => ipcRenderer.invoke('podium:caselist-signin') },
   // Settings > Look > Logo: switch the Dock (Mac) or taskbar (Windows) icon between 'classic' and 'blue'.

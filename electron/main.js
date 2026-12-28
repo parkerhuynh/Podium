@@ -176,6 +176,13 @@ async function waitForServer(ms) {
   return null;
 }
 
+// The small call window that floats while Podium is minimized: no title bar, bottom right of the screen Podium is on.
+function callWindow() {
+  const a = require('electron').screen.getDisplayMatching(win.getBounds()).workArea;
+  return { width: 320, height: 320, minWidth: 220, minHeight: 180, x: a.x + a.width - 336, y: a.y + a.height - 336, frame: false, alwaysOnTop: true,
+    maximizable: false, fullscreenable: false, backgroundColor: '#202124', webPreferences: { contextIsolation: true, sandbox: true } };
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 900, minHeight: 600, show: false, title: 'Podium',
@@ -188,8 +195,15 @@ function createWindow() {
   win.loadURL(homeURL() + (pendingLink ? '#' + pendingLink : '')); pendingLink = '';
   // Links to the web open in your browser; Podium's own pop-outs (the timer) open as app windows.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === ORIGIN + '/callpopout.html') return { action: 'allow', overrideBrowserWindowOptions: callWindow() };
     if (url.startsWith(ORIGIN)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, alwaysOnTop: /popout|timer/i.test(url), webPreferences: { contextIsolation: true, sandbox: true } } };
     shell.openExternal(url); return { action: 'deny' };
+  });
+  // The call window stays above other apps, full-screen ones too.
+  win.webContents.on('did-create-window', (child, { url }) => {
+    if (url !== ORIGIN + '/callpopout.html') return;
+    child.setAlwaysOnTop(true, 'floating');
+    child.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (url.startsWith(ORIGIN)) return;
@@ -255,6 +269,8 @@ else {
       else if (win && !win.isDestroyed()) win.setIcon(img);
       return true;
     });
+    // the call window's "back to the round": a minimized window can't bring itself back from the page
+    ipcMain.on('podium:show', e => { if (ours(e.senderFrame && e.senderFrame.url) && win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
     ipcMain.handle('podium:zoom', (e, f) => {
       if (!ours(e.senderFrame && e.senderFrame.url)) return 1;
       if (typeof f === 'number' && f >= 0.25 && f <= 5) e.sender.setZoomFactor(f);

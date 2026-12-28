@@ -90,6 +90,11 @@ body.pxguest .nav{display:none}
 .pxpill b{font:600 16px var(--mono);font-variant-numeric:tabular-nums}
 .pxpill.low b{color:var(--drop)}
 @media (max-width:1100px){.pxside{width:280px}.pxbl{display:none}}
+/* the call on its own, over the whole screen (callpopout.html or Picture-in-Picture) */
+body#pxFloat{display:block;margin:0;padding:0;overflow:hidden;background:#202124}
+#pxFloat .pxmw{position:static;width:auto;height:100vh;border-radius:0;box-shadow:none}
+#pxFloat .pxmv{flex:1;min-height:0;overflow:auto;align-content:center}
+#pxFloat .pxmh{-webkit-app-region:drag;cursor:default}#pxFloat button{-webkit-app-region:no-drag}#pxFloat .pxmdock{display:none}
 @media (max-width:700px){.pxlobby{grid-template-columns:1fr}.pxpill,.pxmw{bottom:72px}.pxmw{width:220px;right:8px}.pxside{position:absolute;inset:12px;width:auto;z-index:3}.pxbar{flex-wrap:wrap;justify-content:center}.pxbr{order:3;width:100%;justify-content:center}.pxb{width:42px;height:42px}.pxschedf{grid-template-columns:1fr}}
 /* toasts sit above the call's button bar */
 body:has(#v-practice.pxin.on) #toasts{bottom:104px}
