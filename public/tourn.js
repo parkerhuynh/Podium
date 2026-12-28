@@ -155,11 +155,11 @@ function tBodyHTML(t) {
       <span class="grow"></span>
       ${t.tabroom ? `<label class="tnevpick"><span class="lbl">My event</span><select id="tnEvPick" aria-label="The event you’re entered in" ${t.syncing ? 'disabled' : ''}>${(t.tabroom.events || []).length ? '' : `<option value="">${t.syncing ? 'Loading…' : 'Pick…'}</option>`}${(t.tabroom.events || []).map(e => `<option ${e === t.tabroom.event ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></label>
         <span class="lbl">${t.syncing ? 'Syncing with Tabroom…' : t.tabroom.at ? 'Tabroom ' + tAgo(t.tabroom.at) : ''}</span><button class="btn" data-tn="tabsync" ${t.syncing ? 'disabled' : ''}>Sync from Tabroom</button>` : '<button class="link" data-tn="edit">Link Tabroom</button>'}
-      ${t.tabroom ? `<button class="link" data-tn="tablogin">${ui.tabAuth && ui.tabAuth.signedIn ? 'Tabroom: signed in' : 'Sign in to Tabroom'}</button>` : ''}
+      <span class="linkset">${t.tabroom ? `<button class="link" data-tn="tablogin">${ui.tabAuth && ui.tabAuth.signedIn ? 'Tabroom: signed in' : 'Sign in to Tabroom'}</button>` : ''}
       <button class="link" data-tn="entries">Entries (${(t.teams || []).length})</button>
       ${typeof rpGo === 'function' && t.me ? (() => { const nx = tNext4Me(t); return `<button class="link" ${rpGo(nx && !nx.done ? { tourn: t.name, round: nx.r.name, side: nx.side === 'A' ? 'aff' : 'neg', opp: nx.opp, judge: nx.p.judge || '' } : { tourn: t.name })}>Prep sheet</button>`; })() : ''}
       <button class="link" data-tn="edit">Details</button>
-      <button class="link" data-tn="archive">${t.archived ? 'Take out of Past' : 'Move to Past'}</button>
+      <button class="link" data-tn="archive">${t.archived ? 'Take out of Past' : 'Move to Past'}</button></span>
     </div>
     ${tDayHTML(t)}${(t.rounds || []).length ? '' : tPrepHTML(t)}
     ${seg('tntab', TTABS, tu.tab)}
