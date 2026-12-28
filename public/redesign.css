@@ -87,3 +87,23 @@ html:not(.navtop) .nav .navfoot{padding:6px 0 12px;margin-top:6px}
 html:not(.navtop):not(.slimnav) .nav{padding-top:16px}
 html:not(.navtop):not(.slimnav) .nav .v{padding-top:7px;padding-bottom:7px}
 html.compact:not(.navtop) .nav .v{padding-top:5px;padding-bottom:5px}
+
+/* Home widgets (homew.js): columns end level, so the last card fills the gap; edit mode. */
+.homew{display:flex;flex-direction:column;gap:20px}
+.homew .homecols{align-items:stretch}
+.homew .homecols>div>.hw:last-child{flex:1}
+.hw{display:flex;flex-direction:column;min-width:0}
+.hw>:not(.hwbar){flex:1 0 auto}
+.homew .hw>:is(.homestats,.homecd,.hometeam){margin:0}
+.homew .homestats{margin:0}
+.hwbar{display:flex;align-items:center;gap:12px;padding:0 2px 6px;touch-action:none}
+.hwgrip{all:unset;flex:1;min-width:0;cursor:grab;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hwgrip:focus-visible{outline:2px solid var(--accent,var(--fg));outline-offset:2px}
+.hwtray{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 18px;padding:12px 14px;border:1px dashed var(--line,var(--fg));border-radius:14px}
+.hwtray [data-hwreset]{margin-left:auto}
+.hwediting .hw{cursor:grab;user-select:none;-webkit-user-select:none;border:1px dashed var(--line,var(--fg));border-radius:16px;padding:8px}
+.hwediting .hw.hwdrag{opacity:.55;cursor:grabbing;border-color:var(--accent,var(--fg))}
+.hwediting .homecols>div{min-height:80px}
+@media (max-width:900px){.hwbar [data-hwsize]{display:none}} /* one column there: width makes no difference */
+/* The header buttons stay beside the greeting, so widgets start right under the tip. */
+@media (min-width:1001px){#v-home.home43>.homehero{flex-wrap:nowrap}#v-home.home43>.homehero>div:not(.tools,.futdial){flex:1 1 0;min-width:340px}#v-home.home43>.homehero>.tools{flex:0 1 auto}}
