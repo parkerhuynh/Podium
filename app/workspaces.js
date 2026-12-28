@@ -479,6 +479,17 @@ function acctResume() {
   if (acctAsks.length) acctListen();
 }
 // mode 'signup' | 'signin'. Answers the account, or { error }.
+// What a new password needs; the same rules Podium Cloud holds it to (cloud/worker.js).
+const COMMON_PW = /^(password\d{1,4}|passw0rd\d*|qwerty\d+|abc12345\d*|1q2w3e4r\w*|iloveyou\d+|welcome\d+|letmein\d+|debate\d+|podium\d+)[!.]*$/i;
+function pwProblem(pw, email) {
+  if (pw.length < 8 || pw.length > 200) return 'Passwords need at least 8 characters.';
+  if (!/\p{L}/u.test(pw) || !/\d/.test(pw)) return 'Passwords need at least one letter and one number.';
+  const name = String(email || '').split('@')[0].toLowerCase();
+  if (name.length >= 4 && pw.toLowerCase().includes(name)) return 'Don’t put your email name in your password.';
+  if (COMMON_PW.test(pw)) return 'That password is too easy to guess. Pick another.';
+  return '';
+}
+const PW_HINT = '8+ characters, with a letter and a number';
 const acctPassword = (mode, email, password, name) => acctPost('password', { mode, email, password, name });
 async function acctPost(what, body) {
   if (!cloudUrl()) await cloudFind();
@@ -518,7 +529,7 @@ function acctGate(mode) {
       ${up ? '<label><span class="lbl">Name</span><input name="name" autocomplete="name" maxlength="80" placeholder="Your name"></label>' : ''}
       ${up ? mtFieldHTML() : ''}
       <label><span class="lbl">Email</span><input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" value="${esc(up ? '' : typed)}"></label>
-      <label><span class="lbl">Password</span><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8" maxlength="200" placeholder="${up ? 'At least 8 characters' : ''}"></label>
+      <label><span class="lbl">Password</span><input name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="8" maxlength="200" placeholder="${up ? PW_HINT : ''}"></label>
       ${up ? '<label><span class="lbl">Password again</span><input name="password2" type="password" autocomplete="new-password" required maxlength="200"></label>' : ''}
       <div class="accterr" role="alert" aria-live="polite"></div>
       <div class="actions"><button class="btn solid" type="submit">${up ? 'Make my account' : 'Sign in'}</button></div>
@@ -536,7 +547,7 @@ function acctGate(mode) {
       <p class="note">${sentTo ? `We emailed a code to <b>${esc(sentTo)}</b>. It works for 30 minutes. If it isn’t there, check your spam folder.` : first ? 'You haven’t made a password yet. We’ll email you a code, then you pick one. Everything in your account stays.' : 'We’ll email you a code to set a new password. Everything in your account stays.'}</p>
       <label ${sentTo ? 'hidden' : ''}><span class="lbl">Email</span><input name="email" type="email" autocomplete="username" required maxlength="254" placeholder="you@example.com" value="${esc(sentTo || typed)}"></label>
       ${sentTo ? `<label><span class="lbl">Code from the email</span><input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required maxlength="20" placeholder="ABCD-2345"></label>
-      <label><span class="lbl">${first ? 'Password' : 'New password'}</span><input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" placeholder="At least 8 characters"></label>
+      <label><span class="lbl">${first ? 'Password' : 'New password'}</span><input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" placeholder="${PW_HINT}"></label>
       <label><span class="lbl">${first ? 'Password again' : 'New password again'}</span><input name="password2" type="password" autocomplete="new-password" required maxlength="200"></label>
       ${first ? '' : '<label class="acctfresh"><input name="fresh" type="checkbox"><span>Someone else made or used this account. Start it empty and cut off every other device.</span></label>'}` : ''}
       <div class="accterr" role="alert" aria-live="polite"></div>
@@ -552,7 +563,7 @@ function acctGate(mode) {
       <h2 id="acctH">Create a password</h2>
       <p class="note">Your account only signs in with Google. Make a password so you can also get in with your email.</p>
       <input name="email" type="email" autocomplete="username" value="${esc(S.settings.account.email)}" readonly aria-label="Email">
-      <label><span class="lbl">Password</span><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" placeholder="At least 8 characters"></label>
+      <label><span class="lbl">Password</span><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" placeholder="${PW_HINT}"></label>
       <label><span class="lbl">Password again</span><input name="password2" type="password" autocomplete="new-password" maxlength="200"></label>
       <div class="accterr" role="alert" aria-live="polite"></div>
       <div class="actions"><button class="btn solid" type="submit">Create password</button></div>
@@ -561,7 +572,8 @@ function acctGate(mode) {
     setTimeout(() => !box.contains(document.activeElement) && box.querySelector('[name=password]')?.focus(), 30);
   };
   const newPw = async f => {
-    if (f.password.value.length < 8) return err('Passwords need at least 8 characters.');
+    const weak = pwProblem(f.password.value, S.settings.account.email);
+    if (weak) return err(weak);
     if (f.password.value !== f.password2.value) return err('The two passwords don’t match.');
     const btn = $('[type=submit]', f); btn.disabled = true; err('Saving your password…');
     const r = await acctPost('setpw', { code: S.settings.account.code, password: f.password.value });
@@ -577,7 +589,8 @@ function acctGate(mode) {
     let body = { email };
     if (sentTo) {
       if (!f.code.value.trim()) return err('Type the code from the email.');
-      if (f.password.value.length < 8) return err('Passwords need at least 8 characters.');
+      const weak = pwProblem(f.password.value, email);
+      if (weak) return err(weak);
       if (f.password.value !== f.password2.value) return err('The two passwords don’t match.');
       body = { email, code: f.code.value, password: f.password.value, fresh: !!(f.fresh && f.fresh.checked) };
       if (body.fresh && !await pdAsk('Start this account empty?', { body: 'What was synced to it before can’t be brought back to it. What’s on this device is kept and added to your account. Devices signed in to it stop syncing with it.', ok: 'Start it empty' })) return;
@@ -605,7 +618,8 @@ function acctGate(mode) {
     if (mode === 'forgot') return forgot(e.target);
     const f = e.target, email = f.email.value.trim(), pw = f.password.value;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err('Type your email address.');
-    if (pw.length < 8) return err('Passwords need at least 8 characters.');
+    const weak = mode === 'signup' ? pwProblem(pw, email) : pw.length < 8 && 'Passwords need at least 8 characters.';
+    if (weak) return err(weak);
     if (mode === 'signup' && pw !== f.password2.value) return err('The two passwords don’t match.');
     const btn = $('[type=submit]', f); btn.disabled = true; err(mode === 'signup' ? 'Making your account…' : 'Signing in…');
     const r = await acctPassword(mode, email, pw, mode === 'signup' ? f.name.value.trim() : '');

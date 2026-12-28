@@ -1,13 +1,13 @@
 /* ================= Practice streaks =================
    A daily drill goal (minutes) and a streak of days you met it. Practice time is time on the Drills page while you're
    actually using it: typing, clicking, a drill timer or speed words running, recording, or a recording playing. A WPM
-   test running counts too. Home shows today's progress, the streak and a 14-day bar that fills left to right from the streak's first day. No AI. */
+   test running counts too. The same time is logged in the Tracker as Debate. Home shows today's progress, the streak and a 14-day bar that fills left to right from the streak's first day. No AI. */
 const pkS = () => { const d = drS(); d.days = d.days || {}; if (!d.goal && d.goal !== 0) d.goal = 15; return d; };
 const PK = { act: 0 };
 ['keydown', 'pointerdown', 'wheel'].forEach(t => addEventListener(t, () => { PK.act = Date.now(); }, { capture: true, passive: true }));
 function pkBusy() {
   if (typeof DR !== 'undefined' && DR.timer && DR.timer.run) return true;
-  if (typeof DR !== 'undefined' && (DR.playing || (DR.test && DR.test.start && !DR.test.end))) return true;
+  if (typeof DR !== 'undefined' && (DR.playing || (typeof DRL !== 'undefined' && DRL.run) || (DR.test && DR.test.start && !DR.test.end))) return true;
   if (typeof REC !== 'undefined' && REC.mr && REC.mr.state === 'recording') return true;
   return [...document.querySelectorAll('#v-drills video, #v-drills audio')].some(m => !m.paused && !m.ended);
 }
@@ -16,10 +16,18 @@ setInterval(() => {
   if (ui.view !== 'drills' || document.hidden || !S.settings) return;
   if (!pkBusy() && Date.now() - PK.act > 90000) return;
   const d = pkS(), td = today(), before = pkMet(td);
-  d.days[td] = (d.days[td] || 0) + 15; pkTrim(d); save();
+  d.days[td] = (d.days[td] || 0) + 15; if (DR.tab === 'drills' || DR.tab === 'speed') { d.by = d.by || {}; const x = drDay(d.by), k = DR.tab === 'speed' ? 'speed' : DR.drill; x[k] = (x[k] || 0) + 15; for (const old of Object.keys(d.by).sort().slice(0, -60)) delete d.by[old]; } pkTrim(d); pkLog(15000); save();
   if (!before && pkMet(td)) { const s = pkStreak(); toast(`Daily drill goal met${s.cur > 1 ? ` · ${s.cur} days in a row` : ''}. Nice work.`, 5000); }
   pkPaintBar();
 }, 15000);
+// Drill time goes in the Tracker under Debate, as one entry per sitting. A running Tracker timer already counts it.
+function pkLog(ms) {
+  if (S.timer) return;
+  const now = Date.now(), last = S.sessions.find(x => x.id === PK.sid);
+  if (last && now - last.end < ms + 60000) { last.end += ms; return; }
+  const cs = cats(), cat = (cs.find(c => c.id === 'debate') || cs[0]).id;
+  S.sessions.push({ id: PK.sid = uid(), label: 'Drills', cat, start: now - ms, end: now });
+}
 function pkTrim(d) { const ks = Object.keys(d.days).sort(); if (ks.length > 400) for (const k of ks.slice(0, ks.length - 400)) delete d.days[k]; }
 // a day's practice in seconds
 const pkSecs = day => pkS().days[day] || 0;

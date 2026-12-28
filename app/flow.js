@@ -552,11 +552,11 @@ function openRoundSummary(f) {
     <div class="lbl h">★ Starred (${stars.length})</div>${li(stars)}
     ${Object.entries(f.cx || {}).filter(([, v]) => v.trim()).map(([k, v]) => `<div class="lbl h">${esc(k)}</div><p class="note" style="white-space:pre-wrap">${esc(v)}</p>`).join('')}
     <div class="actions"><button class="btn solid" id="rsRfd">${typeof rcFind === 'function' && rcFind(f) ? 'Open the round’s RFD' : 'Log the decision on RFDs…'}</button><button class="btn" id="rsPrint">Print or save as PDF</button></div>
-    <p class="note">${typeof rcFind === 'function' && rcFind(f) ? 'This recap is saved on the RFDs page with the round, opponent, judge and your side. Add the result and what the judge said there, and download the flow, recap and RFD as one PDF.' : 'Log the decision writes the round, opponent and your side into a new RFD, so you only add the result and what the judge said.'}</p>`, 'roundsum');
+    <p class="note">${typeof rcFind === 'function' && rcFind(f) ? 'This recap is saved on Team profile with the round, opponent, judge and your side. Add the result and what the judge said there, and download the flow, recap and RFD as one PDF.' : 'Log the decision writes the round, opponent and your side into a new RFD, so you only add the result and what the judge said.'}</p>`, 'roundsum');
   $('#rsRfd').addEventListener('click', () => {
     if (typeof rfdEdit !== 'function') return toast('The RFDs page isn’t loaded');
     const have = typeof rcFind === 'function' && rcFind(f);
-    closeDrawer(); go('rfds');
+    closeDrawer(); ru.tab = 'rounds'; go('rfds');
     if (have) return rfdEdit(have);
     const side = f.side === 'A' ? 'aff' : f.side === 'N' ? 'neg' : '';
     const ft = (f.tourn && typeof tourns === 'function' && (tourns().find(t => t.id === f.tourn) || {}).name) || f.tournament || '';

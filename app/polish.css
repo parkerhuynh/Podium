@@ -31,9 +31,10 @@ html[data-ui=terminal] .emptyx .emptyic,html[data-ui=paper] .emptyx .emptyic{bor
 html.compact .emptyx:not(.sm){padding:24px 18px;margin:14px auto}
 
 /* ---------- pinned pages ---------- */
-.nav .v .vpin{position:absolute;right:36px;top:50%;margin-top:-9px;flex:none;display:inline-grid;place-items:center;width:18px;height:18px;opacity:0;cursor:pointer;transition:opacity .15s,transform .2s cubic-bezier(.2,.8,.2,1)}
+.nav .v .vpin{position:absolute;right:8px;top:50%;margin-top:-9px;flex:none;display:inline-grid;place-items:center;width:18px;height:18px;opacity:0;cursor:pointer;transition:opacity .15s,transform .2s cubic-bezier(.2,.8,.2,1)}
 .nav .v .vpin svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
 .nav .v:hover .vpin,.nav .v:focus-visible .vpin{opacity:.45}
+.nav .v:has(.vpin) kbd{display:none} /* the star takes the shortcut hint's spot, so it never covers the name */
 .nav .v .vpin:hover{opacity:1!important;transform:scale(1.2)}
 .nav .v.pinned .vpin svg{fill:currentColor}
 .nav .v.pinned:hover .vpin{opacity:.8}
@@ -147,8 +148,20 @@ html[data-ui=modern] .kscard,html[data-ui=soft] .kscard{border-color:var(--line)
 
 /* Consistency pass (Modern + Soft looks): pages added over time kept bits of the Classic look
    (mono capitals, square boxes, black "on" chips). These rules bring them in line with the rest. */
-html:is([data-ui=modern],[data-ui=soft]) button.link{font:500 12.5px var(--sans);text-transform:none;letter-spacing:0;color:var(--accent);text-decoration:none}
-html:is([data-ui=modern],[data-ui=soft]) button.link:hover{text-decoration:underline}
+/* text links: quiet grey with a soft highlight on hover; a hairline splits neighbours so a row reads as one set */
+html:is([data-ui=modern],[data-ui=soft]) :is(button,a,summary).link{font:500 12.5px var(--sans);text-transform:none;letter-spacing:0;color:color-mix(in srgb,var(--fg) 68%,transparent);text-decoration:none;border-radius:7px}
+html:is([data-ui=modern],[data-ui=soft]) :is(button,a,summary).link:not(.tnx){padding:4px 7px}
+html:is([data-ui=modern],[data-ui=soft]) :is(button,a,summary).link:is(:hover,:focus-visible):not(:disabled){color:var(--fg);background:color-mix(in srgb,var(--fg) 7%,transparent);text-decoration:none}
+html:is([data-ui=modern],[data-ui=soft]) :is(.actions,.linkset)>.link:not(.del,.tnx)+.link:not(.del,.tnx){position:relative;margin-left:5px}
+html:is([data-ui=modern],[data-ui=soft]) :is(.actions,.linkset)>.link:not(.del,.tnx)+.link:not(.del,.tnx)::before{content:"";position:absolute;left:-4px;top:50%;height:13px;margin-top:-6.5px;border-left:1px solid var(--line,#ddd);pointer-events:none}
+/* in table cells a link is the cell's text: no padding, so it can't wrap the column; names keep the text color */
+html:is([data-ui=modern],[data-ui=soft]) td button.link:not(.tnx){padding-left:0;padding-right:0}
+html:is([data-ui=modern],[data-ui=soft]) button.link:is(.sctprof,.jdname){color:var(--fg);padding:0}
+html:is([data-ui=modern],[data-ui=soft]) .updbanner button.link{color:var(--bg);text-decoration:underline}
+.linkset{display:flex;flex-wrap:wrap;align-items:center;row-gap:4px} /* links that wrap together, so no line starts with a hairline */
+html:is([data-ui=modern],[data-ui=soft]) :is(.view,.drawer) a:not([class]){color:inherit;font-weight:600;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
+/* inside a sentence a link still needs to look clickable */
+html:is([data-ui=modern],[data-ui=soft]) :is(p,.note,.empty,.calhint) button.link{padding:0;color:inherit;font:inherit;font-weight:600;text-transform:none;letter-spacing:0;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
 html:is([data-ui=modern],[data-ui=soft]) .chip{border-radius:999px;font:500 12.5px var(--sans);letter-spacing:0;text-transform:none;padding:5px 12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 html:is([data-ui=modern],[data-ui=soft]) .chip.on{background:var(--accent-bg);border-color:var(--accent);color:var(--fg)}
 html:is([data-ui=modern],[data-ui=soft]) :is(input.fsq,input.egsearch,select,.tnlist input,#upQ,.maptools #mapSearch,#v-notes input[type=search],#v-tasks input:not([type=date]):not([type=time]):not(.u)){border-radius:8px}
@@ -204,7 +217,6 @@ html.pgcolor .view.on > .vh h1{text-decoration:underline 3px var(--pc);text-unde
 html.pgcolor .view.on > .vh h1:has(.hiname){text-decoration:none}html.pgcolor .view.on > .vh h1 .hiname{text-decoration:underline 3px var(--pc);text-underline-offset:10px;text-decoration-skip-ink:none} /* Home: only the name */
 /* buttons stay the default blue unless Settings → Look → Page buttons is set to the page color (html.pgbtn) */
 html.pgcolor.pgbtn .view.on .btn.solid{background:var(--pc);border-color:var(--pc);color:#fff}
-html.pgcolor.pgbtn .view.on button.link{color:var(--pc)}
 html.pgcolor[data-ui=classic] .view.on > .vh h1::before,html.pgcolor[data-ui=terminal] .view.on > .vh h1::before{border-radius:0}
 html.pgcolor.pgbtn .view.on .chip.on{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 14%,var(--bg))}
 

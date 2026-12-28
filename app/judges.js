@@ -106,7 +106,7 @@ function renderJudge() {
     <div class="tngrid">
       <div class="tncardx"><div class="lbl">Your notes</div>${nt.notes ? `<p class="jdnotes">${esc(nt.notes)}</p>` : `<p class="note">No notes yet. <button class="link noprint" data-jd="edit">Add how they judge</button></p>`}
         ${lean.all >= 3 ? `<p class="note">${jdLeanText(lean)}</p>` : ''}</div>
-      <div class="tncardx"><div class="lbl">What they said to you</div>${words ? `<div class="jdwcols">${words}</div><p class="note">Words from their RFDs, counted once per round. <button class="link noprint" data-jd="rfds">See them on the RFDs page</button></p>` : `<p class="note">No RFDs from this judge yet. Log one on the RFDs page after your next round with them.</p>`}</div>
+      <div class="tncardx"><div class="lbl">What they said to you</div>${words ? `<div class="jdwcols">${words}</div><p class="note">Words from their RFDs, counted once per round. <button class="link noprint" data-jd="rfds">See them on Team profile</button></p>` : `<p class="note">No RFDs from this judge yet. Log one on Team profile after your next round with them.</p>`}</div>
       <div class="tncardx wide"><div class="lbl">Your rounds in front of them</div>${yours.length ? `<table class="tntab jdtab"><thead><tr><th></th><th>Tournament</th><th>Round</th><th>Side</th><th>Opponent</th><th>What they said</th><th class="noprint"></th></tr></thead><tbody>
         ${yours.map((x, i) => `<tr><td>${rpRes(x.result)}</td><td>${esc(x.tourn || '')}${x.date ? ` <span class="lbl">${esc(x.date)}</span>` : ''}</td><td>${esc(x.round || '')}</td><td>${rpSideName(x.side)}</td><td>${esc(x.opp || '')}</td>
           <td class="jdrfd">${x.rfd && x.rfd.rfd ? esc(x.rfd.rfd.trim()) : `<span class="lbl">${x.ballots ? esc(x.ballots) : 'No RFD logged'}</span>`}</td>
@@ -291,12 +291,12 @@ document.addEventListener('click', e => {
   if (a === 'list') { JD.key = ''; return renderJudge(); }
   if (a === 'print' || e.target.closest('[data-rp="print"]')) return window.print();
   if (a === 'goprefs') return go('prefs');
-  if (a === 'gorfds') { go('rfds'); return rfdEdit(); }
+  if (a === 'gorfds') { ru.tab = 'rounds'; go('rfds'); return rfdEdit(); }
   if (a === 'newprep') return rpOpen();
   const e_ = ui.view === 'judge' && jdIndex().find(x => x.key === JD.key);
   if (a === 'edit' && e_) return pfJudge(e_.pref ? e_.pref.key : e_.key, null, null);
   if (a === 'prep' && e_) { const nx = rpNext(); return rpOpen(nx && jdSplit(nx.judge).some(n => jdKey(n) === e_.key || e_.names.has(n)) ? nx : { judge: e_.name }); }
-  if (a === 'rfds' && e_) { ru.q = e_.name.split(' ').pop(); ru.tourn = ''; ru.word = ''; return go('rfds'); }
+  if (a === 'rfds' && e_) { ru.q = e_.name.split(' ').pop(); ru.tourn = ''; ru.word = ''; ru.tab = 'rounds'; return go('rfds'); }
   const ri = e.target.closest('[data-jdrfd]'); if (ri) { const x = (JD.yours || [])[+ri.dataset.jdrfd]; if (x && x.rfd) return rfdEdit(x.rfd); }
   const li = e.target.closest('[data-jdlog]'); if (li && e_) { // log an RFD for a round from Tournaments, already filled in
     const x = (JD.yours || [])[+li.dataset.jdlog]; if (!x) return;

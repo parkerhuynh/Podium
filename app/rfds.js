@@ -5,7 +5,7 @@
 // export everything back out as a Word file in the same layout. Plain counting in the app: no AI, no account.
 VIEWS.push('rfds');
 ICONS.rfd = '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8 18h8"/>';
-const ru = ui.rfds = ui.rfds || { tourn: '', side: '', res: '', q: '', word: '', mode: 'words', tab: 'rounds' };
+const ru = ui.rfds = ui.rfds || { tourn: '', side: '', res: '', q: '', word: '', mode: 'words', tab: 'profile' };
 const rfds = () => (S.rfds = S.rfds || []);
 const rfdSide = s => s === 'aff' ? 'Aff' : s === 'neg' ? 'Neg' : '';
 const rfdClean = s => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
@@ -97,10 +97,10 @@ function renderRfds() {
   const base = rfdFiltered(true), list = ru.word ? base.filter(r => rfdHas(r, ru.word)) : base;
   const W = base.filter(r => r.result === 'W'), L = base.filter(r => r.result === 'L');
   const rec = (side) => { const a = base.filter(r => r.side === side); return `${a.filter(r => r.result === 'W').length}–${a.filter(r => r.result === 'L').length}`; };
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Reasons for decision, opponent notes and season stats</div><h1>RFDs</h1></div>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Your team, reasons for decision, season stats and opponents</div><h1>Team profile</h1></div>
       <div class="row">${all.length ? '<button class="btn" data-rf="export">Export .docx</button>' : ''}<button class="btn" data-rf="import">Import a doc</button><button class="btn solid" data-rf="new">Log an RFD</button></div></header>
-    ${seg('rftab', [['rounds', 'Rounds'], ['stats', 'Season stats'], ...(typeof oppListHTML === 'function' ? [['opps', 'Opponents']] : [])], ru.tab === 'stats' || ru.tab === 'opps' ? ru.tab : 'rounds')}
-    ${ru.tab === 'stats' && typeof stHTML === 'function' ? `<div class="rfdpane">${stHTML()}</div>` : ru.tab === 'opps' && typeof oppListHTML === 'function' ? `<div class="rfdpane">${oppListHTML()}</div>` : !all.length ? `<div class="emptyx"><b>No RFDs yet.</b><span>After each round, write down what the judge said and who they voted for. Once you have a few, this page shows the reasons that keep coming up when you win and when you lose. Already keep a feedback doc? Import it: each tournament heading and round heading comes across.</span>
+    ${seg('rftab', [['profile', 'Profile'], ['rounds', 'RFDs'], ['stats', 'Season stats'], ...(typeof oppListHTML === 'function' ? [['opps', 'Opponents']] : [])], ru.tab)}
+    ${ru.tab === 'profile' && typeof mtHTML === 'function' ? `<div class="rfdpane"><section class="hometeam" aria-label="My team">${mtHTML()}</section></div>` : ru.tab === 'stats' && typeof stHTML === 'function' ? `<div class="rfdpane">${stHTML()}</div>` : ru.tab === 'opps' && typeof oppListHTML === 'function' ? `<div class="rfdpane">${oppListHTML()}</div>` : !all.length ? `<div class="emptyx"><b>No RFDs yet.</b><span>After each round, write down what the judge said and who they voted for. Once you have a few, this page shows the reasons that keep coming up when you win and when you lose. Already keep a feedback doc? Import it: each tournament heading and round heading comes across.</span>
       <div class="actions"><button class="btn solid" data-rf="new">Log an RFD</button><button class="btn" data-rf="import">Import a doc</button></div></div>` : `
     <div class="tnhead">
       <div class="tnstat"><b>${base.length}</b><span>rounds</span></div>
