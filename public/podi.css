@@ -1,0 +1,71 @@
+/* Podi, the mascot (podi.js). Body follows the text color like the logo, so it flips in dark mode. */
+.podibtn{background:none;border:0;padding:0;cursor:pointer;line-height:0;color:var(--fg);width:110px}
+.podibtn.small{width:56px}
+.emptyx.haspodi .emptyic{display:none}
+.emptyx.sm.haspodi{flex-direction:row;align-items:center;gap:10px}
+.podi{width:100%;overflow:visible;fill:var(--bg)}
+.podi .pd-ink{fill:var(--fg)}
+.podi .pd-cap{fill:#0a84ff}
+.podi .pl{fill:none;stroke:var(--fg);stroke-width:12;stroke-linecap:round;stroke-linejoin:round}
+.podi :is(.pd-open,.pd-happy,.pd-shut,.pd-oh) .pl{stroke:var(--bg);stroke-width:8}
+.podi .pd-sparks .pl{stroke:#0a84ff;stroke-width:9}
+.podi text,.podi .pd-sweat{fill:#0a84ff;font-weight:700}
+/* which face, arms and extras each mood shows */
+.podi :is(.pd-happy,.pd-shut,.pd-oh,.pd-up,.pd-sparks,.pd-zz,.pd-sweat){display:none}
+.podi.oh :is(.pd-oh,.pd-sweat){display:inline}
+.podi.oh .pd-open{display:none}
+.podi.cheer :is(.pd-happy,.pd-up,.pd-sparks){display:inline}
+.podi.cheer :is(.pd-open,.pd-arm){display:none}
+.podi.nap :is(.pd-shut,.pd-zz){display:inline}
+.podi.nap .pd-open{display:none}
+.podi.nap .pd-r.pd-arm{d:path("M212 170q16 18 12 44")}
+
+/* next to an error: small, on its own round chip so it reads on any background, even the dark toast */
+.podibtn.podierr{width:38px;height:38px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 1px var(--line);padding:4px;flex:none;vertical-align:middle;margin-right:8px;pointer-events:auto}
+.podierr .podi{height:100%}
+.accterr .podierr{display:block;margin:0 auto 4px}
+
+/* motion */
+.podi :is(.pd-all,.pd-body,.pd-open,.pd-arm,.pd-up,.pd-sparks,.pd-zz text){transform-box:view-box}
+.podi .pd-all{transform-origin:125px 270px}
+.podi .pd-body{animation:pd-bob 2.6s ease-in-out infinite}
+.podi .pd-open{transform-origin:160px 122px;animation:pd-blink 4.5s infinite}
+.podi.hi .pd-r.pd-arm{transform-origin:212px 170px;animation:pd-wave 3.2s ease-in-out infinite}
+.podi.wave .pd-r.pd-arm{animation:pd-wave .5s ease-in-out infinite}
+.podi.nap .pd-body{animation:pd-breathe 3.8s ease-in-out infinite;transform-origin:125px 254px}
+.podi.nap .pd-zz text{animation:pd-z 3s ease-in-out infinite}
+.podi.nap .pd-zz text+text{animation-delay:1.2s}
+.podi.cheer .pd-up.pd-l{transform-origin:104px 170px;animation:pd-pump .5s ease-in-out infinite alternate}
+.podi.cheer .pd-up.pd-r{transform-origin:212px 170px;animation:pd-pump .5s ease-in-out infinite alternate-reverse}
+.podi.cheer .pd-sparks{transform-origin:162px 70px;animation:pd-spark .8s ease-out infinite}
+.podi.oh .pd-body{animation:pd-shake 2.4s ease-in-out infinite}
+.podi .pd-sweat{animation:pd-drip 2.4s ease-in infinite}
+.podi.hop .pd-all{animation:pd-hop .7s ease-out 2}
+.podi.jump .pd-all{animation:pd-jump .9s ease-in-out infinite}
+.podi.spin .pd-all{transform-origin:150px 180px;animation:pd-spin .9s ease-in-out}
+.podibtn:hover .podi.nap .pd-all{animation:pd-hop .7s ease-out}
+.podibtn{animation:pd-in .45s cubic-bezier(.3,1.5,.5,1)}
+@keyframes pd-bob{50%{transform:translateY(-6px)}}
+@keyframes pd-blink{0%,93%,100%{transform:none}96%{transform:scaleY(.1)}}
+@keyframes pd-wave{0%,55%,100%{transform:none}65%,85%{transform:rotate(-22deg)}75%{transform:rotate(12deg)}}
+@keyframes pd-breathe{50%{transform:scale(1.02,.96)}}
+@keyframes pd-z{0%{opacity:0;transform:translate(-8px,10px)}40%{opacity:1}100%{opacity:0;transform:translate(8px,-14px)}}
+@keyframes pd-pump{from{transform:rotate(-10deg)}to{transform:rotate(12deg)}}
+@keyframes pd-spark{from{opacity:1;transform:scale(.8)}to{opacity:0;transform:scale(1.2)}}
+@keyframes pd-hop{30%{transform:translateY(-30px)}55%{transform:scale(1.08,.9)}}
+@keyframes pd-jump{0%,100%{transform:scale(1.08,.9)}45%{transform:translateY(-45px) scale(.96,1.05)}}
+@keyframes pd-spin{50%{transform:translateY(-30px) rotate(180deg)}100%{transform:rotate(360deg)}}
+@keyframes pd-shake{0%,70%,100%{transform:none}75%,85%,95%{transform:translateX(-7px)}80%,90%{transform:translateX(7px)}}
+@keyframes pd-drip{0%{opacity:0;transform:translateY(-8px)}30%{opacity:1}80%,100%{opacity:0;transform:translateY(26px)}}
+@keyframes pd-in{from{transform:translateY(16px) scale(.6);opacity:0}}
+
+.podiparty{position:fixed;right:16px;top:calc(env(safe-area-inset-top) + 16px);z-index:1000;width:170px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 14px 14px;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--fg);box-shadow:0 10px 30px rgba(0,0,0,.18);text-align:center;cursor:pointer;animation:pd-in .45s cubic-bezier(.3,1.5,.5,1)}
+.podiparty .podi{width:110px}
+
+html.nopodi :is(.podibtn,.podiparty){display:none}
+html.nopodi .emptyx.haspodi .emptyic{display:inline-flex}
+html.calm :is(.podibtn,.podiparty,.podi *){animation:none!important}
+@media (prefers-reduced-motion:reduce){:is(.podibtn,.podiparty,.podi *){animation:none!important}}
+@media print{.podibtn,.podiparty{display:none}}
+#toasts .toast:has(.podierr) .tic{display:none}
+#toasts .toast .podierr{margin:-4px 0;box-shadow:none}
