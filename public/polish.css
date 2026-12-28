@@ -159,6 +159,7 @@ html:is([data-ui=modern],[data-ui=soft]) td button.link:not(.tnx){padding-left:0
 html:is([data-ui=modern],[data-ui=soft]) button.link:is(.sctprof,.jdname){color:var(--fg);padding:0}
 html:is([data-ui=modern],[data-ui=soft]) .updbanner button.link{color:var(--bg);text-decoration:underline}
 .linkset{display:flex;flex-wrap:wrap;align-items:center;row-gap:4px} /* links that wrap together, so no line starts with a hairline */
+html:is([data-ui=modern],[data-ui=soft]) :is(.view,.drawer) a:not([class]){color:inherit;font-weight:600;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
 /* inside a sentence a link still needs to look clickable */
 html:is([data-ui=modern],[data-ui=soft]) :is(p,.note,.empty,.calhint) button.link{padding:0;color:inherit;font:inherit;font-weight:600;text-transform:none;letter-spacing:0;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
 html:is([data-ui=modern],[data-ui=soft]) .chip{border-radius:999px;font:500 12.5px var(--sans);letter-spacing:0;text-transform:none;padding:5px 12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
