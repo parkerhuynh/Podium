@@ -104,3 +104,5 @@ html.compact:not(.navtop) .nav .v{padding-top:5px;padding-bottom:5px}
 .hwediting .hw.hwdrag{opacity:.55;cursor:grabbing;border-color:var(--accent,var(--fg))}
 .hwediting .homecols>div{min-height:80px}
 @media (max-width:900px){.hwbar [data-hwsize]{display:none}} /* one column there: width makes no difference */
+/* The header buttons stay beside the greeting, so widgets start right under the tip. */
+@media (min-width:1001px){#v-home.home43>.homehero{flex-wrap:nowrap}#v-home.home43>.homehero>div:not(.tools,.futdial){flex:1 1 0;min-width:340px}#v-home.home43>.homehero>.tools{flex:0 1 auto}}
