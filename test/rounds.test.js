@@ -105,7 +105,7 @@ test('finishing a flow saves its round recap into RFDs, once, and the PDF prints
   assert.equal(await page.evaluate(() => S.rfds.length), 1);
   assert.equal(await page.evaluate(() => S.rfds[0].rfd), 'Voted aff on the link turn', 'what you typed stays');
   // the RFDs page shows the recap, and the PDF has the RFD, the recap and the flow
-  await page.evaluate(() => { closeDrawer(); go('rfds'); });
+  await page.evaluate(() => { closeDrawer(); ru.tab = 'rounds'; go('rfds'); });
   await page.waitForTimeout(300);
   assert.equal(await page.locator('#v-rfds .rcbox').count(), 1);
   await page.evaluate(() => { window.__printed = 0; });

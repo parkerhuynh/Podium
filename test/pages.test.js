@@ -71,7 +71,7 @@ test('the tour and the pop-up menus stay on screen at every text size', { skip }
       const off = r => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1;
       S.settings.textSize = size; applyA11y(); go('home'); startTour();
       for (let i = 0; i < TOUR.length; i++) {
-        tourGo(i); await wait(90); await Promise.allSettled(document.getAnimations().map(a => a.finished)); await wait(10);
+        tourGo(i); await wait(90); await Promise.allSettled(document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished)); // Podi never stops await wait(10);
         const card = $('.tourcard'), c = card.getBoundingClientRect(), t = TOUR[i];
         if (off(c)) out.push(`${t.title}: card off screen`);
         if ([...card.children].some(x => x.getBoundingClientRect().right > c.right)) out.push(`${t.title}: runs off the card`);
