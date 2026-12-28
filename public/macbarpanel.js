@@ -23,10 +23,10 @@
         <div class="btns">${n.done ? '' : btn('prep', 'Prep sheet', 'solid')}${n.flow ? btn('flow', 'Open the flow') : n.done ? '' : btn('flow', 'Start a flow')}${btn('day', 'Day mode')}</div></section>`;
     }
     if (t) {
-      h += `<section><small>${t.kind === 'speech' ? 'Speech timer' : 'Prep timer'}</small><div><span class="time">${mmss(t.left)}</span><small>${esc(t.label)} · of ${mmss(t.total)}</small></div>
+      h += `<section class="timer"><small>${t.kind === 'speech' ? 'Speech timer' : 'Prep timer'}</small><div><span class="time">${mmss(t.left)}</span><small>${esc(t.label)} · of ${mmss(t.total)}</small></div>
         <progress max="${t.total || 1}" value="${Math.max(0, t.total - t.left)}"></progress>
         <div class="btns">${btn(t.kind === 'speech' ? 'go' : 'prep' + t.kind, t.running ? 'Pause' : 'Start', 'solid')}${t.kind === 'speech' ? btn('reset', 'Reset') : btn('go', 'Speech timer')}${t.prep.map(([k, name, left]) => btn('prep' + k, name + ' prep ' + mmss(left))).join('')}</div></section>`;
-    } else if (st.hasFlow) h += `<section><small>Speech timer</small><div class="btns">${btn('go', 'Start the speech timer', 'solid')}</div></section>`;
+    } else if (st.hasFlow) h += `<section class="timer"><small>Speech timer</small><div class="btns">${btn('go', 'Start the speech timer', 'solid')}</div></section>`;
     h += `<div class="quick">${btn('drill', 'Start a drill')}${btn('newflow', 'New flow')}${btn('cards', 'Card search')}</div>`;
     // only redraw on a change, so a button never vanishes under the pointer
     if (h !== drawn) { drawn = h; document.getElementById('m').innerHTML = h; A.height(document.getElementById('m').offsetHeight); }
