@@ -1336,7 +1336,7 @@ function clRow(c) {
     const words = readWords(o), src = urlIn(o.cite);
     body = `<div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read mode']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
       <div class="${ui.cardView === 'read' ? 'cmro' : ''}">${cardBox(clHouse(o))}</div>
-      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-ccut="${esc(c.id)}">${ic('cut')} Add to Docs</button>` : ''}<button class="btn" data-cflow="${esc(c.id)}" title="Put the tag in the box you’re on in Flow">→ Flow</button>${pageOn('map') ? `<button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>` : ''}${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
+      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-ccut="${esc(c.id)}">${ic('cut')} Add to Docs</button>` : ''}<button class="btn" data-cdrill="${esc(c.id)}">Add to Drills</button><button class="btn" data-cflow="${esc(c.id)}" title="Put the tag in the box you’re on in Flow">→ Flow</button>${pageOn('map') ? `<button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>` : ''}${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
       <p class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</p>`;
   }
   return `<div class="fsr card ${o ? 'open' : ''}">
@@ -1613,6 +1613,7 @@ function openAppSettings() {
       <label><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
       <label><span class="lbl">Podi, the mascot</span><small class="sethint">Empty pages, error messages and your drill goal. Click him for a trick.</small>${seg('podi', [['on', 'On'], ['quiet', 'No sounds'], ['off', 'Off']], S.settings.podi === false ? 'off' : S.settings.podi === 'quiet' ? 'quiet' : 'on')}</label>
     </div>
+    ${window.podiumApp && window.podiumApp.mac ? macBarSettingsHTML() : ''}
     <div data-st="look"><div class="lbl h">Page colors</div>
       <label><span class="lbl">Page colors</span><small class="sethint">Each page uses its color from the sidebar.</small>${seg('pgcolor', [['on', 'On'], ['off', 'Off']], S.settings.pageColor === false ? 'off' : 'on')}</label>
       <label><span class="lbl">Page wash</span><small class="sethint">A soft fade of the page’s color at the top.</small>${seg('pgwash', [['on', 'On'], ['off', 'Off']], S.settings.pageWash ? 'on' : 'off')}</label>
@@ -1685,6 +1686,7 @@ function openAppSettings() {
   $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   segSet('tint', v => { S.settings.tint = v === 'on'; });
   segSet('podi', v => { S.settings.podi = v === 'quiet' ? 'quiet' : v === 'on'; });
+  if (window.podiumApp && window.podiumApp.mac) macBarSettingsWire(segSet);
   segSet('pgcolor', v => { S.settings.pageColor = v === 'on'; });
   segSet('pgbtn', v => { S.settings.pageBtn = v === 'page'; });
   segSet('pgwash', v => { S.settings.pageWash = v === 'on'; });

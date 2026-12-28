@@ -87,7 +87,7 @@ function homeSpeak() {
   const d = S.drill || {}, tests = (d.tests || []).slice(-14), max = Math.max(100, ...tests.map(x => x.wpm));
   return `<section class="homep"><div class="hph"><b>Speaking</b><button class="link" data-h="drills">Drills</button></div>
     ${tests.length ? `<div class="drbars homebars">${tests.map(x => `<i style="height:${Math.round(x.wpm / max * 100)}%" title="${x.wpm} wpm"></i>`).join('')}</div><p class="note">Your last ${tests.length} speed test${tests.length === 1 ? '' : 's'}.</p>` : '<p class="note">15 minutes of drills a day builds speed and clarity. Take a speed test to see where you are.</p>'}
-    <div class="actions"><button class="btn solid" data-h="drillroutine">Start the 15-min routine</button><button class="btn" data-h="drillspeed">Speed words</button></div></section>`;
+    <div class="actions"><button class="btn solid" data-h="drillroutine">Start the ${drRoutineMins()}-min warmup</button><button class="btn" data-h="drillspeed">Speed words</button></div></section>`;
 }
 // Once, the first time Home opens: what to call you.
 // A brand-new user: terms first (app.js), then their name, then the tour of every page.
@@ -123,7 +123,7 @@ function askName(after) {
     if (h === 'upcoming') { tu.id = 'upcoming'; return go('tourn'); }
     if (h === 'newround') { go('flow'); return openRoundForm(); }
     if (h === 'cut') return go(pageOn('cut') ? 'cut' : 'cards');
-    if (h === 'drillroutine') { DR.tab = 'drills'; go('drills'); DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); return drTimerGo(true); }
+    if (h === 'drillroutine') { DR.tab = 'drills'; go('drills'); DR.routine = { step: 0 }; drPickDrill(drWarm()[0]); return drTimerGo(true); }
     if (h === 'drillspeed') { DR.tab = 'speed'; return go('drills'); }
     if (h === 'drills') { DR.tab = (S.drill && S.drill.tests && S.drill.tests.length) ? DR.tab : 'test'; return go('drills'); }
     if (h) return go(h);
@@ -176,14 +176,14 @@ function cmdkItems() {
   add('Do', 'New pref sheet', 'Judge prefs', () => { go('prefs'); pfSettings(Object.assign(pfDefaults(), { name: '', date: '' }), false); }, '', 'judges tiers');
   add('Do', 'New note', 'Notes', () => ntNew(), '', 'notes document doc write');
   add('Do', 'Import a Google Doc', 'Notes', () => { go('notes'); ntImport(); }, '', 'notes docx word import');
-  add('Do', 'Log an RFD', 'RFDs', () => { go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
+  add('Do', 'Log an RFD', 'RFDs', () => { ru.tab = 'rounds'; go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
   if (typeof renderJudge === 'function') {
     add('Page', 'Judge profiles', 'Judge prefs', () => { JD.key = ''; go('judge'); }, '', 'judges paradigm record history');
     add('Do', 'Round prep sheet', 'Tournaments', () => rpOpen(), '', 'prep opponent judge print scout');
   }
   add('Do', S.timer ? 'Stop the timer' : 'Start the timer', 'Tracker', () => { if (S.timer) stopTimer(); else startTimer(); }, '', 'track time clock');
   add('Do', 'Speed words', 'Drills', drill('speed'), '', 'speed reading spreading');
-  add('Do', 'Start the drill routine', 'Drills · 15 minutes', drill('drills', () => { DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); drTimerGo(true); }), '', 'practice speaking');
+  add('Do', 'Start the daily warmup', 'Drills · ' + drRoutineMins() + ' minutes', drill('drills', () => { DR.routine = { step: 0 }; drPickDrill(drWarm()[0]); drTimerGo(true); }), '', 'practice speaking');
   add('Do', 'WPM test', 'Drills', drill('test'), '', 'words per minute speed');
   add('Do', 'Speech timer', 'Drills', drill('timer'), '', 'clock');
   add('Do', 'Record a speech', 'Drills', drill('rec'), '', 'camera video audio recorder');

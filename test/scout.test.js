@@ -181,7 +181,7 @@ test('templates read back in; RFD opponent opens the team profile', { skip }, as
     const buf = await (await fetch('/api/flows/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).arrayBuffer();
     const tabs = await scReadXlsx(buf), got = scFromRows(tabs[0].rows);
     S.rfds = [{ id: 'rf1', tourn: 'Fall Classic', round: 'R1', side: 'aff', opp: 'Example AB', judge: '', result: 'W', rfd: 'Clear', date: '2026-12-01' }, { id: 'rf2', tourn: 'Fall Classic', round: 'R2', side: 'neg', opp: 'Somebody', judge: '', result: 'L', rfd: 'x', date: '2026-12-01' }];
-    go('rfds'); await new Promise(ok => setTimeout(ok, 200));
+    ru.tab = 'rounds'; go('rfds'); await new Promise(ok => setTimeout(ok, 200));
     return { judges: judges.map(j => [j.first, j.last, j.school, j.rounds, j.tier]), team: got && got.rows[0], links: [...document.querySelectorAll('#v-rfds [data-teamprof]')].map(b => b.dataset.teamprof) };
   });
   assert.deepEqual(r.judges, [['Jane', 'Doe', 'Example High', 4, 1], ['Sam', 'Lee', 'Sample Prep', 6, 3]]);
