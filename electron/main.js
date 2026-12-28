@@ -255,6 +255,7 @@ else {
       else if (win && !win.isDestroyed()) win.setIcon(img);
       return true;
     });
+    if (process.platform === 'darwin') require('./macbar').setup({ electron: require('electron'), origin: ORIGIN, preload: path.join(__dirname, 'preload.js'), getWin: () => win, ours });
     ipcMain.handle('podium:zoom', (e, f) => {
       if (!ours(e.senderFrame && e.senderFrame.url)) return 1;
       if (typeof f === 'number' && f >= 0.25 && f <= 5) e.sender.setZoomFactor(f);

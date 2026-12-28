@@ -25,7 +25,8 @@
     "files": [
       "main.js",
       "package.json",
-      "preload.js"
+      "preload.js",
+      "macbar.js"
     ],
     "extraResources": [
       {

@@ -1612,6 +1612,7 @@ function openAppSettings() {
       <label><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
       <label><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
     </div>
+    ${window.podiumApp && window.podiumApp.mac ? macBarSettingsHTML() : ''}
     <div data-st="look"><div class="lbl h">Page colors</div>
       <label><span class="lbl">Page colors</span><small class="sethint">Each page uses its color from the sidebar.</small>${seg('pgcolor', [['on', 'On'], ['off', 'Off']], S.settings.pageColor === false ? 'off' : 'on')}</label>
       <label><span class="lbl">Page wash</span><small class="sethint">A soft fade of the page’s color at the top.</small>${seg('pgwash', [['on', 'On'], ['off', 'Off']], S.settings.pageWash ? 'on' : 'off')}</label>
@@ -1683,6 +1684,7 @@ function openAppSettings() {
   $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
   $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   segSet('tint', v => { S.settings.tint = v === 'on'; });
+  if (window.podiumApp && window.podiumApp.mac) macBarSettingsWire(segSet);
   segSet('pgcolor', v => { S.settings.pageColor = v === 'on'; });
   segSet('pgbtn', v => { S.settings.pageBtn = v === 'page'; });
   segSet('pgwash', v => { S.settings.pageWash = v === 'on'; });
