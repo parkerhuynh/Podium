@@ -842,7 +842,7 @@ RENDERERS.practice = renderPractice;
 function pxPaint() {
   const st = PX.st;
   let pill = $('#pxPill');
-  if (!PX.code || !st) { pill && pill.remove(); return; }
+  if (!PX.code || !st) { pill && pill.remove(); return pxFloatClose(); }
   if (!PX.fid && PX.code && pxFindFlow()) pxApply(); // a flow someone shared arrived
   const F = pxF(), tm = st.tm, prep = tm && tm.k !== 'speech', left = prep ? pxLeft(tm) : st.cur >= F.speeches.length ? 0 : pxLeft(tm && tm.k === 'speech' ? tm : null);
   const label = prep ? (F.sides || ['Aff', 'Neg'])[tm.k === 'A' ? 0 : 1] + ' prep' : (pxSpeech() || ['Round over'])[0];
@@ -856,6 +856,8 @@ function pxPaint() {
   const now = $('#pxNow'); if (now) now.textContent = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const low = !!tm && tm.run && left <= 30000, time = `<span class="lbl">Practice</span> ${esc(label)} <b>${pxMMSS(left)}</b>${PX.rec ? ' <span class="pxdot">●</span>' : ''}`;
   const inCall = !!(PX.local || PX.listen);
+  if (!inCall) pxFloatClose();
+  else if (pxFloat && !pxFloat.closed && pxFloat.document.body?.id === 'pxFloat') pxMiniPaint(time, low, pxFloat.document); // id: the page has loaded
   if (ui.view === 'practice') { pill && pill.remove(); pxMiniGone(); return; }
   if (inCall && !PX.miniMin) { pill && pill.remove(); return pxMiniPaint(time, low); }
   pxMiniGone();
@@ -878,32 +880,55 @@ function pxSideBy(view) {
   if (view === 'flow') { ui.flowId = (pxFlow() || pxMyFlow(true)).id; ui.sheetId = null; }
   go(view);
 }
-function pxMiniPaint(time, low) {
-  let w = $('#pxMini');
+// Leave Podium in a call (minimize it, or cover it) and the same small window floats over the whole screen, as Meet's does.
+// The app opens a window of its own for it (electron/main.js keeps it on top); Chrome and Edge use Picture-in-Picture.
+let pxFloat = null;
+function pxFloatClose() { pxFloat?.close(); pxFloat = null; }
+function pxFloatSetup(w) {
+  pxFloat = w;
+  const fill = () => {
+    const d = w.document;
+    for (const a of document.documentElement.attributes) d.documentElement.setAttribute(a.name, a.value); // theme and look
+    for (const el of $$('link[rel=stylesheet], style')) { const c = d.importNode(el, true); if (el.href) c.href = el.href; d.head.appendChild(c); }
+    d.title = 'Podium call'; d.body.id = 'pxFloat'; pxPaint();
+  };
+  if (window.podiumApp) w.addEventListener('load', fill); else fill();
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return pxFloatClose();
+  if (!window.podiumApp || !(PX.local || PX.listen)) return;
+  const w = window.open('/callpopout.html', 'podium-call', 'width=320,height=320'); if (w) pxFloatSetup(w);
+});
+// browsers only allow this from their own "you left the tab during a call" signal
+try { if (window.documentPictureInPicture && !window.podiumApp) navigator.mediaSession.setActionHandler('enterpictureinpicture', async () => { if (PX.local || PX.listen) pxFloatSetup(await documentPictureInPicture.requestWindow({ width: 320, height: 320 })); }); } catch { }
+addEventListener('pagehide', pxFloatClose);
+function pxMiniPaint(time, low, doc = document) {
+  const float = doc !== document;
+  let w = doc.getElementById('pxMini');
   if (!w) {
-    w = document.createElement('div'); w.id = 'pxMini'; w.className = 'pxmw';
+    w = doc.createElement('div'); w.id = 'pxMini'; w.className = 'pxmw';
     w.innerHTML = `<div class="pxmh" title="Drag to move"><span class="pxmt"></span><button data-m="dock" class="pxmdock"></button><button data-m="min" title="Minimize" aria-label="Minimize">–</button><button data-m="back" title="Back to the round" aria-label="Back to the round">⤢</button></div><div class="pxmv"></div><div class="pxmb"></div>`;
-    try { const p = JSON.parse(localStorage.getItem('podium-pxmini') || 'null'); if (p) Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - 120, p.x)) / uiZoom() + 'px', top: Math.max(0, Math.min(innerHeight - 80, p.y)) / uiZoom() + 'px', right: 'auto', bottom: 'auto' }); } catch { }
+    if (!float) try { const p = JSON.parse(localStorage.getItem('podium-pxmini') || 'null'); if (p) Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - 120, p.x)) / uiZoom() + 'px', top: Math.max(0, Math.min(innerHeight - 80, p.y)) / uiZoom() + 'px', right: 'auto', bottom: 'auto' }); } catch { }
     w.addEventListener('click', e => {
       const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
-      if (m === 'min') { PX.miniMin = true; return pxPaint(); }
+      if (m === 'min') { if (float) return pxFloatClose(); PX.miniMin = true; return pxPaint(); }
       if (m === 'dock') { S.settings.pxDock = !w.classList.contains('dock'); save(); w.dataset.sig = ''; return pxPaint(); }
-      if (m === 'back') return go('practice');
+      if (m === 'back') { if (float) { if (window.podiumApp?.show) podiumApp.show(); else window.focus(); pxFloatClose(); } return go('practice'); }
       if (m === 'mic' && PX.local) { PX.mute = !PX.mute; pxTick(!PX.mute); PX.local.getAudioTracks().forEach(t => { t.enabled = !PX.mute; }); pxMe(false); }
       if (m === 'cam' && PX.local && PX.local.getVideoTracks().length) { PX.cam = !PX.cam; PX.local.getVideoTracks().forEach(t => { t.enabled = PX.cam; }); pxMe(false); }
-      w.dataset.sig = ''; pxPaint();
+      w.dataset.sig = ''; if (ui.view === 'practice') renderPractice(); else pxPaint();
     });
     const h = $('.pxmh', w);
     h.addEventListener('pointerdown', e => {
-      if (e.target.closest('button') || w.classList.contains('dock')) return;
+      if (float || e.target.closest('button') || w.classList.contains('dock')) return;
       const z = uiZoom(), r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; h.setPointerCapture(e.pointerId);
       const mv = ev => Object.assign(w.style, { left: Math.max(0, Math.min(innerWidth - r.width, ev.clientX - dx)) / z + 'px', top: Math.max(0, Math.min(innerHeight - r.height, ev.clientY - dy)) / z + 'px', right: 'auto', bottom: 'auto' });
       const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); const b = w.getBoundingClientRect(); try { localStorage.setItem('podium-pxmini', JSON.stringify({ x: b.left, y: b.top })); } catch { } };
       h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up);
     });
-    document.body.appendChild(w);
+    doc.body.appendChild(w);
   }
-  const dock = pxDocked(); w.classList.toggle('dock', dock); document.body.classList.toggle('pxdock', dock);
+  const dock = !float && pxDocked(); w.classList.toggle('dock', dock); if (!float) document.body.classList.toggle('pxdock', dock);
   const db = $('.pxmdock', w); db.textContent = dock ? '⧉' : '◫'; db.title = dock ? 'Float the call in a small window' : 'Side by side: the call in a column beside this page';
   $('.pxmt', w).innerHTML = time; w.classList.toggle('low', low);
   const others = pxPeople().filter(p => !p.me && p.call && !p.ls).sort((a, b) => (b.cam && PX.remote[b.id] ? 1 : 0) - (a.cam && PX.remote[a.id] ? 1 : 0)).slice(0, dock ? 6 : 2);
