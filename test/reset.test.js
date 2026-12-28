@@ -229,6 +229,6 @@ test('new passwords meet the rules on the server and on screen; older weaker one
   const salt = 'ab', hash = require('crypto').pbkdf2Sync('weakpassword', salt, 100000, 32, 'sha256').toString('hex');
   c.db.prepare('UPDATE pw SET salt = ?, hash = ?').run(salt, hash);
   assert.equal((await c.into('jordan@x.org', 'weakpassword')).status, 200);
-  const fn = file => /const COMMON_PW[\s\S]*?\n}\n/.exec(require('fs').readFileSync(path.join(__dirname, '..', file), 'utf8'))[0].replace('export ', '');
+  const fn = file => /const COMMON_PW[\s\S]*?\n}\n/.exec(require('fs').readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/\r/g, ''))[0].replace('export ', '');
   assert.equal(fn('public/workspaces.js'), fn('cloud/worker.js'));
 });
