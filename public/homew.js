@@ -100,6 +100,8 @@
   }
 
   const v = $('#v-home');
+  // Edit mode lasts only while you're on Home: coming back shows the normal page.
+  new MutationObserver(() => { if (editing && !v.classList.contains('on')) { editing = false; drag = null; renderHome(); } }).observe(v, { attributes: true, attributeFilter: ['class'] });
   v.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-hwedit')) { editing = !editing; return renderHome(); }
