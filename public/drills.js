@@ -105,12 +105,14 @@ const DR_DRILLS = [
   { id: 'rebut', name: 'Rebuttal', mins: 1.5, how: 'The whole list is in front of you and one clock is running, like a real rebuttal. Answer every argument, budgeting your time. When time is up, compare with the sample answers.' },
   { id: 'twist', name: 'Tongue twisters', mins: 3, how: 'Say each one until it is perfect three times in a row, then speed up. Long, many-syllable words train you for K and theory blocks.' },
   { id: 'stamina', name: 'Stamina', mins: 8, how: 'Spread through the whole text without stopping, and time it. No breaks: the point is to stay clear when you are tired, like the end of a 2NR.' },
+  { id: 'ac', name: '1AC stamina', mins: 9, how: 'Spread the whole 1AC and keep going into the extra cards: tags and highlighted words only. When you stop or the time runs out, click the word you stopped on. It is marked and your speed is saved.' },
 ];
 const DR_ROUTINE = ['over', 'crutch', 'back', 'normal'];
 // Each drill's time: the one you set, or its usual one.
 const drDur = id => ((S && S.drill && S.drill.secs) || {})[id] || DR_DRILLS.find(x => x.id === id).mins * 60;
 const drRoutineMins = () => Math.round(drWarm().reduce((a, id) => a + drDur(id), 0) / 60);
 const DR_IC = {
+  ac: '<path d="M6 3h9l4 4v14H6z M9 10h7 M9 14h7 M9 18h4"/>',
   line: '<path d="M4 6h7M4 12h7M4 18h7M15 6h5M15 12h5M15 18h5"/>',
   rebut: '<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"/>',
   over: '<path d="M4 12c2.5-4 5.5-6 8-6s5.5 2 8 6c-2.5 4-5.5 6-8 6s-5.5-2-8-6z"/><path d="M7 12h10"/>',
@@ -241,6 +243,7 @@ function drDrillText(id) {
       <div class="actions"><button class="btn" data-dr="twprev">‹ Back</button><button class="btn solid" data-dr="twgood">Perfect ✓</button><button class="btn" data-dr="twmiss">Slipped</button><button class="btn" data-dr="twnext">Next ›</button><button class="btn" data-dr="twrand">Shuffle</button></div>
       <p class="note">Say it until it’s perfect three times in a row, then speed up. ← → also move between them.</p></div>`;
   }
+  if (id === 'ac') return drAcHTML();
   const own = S.drill && S.drill.doc;
   if (id === 'normal' && !own) {
     const c = DR_EVIDENCE[drAt(id)];
@@ -264,13 +267,14 @@ function drDrillsHTML() {
       <p class="drhow">${esc(dr.how)}</p>
       ${['over', 'pen', 'crutch', 'back', 'normal', 'stamina'].includes(dr.id) ? '<p style="margin:0 0 10px"><button class="btn" data-dr="fin">Finished reading (saves your speed)</button></p>' : ''}
       ${dr.id === 'crutch' ? `<div class="drcrutch"><span class="lbl">Filler word</span>${seg('drcrutch', ['watermelon', 'and', 'now', 'especially', 'ad hoc'].map(x => [x, x]), d.crutch)}</div>` : ''}
-      ${dr.id !== 'twist' && dr.id !== 'cards' ? drCycler(dr.id) : ''}
+      ${!['twist', 'cards', 'ac'].includes(dr.id) ? drCycler(dr.id) : ''}
+      ${dr.id === 'ac' ? `<p class="note" id="drAcNote" role="status">${drAcNote()}</p>` : ''}
       <div class="drtext ${dr.id}">${drDrillText(dr.id)}</div>
     </div></div>`;
 }
 // The warmup's drills: the picked ones first, in the order they run, with arrows to move them.
 function drPickHTML() {
-  const w = drWarm(), all = DR_DRILLS.filter(x => x.id !== 'line');
+  const w = drWarm(), all = DR_DRILLS.filter(x => x.id !== 'line' && x.id !== 'ac');
   const arrow = (x, by, off) => `<button class="btn" data-drmove="${x.id}" data-by="${by}" ${off ? 'disabled' : ''} aria-label="Move ${esc(x.name)} ${by < 0 ? 'earlier' : 'later'}">${by < 0 ? '↑' : '↓'}</button>`;
   return [...w.map(id => all.find(x => x.id === id)), ...all.filter(x => !w.includes(x.id))].map((x, i) => `<div class="drpick"><label><input type="checkbox" data-drwarm="${x.id}" ${i < w.length ? 'checked' : ''}> ${esc(x.name)}</label>${i < w.length ? arrow(x, -1, !i) + arrow(x, 1, i === w.length - 1) : ''}</div>`).join('');
 }
@@ -278,6 +282,29 @@ function drMove(id, by) {
   const d = drS(), w = [...drWarm()], i = w.indexOf(id), j = i + by;
   if (i < 0 || j < 0 || j >= w.length) return;
   [w[i], w[j]] = [w[j], w[i]]; d.warm = w; save(); DR.pick = true; drBody();
+}
+// The 1AC: every word that gets read is numbered, so a click marks where you stopped.
+const DR_AC = [...DR_1AC, ...DR_EVIDENCE.filter(c => c.title === 'Antimicrobial resistance').flatMap(c => [['t', c.tag], ['c', c.cite.replace(/<\/?b>/g, '')], ...c.body.map(x => ['p', x])])];
+let drAcWords = 0;
+function drAcHTML() {
+  let n = 0;
+  const words = s => s.replace(/\S+/g, w => { n++; return `<span class="drw${DR.ac && DR.ac.n === n ? ' stop' : ''}" data-drw="${n}">${esc(w)}</span>`; });
+  const html = DR_AC.map(([k, t]) => k === 't' ? `<p class="drtag">${words(t)}</p>`
+    : `<p class="${k === 'c' ? 'drcite' : ''}">${t.split(/\[\[(.*?)\]\]/g).map((x, i) => i % 2 ? `<mark class="dhc"><u>${words(x)}</u></mark>` : esc(x)).join('')}</p>`).join('');
+  drAcWords = n;
+  return `<div class="drcard">${html}</div>`;
+}
+const drAcNote = () => DR.ac ? `Stopped at word ${DR.ac.n} of ${DR.ac.of}: ${DR.ac.wpm} words a minute. Saved to Progress.` : 'Press Start, read, then click the word you stopped on.';
+function drAcStop(el) {
+  const tm = DR.timer, secs = DR.tfor === 'ac' ? tm.total - tm.left : 0, n = +el.dataset.drw;
+  if (secs < 5) return toast('Press Start and read first, then click the word you stopped on');
+  const wpm = Math.round(n / (secs / 60));
+  if (wpm > 600) return toast('That would be ' + wpm + ' words a minute. Click the last word you actually read.');
+  drTimerGo(false);
+  const d = drS(), at = DR.ac ? DR.ac.at : Date.now(); // clicking another word fixes this attempt's mark
+  d.reads = (d.reads || []).filter(r => !(r.id === 'ac' && r.at === at)).concat({ at, id: 'ac', wpm }).slice(-400); save();
+  DR.ac = { at, n, wpm, of: drAcWords };
+  $$('.drw.stop').forEach(x => x.classList.remove('stop')); el.classList.add('stop'); $('#drAcNote').textContent = drAcNote();
 }
 // With no doc loaded, step through this drill's own passages.
 const drList = id => ({ normal: DR_EVIDENCE, line: DR_LINE, rebut: DR_REBUT })[id] || DR_SETS[id];
@@ -311,11 +338,11 @@ function drAdjust(by) {
   if (run) drTimerGo(true);
   drBody();
 }
-function drSetTimer(secs) { DR.tfor = null; const tm = DR.timer; tm.total = tm.left = secs; tm.run = false; clearInterval(DR.tiv); drPaintTimer(); }
+function drSetTimer(secs) { DR.tfor = null; DR.ac = null; const tm = DR.timer; tm.total = tm.left = secs; tm.run = false; clearInterval(DR.tiv); drPaintTimer(); }
 function drTimerGo(on) {
   const tm = DR.timer; tm.run = on === undefined ? !tm.run : on;
   clearInterval(DR.tiv);
-  if (tm.run) { if (tm.left <= 0) tm.left = tm.total; tm.at = Date.now(); const start = tm.left; DR.tiv = setInterval(() => { tm.left = start - (Date.now() - tm.at) / 1000; if (tm.left <= 0) { tm.left = 0; tm.run = false; clearInterval(DR.tiv); drBeep(); drTimerDone(); } drPaintTimer(); }, 200); }
+  if (tm.run) { if (tm.left <= 0) { tm.left = tm.total; DR.ac = null; } tm.at = Date.now(); const start = tm.left; DR.tiv = setInterval(() => { tm.left = start - (Date.now() - tm.at) / 1000; if (tm.left <= 0) { tm.left = 0; tm.run = false; clearInterval(DR.tiv); drBeep(); drTimerDone(); } drPaintTimer(); }, 200); }
   drPaintTimer();
 }
 function drTimerDone() {
@@ -326,7 +353,7 @@ function drTimerDone() {
     if (ro.step >= drWarm().length) { DR.routine = null; S.drill.routines = (S.drill.routines || 0) + 1; save(); toast('Warmup done. Nice work.'); drBody(); return; }
     drPickDrill(drWarm()[ro.step]); toast('Next: ' + DR_DRILLS.find(x => x.id === drWarm()[ro.step]).name); drTimerGo(true); return;
   }
-  toast('Time');
+  toast(DR.tab === 'drills' && DR.drill === 'ac' ? 'Time. Click the last word you read.' : 'Time');
 }
 function drPaintTimer() {
   const tm = DR.timer, a = $('#drMiniT'), b = $('#drBigT');
@@ -432,6 +459,7 @@ RENDERERS.drills = renderDrills;
       if (k === 'drcrutch') { d.crutch = val; save(); return drBody(); }
     }
     const dl = e.target.closest('[data-drill]'); if (dl) { DR.routine = null; return drPickDrill(dl.dataset.drill); }
+    const wd = e.target.closest('[data-drw]'); if (wd) return drAcStop(wd);
     const mv = e.target.closest('[data-drmove]'); if (mv) return drMove(mv.dataset.drmove, +mv.dataset.by);
     const mk = e.target.closest('[data-drmark]'); if (mk) { DRL.mark[mk.dataset.drmark] = !DRL.mark[mk.dataset.drmark]; DRL.saved = false; return drBody(); }
     const dt = e.target.closest('[data-drt]'); if (dt) { drSetTimer(+dt.dataset.drt); return drBody(); }

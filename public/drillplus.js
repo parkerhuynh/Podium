@@ -1,6 +1,6 @@
 /* ================= Drills, more: line by line, rebuttal, warmup picks, progress and your own cards. No AI. =================
    Sample answers ship with the app (drilltexts.js). */
-const drWarm = () => { const w = (((S && S.drill) || {}).warm || []).filter(id => id !== 'line' && DR_DRILLS.some(x => x.id === id)); return w.length ? w : DR_ROUTINE; };
+const drWarm = () => { const w = (((S && S.drill) || {}).warm || []).filter(id => id !== 'line' && id !== 'ac' && DR_DRILLS.some(x => x.id === id)); return w.length ? w : DR_ROUTINE; };
 const drDay = o => (o[today()] = o[today()] || {});
 function drScore(id, done, total) { const d = drS(); d.scores = (d.scores || []).concat({ at: Date.now(), id, done, total }).slice(-200); save(); }
 

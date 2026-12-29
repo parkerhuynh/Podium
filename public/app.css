@@ -1314,6 +1314,7 @@ html.calm .homep:hover,html.calm .hstat:hover{transform:none}
 
 /* Card drills: keep the file's highlighting, each color is part of the exercise */
 .drcard p{margin:0 0 8px}
+.drtext.ac{overflow-wrap:anywhere}.drtext.ac .drcite{font-size:13px;opacity:.75}.drw{cursor:pointer}.drw.stop{background:var(--accent);color:#fff}
 .drcard .drgap{margin:0;height:8px}
 .drcard u{text-decoration:underline}
 .drcard .em{font-weight:700;text-decoration:underline;outline:1px solid currentColor;outline-offset:0}
