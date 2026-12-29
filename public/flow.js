@@ -1131,6 +1131,11 @@ async function openFolderSettings(msg) {
 
 /* ---------- rounds and sheets ---------- */
 const advInput = n => `<label class="advrow"><span class="advn">${n}</span><input name="adv${n}" placeholder="${n === 1 ? 'e.g. Economy' : n === 2 ? 'e.g. Pandemics' : 'Advantage ' + n}" aria-label="Advantage ${n}"></label>`;
+// Makes a round and opens it. Anything left out is blank; Round details can fill it in later.
+function addFlow(vals, advs = []) {
+  const nf = { id: uid(), created: Date.now(), format: S.settings.flowFormat || 'hs', layout: 2, cur: 0, prep: {}, tournament: '', round: '', opp: '', judge: '', side: 'A', date: today(), ...vals, sheets: (advs.length ? advs : ['Advantage 1']).map(n => newSheet(n, 'A')) };
+  flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
+}
 function openRoundForm(f, pre) {
   const isNew = !f;
   const d = f || { tournament: '', round: '', opp: '', side: 'A', format: S.settings.flowFormat || 'hs', judge: '', date: today(), ...(pre || {}) };
@@ -1154,8 +1159,7 @@ function openRoundForm(f, pre) {
     const vals = { tournament: fm.tournament.value.trim(), round: fm.round.value.trim(), opp: fm.opp.value.trim(), judge: fm.judge.value.trim(), date: fm.date.value, side };
     if (isNew) {
       const advs = $$('#advList input', fm).map(i => i.value.trim()).filter(Boolean);
-      const nf = { id: uid(), created: Date.now(), format: fm.format.value, layout: 2, cur: 0, prep: {}, ...vals, sheets: advs.length ? advs.map(n => newSheet(n, 'A')) : [newSheet('Advantage 1', 'A')] };
-      flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
+      addFlow({ format: fm.format.value, ...vals }, advs);
     } else { Object.assign(f, vals); if (fm.format.value !== f.format) changeFormat(f, fm.format.value); }
     save(); closeDrawer(); renderFlow();
     if (isNew) setTimeout(() => { select(0, 0); $('#gridScroll').focus(); }, 0);

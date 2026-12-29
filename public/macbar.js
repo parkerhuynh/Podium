@@ -50,7 +50,7 @@ function macCommand(c) {
   else if (c === 'prep' && n) macClick('data-rpgo', JSON.stringify({ tourn: n.tourn, round: n.name, side: n.side === 'A' ? 'aff' : 'neg', opp: n.opp, judge: n.judge }));
   else if (c === 'flow' && n) { if (n.flow) macClick('data-tnflow', n.flow); else tDayFlow(tourns().find(t => t.id === n.tid)); }
   else if (c === 'drill') go('drills');
-  else if (c === 'newflow') { go('flow'); openRoundForm(null, {}); }
+  else if (c === 'newflow') { closeDrawer(); go('flow'); addFlow(); save(); renderFlow(); }
   else if (c === 'cards') go('cards');
   else if (c === 'settings') openAppSettings();
   else if (c === 'hidebar') S.settings.macBar = 'logo', save();
