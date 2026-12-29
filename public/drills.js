@@ -281,7 +281,7 @@ function drTw(n) { DR.tw = ((DR.tw || 0) + n + DR_TWISTERS.length) % DR_TWISTERS
 function drMiniTimer(id) {
   const tm = DR.timer;
   if (!tm.run && DR.tfor !== id) { tm.total = tm.left = drDur(id); DR.tfor = id; }
-  return `<div class="drmini"><button class="btn" data-dr="tless" title="30 seconds less" aria-label="30 seconds less">−30s</button><b id="drMiniT">${drFmt(tm.left)}</b><button class="btn" data-dr="tmore" title="30 seconds more" aria-label="30 seconds more">+30s</button><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'}</button><button class="btn" data-dr="treset">Stop</button></div>`;
+  return `<div class="drmini"><button class="btn" data-dr="tless" title="30 seconds less" aria-label="30 seconds less">−30s</button><b id="drMiniT">${drFmt(tm.left)}</b><button class="btn" data-dr="tmore" title="30 seconds more" aria-label="30 seconds more">+30s</button><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'}</button><button class="btn" data-dr="treset">Stop</button><button class="btn" data-dr="trestart">Restart</button></div>`;
 }
 function drPickDrill(id, keepTimer) {
   drLineReset(); DRL.key = ''; DR.drill = id; const dr = DR_DRILLS.find(x => x.id === id);
@@ -332,7 +332,7 @@ function drTimerHTML() {
   const tm = DR.timer;
   return `<div class="drtimer">
     <div class="drbig" id="drRing"><b id="drBigT">${drFmt(tm.left)}</b></div>
-    <div class="drctl"><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'} <kbd>Space</kbd></button><button class="btn" data-dr="treset">Stop</button></div>
+    <div class="drctl"><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'} <kbd>Space</kbd></button><button class="btn" data-dr="treset">Stop</button><button class="btn" data-dr="trestart">Restart</button></div>
     <div class="drpre">${[[60, '1:00'], [120, '2:00'], [180, '3:00'], [210, '3:30'], [300, '5:00'], [480, '8:00'], [900, '15:00']].map(([s, l]) => `<button class="chip ${tm.total === s ? 'on' : ''}" data-drt="${s}">${l}</button>`).join('')}
       <form id="drCustom" class="drcustom" autocomplete="off"><input placeholder="m:ss" aria-label="Custom time" size="5"><button class="btn">Set</button></form></div>
     <p class="note">This timer is just for drills: it doesn’t touch your speech timer or the Tracker. It beeps when time is up.</p></div>`;
@@ -447,6 +447,7 @@ RENDERERS.drills = renderDrills;
     if (a === 'fwd') { DR.i += 10; return drShow(); }
     if (a === 'restart') return drRestart();
     if (a === 'tgo') return drTimerGo();
+    if (a === 'trestart') { drSetTimer(DR.timer.total); if (DR.tab === 'drills') DR.tfor = DR.drill; return drTimerGo(true); } // from the full time, running; a warmup carries on
     if (a === 'treset') { DR.routine = null; drSetTimer(DR.timer.total); if (DR.tab === 'drills') { DR.tfor = DR.drill; drBody(); } return; } // Stop: back to the full time
     if (a === 'routine') { if (DR.routine) { DR.routine = null; drSetTimer(DR.timer.total); return drBody(); } DR.routine = { step: 0 }; drPickDrill(drWarm()[0]); return drTimerGo(true); }
     if (a === 'tstart') return drTestStart();
