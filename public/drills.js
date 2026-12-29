@@ -256,7 +256,7 @@ function drDrillsHTML() {
   const d = drS(), dr = DR_DRILLS.find(x => x.id === DR.drill) || DR_DRILLS[0], ro = DR.routine;
   return `<div class="drdrills">
     <div class="drlist">${DR_DRILLS.map(x => `<button class="drli ${x.id === dr.id ? 'on' : ''}" data-drill="${x.id}">${drIc(x.id)}<b>${esc(x.name)}</b><span class="lbl">${x.id === 'line' ? '' : drFmt(drDur(x.id))}</span></button>`).join('')}
-      <div class="drroutine"><div class="lbl h">Daily warmup · ${drRoutineMins()} min</div><p class="note">${drWarm().map(id => esc(DR_DRILLS.find(x => x.id === id).name)).join(', ')}. The timer moves you to the next one.</p><details ${DR.pick ? 'open' : ''}><summary>Choose drills</summary>${DR_DRILLS.filter(x => x.id !== 'line').map(x => `<label class="drpick"><input type="checkbox" data-drwarm="${x.id}" ${drWarm().includes(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('')}</details>
+      <div class="drroutine"><div class="lbl h">Daily warmup · ${drRoutineMins()} min</div><p class="note">${drWarm().map(id => esc(DR_DRILLS.find(x => x.id === id).name)).join(', ')}. The timer moves you to the next one.</p><details ${DR.pick ? 'open' : ''}><summary>Choose drills</summary>${drPickHTML()}</details>
         <button class="btn ${ro ? '' : 'solid'}" data-dr="routine">${ro ? 'Stop the warmup' : 'Start the warmup'}</button></div>
       <p class="note">Do 15 minutes a day, 30 in the weeks before a tournament. Card drills, analytics and stamina work best at different times of day.</p></div>
     <div class="drmain">
@@ -267,6 +267,17 @@ function drDrillsHTML() {
       ${dr.id !== 'twist' && dr.id !== 'cards' ? drCycler(dr.id) : ''}
       <div class="drtext ${dr.id}">${drDrillText(dr.id)}</div>
     </div></div>`;
+}
+// The warmup's drills: the picked ones first, in the order they run, with arrows to move them.
+function drPickHTML() {
+  const w = drWarm(), all = DR_DRILLS.filter(x => x.id !== 'line');
+  const arrow = (x, by, off) => `<button class="btn" data-drmove="${x.id}" data-by="${by}" ${off ? 'disabled' : ''} aria-label="Move ${esc(x.name)} ${by < 0 ? 'earlier' : 'later'}">${by < 0 ? '↑' : '↓'}</button>`;
+  return [...w.map(id => all.find(x => x.id === id)), ...all.filter(x => !w.includes(x.id))].map((x, i) => `<div class="drpick"><label><input type="checkbox" data-drwarm="${x.id}" ${i < w.length ? 'checked' : ''}> ${esc(x.name)}</label>${i < w.length ? arrow(x, -1, !i) + arrow(x, 1, i === w.length - 1) : ''}</div>`).join('');
+}
+function drMove(id, by) {
+  const d = drS(), w = [...drWarm()], i = w.indexOf(id), j = i + by;
+  if (i < 0 || j < 0 || j >= w.length) return;
+  [w[i], w[j]] = [w[j], w[i]]; d.warm = w; save(); DR.pick = true; drBody();
 }
 // With no doc loaded, step through this drill's own passages.
 const drList = id => ({ normal: DR_EVIDENCE, line: DR_LINE, rebut: DR_REBUT })[id] || DR_SETS[id];
@@ -421,6 +432,7 @@ RENDERERS.drills = renderDrills;
       if (k === 'drcrutch') { d.crutch = val; save(); return drBody(); }
     }
     const dl = e.target.closest('[data-drill]'); if (dl) { DR.routine = null; return drPickDrill(dl.dataset.drill); }
+    const mv = e.target.closest('[data-drmove]'); if (mv) return drMove(mv.dataset.drmove, +mv.dataset.by);
     const mk = e.target.closest('[data-drmark]'); if (mk) { DRL.mark[mk.dataset.drmark] = !DRL.mark[mk.dataset.drmark]; DRL.saved = false; return drBody(); }
     const dt = e.target.closest('[data-drt]'); if (dt) { drSetTimer(+dt.dataset.drt); return drBody(); }
     const dw = e.target.closest('[data-dw]'); if (dw && DR.test && DR.test.end) return drTestPick(+dw.dataset.dw + 1);
@@ -458,7 +470,7 @@ RENDERERS.drills = renderDrills;
     if (a === 'tclear') return undoable('Cleared your speed test history', ['drill'], () => { drS().tests = []; drBody(); });
   });
   v.addEventListener('input', e => { if (e.target.id === 'drWpm') { DR.from = 0; DR.rampMs = 0; drSetWpm(+e.target.value); drShow(); } });
-  v.addEventListener('change', e => { const w = e.target.dataset.drwarm; if (w) { const d = drS(); d.warm = DR_DRILLS.map(x => x.id).filter(id => id === w ? e.target.checked : drWarm().includes(id)); save(); DR.pick = true; return drBody(); } if (e.target.id === 'drWpm') save(); if (e.target.id === 'drFile') drLoadFile(e.target.files[0]); });
+  v.addEventListener('change', e => { const w = e.target.dataset.drwarm; if (w) { const d = drS(); d.warm = e.target.checked ? [...drWarm(), w] : drWarm().filter(id => id !== w); save(); DR.pick = true; return drBody(); } if (e.target.id === 'drWpm') save(); if (e.target.id === 'drFile') drLoadFile(e.target.files[0]); });
   v.addEventListener('submit', e => {
     if (e.target.id !== 'drCustom') return; e.preventDefault();
     const s = $('input', e.target).value.trim(), m = s.match(/^(\d+)(?::(\d{1,2}))?$/); if (!m) return toast('Type minutes, or m:ss');

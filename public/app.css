@@ -1129,6 +1129,7 @@ html.drillfocus #v-drills{padding-left:max(56px,calc(50% - 560px));padding-right
 .drprog i{display:block;height:100%;border-radius:inherit;background:var(--accent);width:0}
 .drdrills>*{min-width:0}.drhead{flex-wrap:wrap;gap:8px}.drmini{flex-wrap:wrap}
 .drpick{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:4px}
+.drpick label{display:flex;align-items:center;gap:8px;flex:1;min-width:0}.drpick .btn{padding:2px 8px}.drpick .btn:disabled{opacity:.3}
 .drroutine summary{cursor:pointer;font-size:13px}
 .drfhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
 .drfhead .grow{flex:1}
