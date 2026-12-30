@@ -167,3 +167,19 @@ html:is([data-ui=modern],[data-ui=soft]) .pkdays i.fut{opacity:.5}
   .htoday .go{grid-column:1/-1;margin:0}
   html .htoday>div.go{border-left:0;border-top:1px solid color-mix(in srgb,var(--accent,var(--fg)) 30%,transparent)}
 }
+/* Settings: room to breathe between names, explanations and buttons (Compact spacing keeps the tight layout) */
+html:not(.compact) .drawer[data-kind=settings] div[data-st]:not([hidden]){padding:18px 20px 10px}
+html:not(.compact) .drawer[data-kind=settings] [data-st]>.lbl.h:first-child{margin-bottom:14px}
+html:not(.compact) .drawer[data-kind=settings] div[data-st]>.lbl.h:not(:first-child){margin-top:28px!important}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] :is(label:not(.btn,.fcol),div:has(>.lbl+.sethint)){margin-bottom:22px}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] div>label+label{margin-top:0}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] .sethint:not(.futonly){display:block;margin:2px 0 8px;line-height:1.5}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] label>.seg{margin-top:10px}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] .seg button{padding-block:7px}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] .note{margin-bottom:14px}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] .actions{gap:12px;margin-top:10px;margin-bottom:14px}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] :is(.uipacks,.fstyles){margin:10px 0 22px}
+html:not(.compact) .drawer[data-kind=settings] div[data-st] .swatches{margin-top:10px;gap:12px}
+html:not(.compact) .drawer[data-kind=settings] .fkrow{padding-block:4px}
+html:not(.compact) .drawer[data-kind=settings] .settabs .seg{gap:6px}
+html:not(.compact) .drawer[data-kind=settings] .setgrp{margin-top:22px}

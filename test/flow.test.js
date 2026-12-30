@@ -104,7 +104,7 @@ test('from the 1AC only an unanswered impact counts as dropped', { skip }, async
     return Object.keys(sheetDrops(f, sh)).sort();
   });
   await ctx.close();
-  assert.deepEqual(rows, ['1:0', '3:0', '4:0']);
+  assert.deepEqual(rows, ['1:0', '4:0']);
   assert.deepEqual(errs, []);
 });
 
@@ -141,5 +141,21 @@ test('⌘/Ctrl+G groups in the first column and away from the argument, ⌘/Ctrl
   assert.equal(await go(0, 1, ['=a', 'Enter', 'Control+g', '=b', 'Enter']), 2, 'an empty box joins the one above');
   assert.equal(await go(0, 1, ['=a', 'Enter', '=b', 'Enter', 'ArrowUp', 'ArrowUp', 'Shift+ArrowDown', 'Control+g']), 2, 'selected boxes');
   await ctx.close();
+  assert.deepEqual(errs, []);
+});
+
+test('header boxes are never dropped, and can be turned off', { skip }, async () => {
+  const { ctx, page, errs } = await openFlow();
+  const got = await page.evaluate(() => {
+    const f = curFlow(), sh = curSheet(f);
+    Object.assign(sh, { cells: { '0:1': 'Topicality', '1:1': 'No link' }, head: { '0:1': 1 }, marks: { '0:1': 'drop' } }); f.cur = 6;
+    const dropped = Object.keys(sheetDrops(f, sh));
+    S.settings.flowHeads = false; applyFlowLook(); renderFlow();
+    const hidden = getComputedStyle($('#v-flow td.hd .ct')).opacity;
+    flowDoc(f, [{ text: 'A block', head: true }, { text: 'A tag' }], 2, false, false);
+    return [dropped, hidden, Object.values(sh.cells).includes('A block'), Object.values(sh.cells).includes('A tag')];
+  });
+  await ctx.close();
+  assert.deepEqual(got, [['1:1'], '0', false, true]);
   assert.deepEqual(errs, []);
 });

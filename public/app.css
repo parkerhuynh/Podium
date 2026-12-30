@@ -494,6 +494,7 @@ body.full .nav,body.full #navEdge{display:none!important}
 
 /* header boxes from Verbatim / CardMirror, and deleting a sheet from its tab */
 .fgrid td.hd .ct{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:calc(var(--ffs,13px) - 1px);border-bottom:2px solid currentColor;margin:0 4px}
+#v-flow.noheads .fgrid td.hd:not(:focus-within) .ct{opacity:0} /* header boxes turned off in Flow settings */
 .stab .sdel{display:inline-block;margin-left:8px;width:16px;height:16px;line-height:15px;text-align:center;border-radius:50%;opacity:0;font-size:13px;transition:opacity .2s,background .2s}
 .stab:hover .sdel,.stab:focus-visible .sdel,.stab.on .sdel{opacity:.55}
 .stab .sdel:hover{opacity:1;background:var(--drop);color:#fff}
@@ -1127,9 +1128,9 @@ html.drillfocus #v-drills{padding-left:max(56px,calc(50% - 560px));padding-right
 .drctx{position:absolute;top:10px;left:14px;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
 .drprog{height:6px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--fg) 12%,transparent);margin-top:10px}
 .drprog i{display:block;height:100%;border-radius:inherit;background:var(--accent);width:0}
-.drramp{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:12px}
 .drdrills>*{min-width:0}.drhead{flex-wrap:wrap;gap:8px}.drmini{flex-wrap:wrap}
 .drpick{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:4px}
+.drpick label{display:flex;align-items:center;gap:8px;flex:1;min-width:0}.drpick .btn{padding:2px 8px}.drpick .btn:disabled{opacity:.3}
 .drroutine summary{cursor:pointer;font-size:13px}
 .drfhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
 .drfhead .grow{flex:1}
@@ -1139,10 +1140,6 @@ html.drillfocus #v-drills{padding-left:max(56px,calc(50% - 560px));padding-right
 .drpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .drpcard{border:1px solid var(--fg);padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .drpcard .drbars{min-width:0;flex:none}
-.drmeter{display:flex;align-items:center;gap:8px;flex:1;min-width:min(240px,100%)}
-.drmeter b{font:600 26px var(--mono);min-width:3ch;text-align:right}
-.drbar{flex:1;height:14px;border:1px solid var(--fg);border-radius:999px;overflow:hidden}
-.drbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .1s linear}
 .drctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
 .drset{display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:18px;align-items:end;margin:6px 0 10px}
 .drset label{display:flex;flex-direction:column;gap:6px}
@@ -1318,6 +1315,7 @@ html.calm .homep:hover,html.calm .hstat:hover{transform:none}
 
 /* Card drills: keep the file's highlighting, each color is part of the exercise */
 .drcard p{margin:0 0 8px}
+.drtext.ac{overflow-wrap:anywhere}.drtext.ac .drcite{font-size:13px;opacity:.75}.drw{cursor:pointer}.drw.stop{background:var(--accent);color:#fff}
 .drcard .drgap{margin:0;height:8px}
 .drcard u{text-decoration:underline}
 .drcard .em{font-weight:700;text-decoration:underline;outline:1px solid currentColor;outline-offset:0}
