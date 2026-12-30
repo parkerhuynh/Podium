@@ -494,6 +494,7 @@ body.full .nav,body.full #navEdge{display:none!important}
 
 /* header boxes from Verbatim / CardMirror, and deleting a sheet from its tab */
 .fgrid td.hd .ct{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:calc(var(--ffs,13px) - 1px);border-bottom:2px solid currentColor;margin:0 4px}
+#v-flow.noheads .fgrid td.hd:not(:focus-within) .ct{opacity:0} /* header boxes turned off in Flow settings */
 .stab .sdel{display:inline-block;margin-left:8px;width:16px;height:16px;line-height:15px;text-align:center;border-radius:50%;opacity:0;font-size:13px;transition:opacity .2s,background .2s}
 .stab:hover .sdel,.stab:focus-visible .sdel,.stab.on .sdel{opacity:.55}
 .stab .sdel:hover{opacity:1;background:var(--drop);color:#fff}
