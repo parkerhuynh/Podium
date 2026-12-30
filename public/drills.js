@@ -276,7 +276,7 @@ function drDrillsHTML() {
 function drPickHTML() {
   const w = drWarm(), all = DR_DRILLS.filter(x => x.id !== 'line' && x.id !== 'ac');
   const arrow = (x, by, off) => `<button class="btn" data-drmove="${x.id}" data-by="${by}" ${off ? 'disabled' : ''} aria-label="Move ${esc(x.name)} ${by < 0 ? 'earlier' : 'later'}">${by < 0 ? '↑' : '↓'}</button>`;
-  return [...w.map(id => all.find(x => x.id === id)), ...all.filter(x => !w.includes(x.id))].map((x, i) => `<div class="drpick"><label><input type="checkbox" data-drwarm="${x.id}" ${i < w.length ? 'checked' : ''}> ${esc(x.name)}</label>${i < w.length ? arrow(x, -1, !i) + arrow(x, 1, i === w.length - 1) : ''}</div>`).join('');
+  return [...w.map(id => all.find(x => x.id === id)), ...all.filter(x => !w.includes(x.id))].map((x, i) => `<div class="drpick"><label><input type="checkbox" data-drwarm="${x.id}" ${i < w.length ? 'checked' : ''}> ${esc(x.name)}</label>${i < w.length ? arrow(x, -1, !i) + arrow(x, 1, i === w.length - 1) : ''}</div>`).join('') + '<button class="btn" data-dr="wreset">Reset to default</button>';
 }
 function drMove(id, by) {
   const d = drS(), w = [...drWarm()], i = w.indexOf(id), j = i + by;
@@ -319,7 +319,7 @@ function drTw(n) { DR.tw = ((DR.tw || 0) + n + DR_TWISTERS.length) % DR_TWISTERS
 function drMiniTimer(id) {
   const tm = DR.timer;
   if (!tm.run && DR.tfor !== id) { tm.total = tm.left = drDur(id); DR.tfor = id; }
-  return `<div class="drmini"><button class="btn" data-dr="tless" title="30 seconds less" aria-label="30 seconds less">−30s</button><b id="drMiniT">${drFmt(tm.left)}</b><button class="btn" data-dr="tmore" title="30 seconds more" aria-label="30 seconds more">+30s</button><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'}</button><button class="btn" data-dr="treset">Stop</button><button class="btn" data-dr="trestart">Restart</button></div>`;
+  return `<div class="drmini"><button class="btn" data-dr="tless" title="30 seconds less" aria-label="30 seconds less">−30s</button><b id="drMiniT">${drFmt(tm.left)}</b><button class="btn" data-dr="tmore" title="30 seconds more" aria-label="30 seconds more">+30s</button><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'}</button><button class="btn" data-dr="treset">Stop</button><button class="btn" data-dr="trestart">Restart <kbd>R</kbd></button></div>`;
 }
 function drPickDrill(id, keepTimer) {
   drLineReset(); DRL.key = ''; DR.drill = id; const dr = DR_DRILLS.find(x => x.id === id);
@@ -342,7 +342,7 @@ function drSetTimer(secs) { DR.tfor = null; DR.ac = null; const tm = DR.timer; t
 function drTimerGo(on) {
   const tm = DR.timer; tm.run = on === undefined ? !tm.run : on;
   clearInterval(DR.tiv);
-  if (tm.run) { if (tm.left <= 0) { tm.left = tm.total; DR.ac = null; } tm.at = Date.now(); const start = tm.left; DR.tiv = setInterval(() => { tm.left = start - (Date.now() - tm.at) / 1000; if (tm.left <= 0) { tm.left = 0; tm.run = false; clearInterval(DR.tiv); drBeep(); drTimerDone(); } drPaintTimer(); }, 200); }
+  if (tm.run) { if (tm.left <= 0) { tm.left = tm.total; DR.ac = null; } const start = tm.left; tm.at = Date.now() + (start === tm.total ? 3000 : 0); /* a fresh start counts down 3-2-1 first */ DR.tiv = setInterval(() => { const was = tm.left; tm.left = start - Math.max(0, Date.now() - tm.at) / 1000; if (was > 60 && tm.left <= 60 && tm.left > 0) drBeep([0]); if (tm.left <= 0) { tm.left = 0; tm.run = false; clearInterval(DR.tiv); drBeep(); drTimerDone(); } drPaintTimer(); }, 200); }
   drPaintTimer();
 }
 function drTimerDone() {
@@ -357,20 +357,21 @@ function drTimerDone() {
 }
 function drPaintTimer() {
   const tm = DR.timer, a = $('#drMiniT'), b = $('#drBigT');
-  if (a) a.textContent = drFmt(tm.left);
-  if (b) b.textContent = drFmt(tm.left);
+  const wait = tm.run ? Math.ceil((tm.at - Date.now()) / 1000) : 0, t = wait > 0 ? String(wait) : drFmt(tm.left);
+  if (a) a.textContent = t;
+  if (b) b.textContent = t;
   $$('[data-dr=tgo]').forEach(x => x.textContent = tm.run ? 'Pause' : tm.left < tm.total && tm.left > 0 ? 'Resume' : 'Start');
   const ring = $('#drRing'); if (ring) ring.style.setProperty('--p', tm.total ? (1 - tm.left / tm.total) : 0);
   const big = $('.drbig'); if (big) big.classList.toggle('low', tm.run && tm.left <= 10);
 }
-function drBeep() {
-  try { const A = window.AudioContext || window.webkitAudioContext, c = new A(); [0, .25, .5].forEach(t => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.18, c.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t + .2); o.connect(g).connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + .22); }); } catch { }
+function drBeep(at = [0, .25, .5]) {
+  try { const A = window.AudioContext || window.webkitAudioContext, c = new A(); at.forEach(t => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.18, c.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t + .2); o.connect(g).connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + .22); }); } catch { }
 }
 function drTimerHTML() {
   const tm = DR.timer;
   return `<div class="drtimer">
     <div class="drbig" id="drRing"><b id="drBigT">${drFmt(tm.left)}</b></div>
-    <div class="drctl"><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'} <kbd>Space</kbd></button><button class="btn" data-dr="treset">Stop</button><button class="btn" data-dr="trestart">Restart</button></div>
+    <div class="drctl"><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'} <kbd>Space</kbd></button><button class="btn" data-dr="treset">Stop</button><button class="btn" data-dr="trestart">Restart <kbd>R</kbd></button></div>
     <div class="drpre">${[[60, '1:00'], [120, '2:00'], [180, '3:00'], [210, '3:30'], [300, '5:00'], [480, '8:00'], [900, '15:00']].map(([s, l]) => `<button class="chip ${tm.total === s ? 'on' : ''}" data-drt="${s}">${l}</button>`).join('')}
       <form id="drCustom" class="drcustom" autocomplete="off"><input placeholder="m:ss" aria-label="Custom time" size="5"><button class="btn">Set</button></form></div>
     <p class="note">This timer is just for drills: it doesn’t touch your speech timer or the Tracker. It beeps when time is up.</p></div>`;
@@ -486,6 +487,7 @@ RENDERERS.drills = renderDrills;
     if (a === 'back') { DR.i -= 10; return drShow(); }
     if (a === 'fwd') { DR.i += 10; return drShow(); }
     if (a === 'restart') return drRestart();
+    if (a === 'wreset') { delete drS().warm; save(); DR.pick = true; return drBody(); }
     if (a === 'tgo') return drTimerGo();
     if (a === 'trestart') { drSetTimer(DR.timer.total); if (DR.tab === 'drills') DR.tfor = DR.drill; return drTimerGo(true); } // from the full time, running; a warmup carries on
     if (a === 'treset') { DR.routine = null; drSetTimer(DR.timer.total); if (DR.tab === 'drills') { DR.tfor = DR.drill; drBody(); } return; } // Stop: back to the full time
@@ -511,6 +513,7 @@ RENDERERS.drills = renderDrills;
     if (ui.view !== 'drills' || e.metaKey || e.ctrlKey || e.altKey || drawer.classList.contains('on')) return;
     if (e.target.closest('input,textarea,select,[contenteditable]')) return;
     if (e.key === 'Escape') { const d = drS(); if (d.focus) { d.focus = false; save(); renderDrills(); } return; }
+    if (e.key.toLowerCase() === 'r' && (DR.tab === 'timer' || DR.tab === 'drills' && DR.drill !== 'line')) { e.preventDefault(); e.stopImmediatePropagation(); return $('[data-dr=trestart]')?.click(); }
     if (e.key === ' ') {
       e.preventDefault();
       if (DR.tab === 'speed') return drPlay();
