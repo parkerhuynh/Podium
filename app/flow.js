@@ -245,8 +245,8 @@ function sheetDrops(f, sh, given = givenCols(f)) {
   for (const c of vis) {
     const ans = answerCols(f, c).filter(x => vis.includes(x));
     for (let r = 0; r < maxR; r++) {
-      if (!cellText(sh, r, c).trim()) continue;
       const k = cellKey(r, c), mark = sh.marks[k];
+      if (!cellText(sh, r, c).trim() || sh.head[k]) continue; // a header box isn’t an argument
       if (mark === 'drop') { res[k] = 'drop'; continue; }
       if (mark === 'ok' || !ans.length || !ans.some(a => given.has(a)) || (c === 0 && !isImpact(sh, r, c))) continue;
       // this argument's rows: down to the next row that starts something new in this column or an earlier one
@@ -459,12 +459,12 @@ function insertBlock(g) {
   const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r, vc } = ui.blk || {};
   if (!g || vc == null || vc >= vis.length - 1) return toast('There’s no next speech to answer in');
   if (sheetLocked(f, sh)) return;
-  const c = vis[vc + 1], lines = [g.name, ...g.tags];
+  const c = vis[vc + 1], lines = S.settings.flowHeads === false && g.tags.length ? g.tags : [g.name, ...g.tags];
   pushUndo(sh);
   lines.forEach((t, i) => {
     const row = r + i;
     if (i > 0 && vis.some(x => cellText(sh, row, x).trim())) insertRows(sh, row, 1);
-    sh.cells[cellKey(row, c)] = t; if (i === 0) sh.head[cellKey(row, c)] = 1; sh.ans[cellKey(row, c)] = i === 0 ? 1 : sh.ans[cellKey(row, c)];
+    sh.cells[cellKey(row, c)] = t; if (i === 0 && S.settings.flowHeads !== false) sh.head[cellKey(row, c)] = 1; sh.ans[cellKey(row, c)] = i === 0 ? 1 : sh.ans[cellKey(row, c)];
   });
   if (!sh.ans[cellKey(r, c)]) sh.ans[cellKey(r, c)] = 1;
   flowEdited(); closeDrawer(); rerenderGrid(); select(r, vc + 1); toast(`Put in ${g.name} (${g.tags.length} ${g.tags.length === 1 ? 'card' : 'cards'})`);
@@ -1131,6 +1131,11 @@ async function openFolderSettings(msg) {
 
 /* ---------- rounds and sheets ---------- */
 const advInput = n => `<label class="advrow"><span class="advn">${n}</span><input name="adv${n}" placeholder="${n === 1 ? 'e.g. Economy' : n === 2 ? 'e.g. Pandemics' : 'Advantage ' + n}" aria-label="Advantage ${n}"></label>`;
+// Makes a round and opens it. Anything left out is blank; Round details can fill it in later.
+function addFlow(vals, advs = []) {
+  const nf = { id: uid(), created: Date.now(), format: S.settings.flowFormat || 'hs', layout: 2, cur: 0, prep: {}, tournament: '', round: '', opp: '', judge: '', side: 'A', date: today(), ...vals, sheets: (advs.length ? advs : ['Advantage 1']).map(n => newSheet(n, 'A')) };
+  flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
+}
 function openRoundForm(f, pre) {
   const isNew = !f;
   const d = f || { tournament: '', round: '', opp: '', side: 'A', format: S.settings.flowFormat || 'hs', judge: '', date: today(), ...(pre || {}) };
@@ -1154,8 +1159,7 @@ function openRoundForm(f, pre) {
     const vals = { tournament: fm.tournament.value.trim(), round: fm.round.value.trim(), opp: fm.opp.value.trim(), judge: fm.judge.value.trim(), date: fm.date.value, side };
     if (isNew) {
       const advs = $$('#advList input', fm).map(i => i.value.trim()).filter(Boolean);
-      const nf = { id: uid(), created: Date.now(), format: fm.format.value, layout: 2, cur: 0, prep: {}, ...vals, sheets: advs.length ? advs.map(n => newSheet(n, 'A')) : [newSheet('Advantage 1', 'A')] };
-      flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
+      addFlow({ format: fm.format.value, ...vals }, advs);
     } else { Object.assign(f, vals); if (fm.format.value !== f.format) changeFormat(f, fm.format.value); }
     save(); closeDrawer(); renderFlow();
     if (isNew) setTimeout(() => { select(0, 0); $('#gridScroll').focus(); }, 0);
@@ -1352,6 +1356,7 @@ function applyFlowLook() {
   const c = S.settings.flowColors || {}, dark = document.documentElement.dataset.theme === 'dark';
   for (const [k] of FLOW_COLORS) { const v = c[k] && (c[k][dark ? 'dark' : 'light'] || c[k].light); if (v) el.style.setProperty('--' + k, v); else el.style.removeProperty('--' + k); }
   if (c.drop) el.style.setProperty('--drop-bg', `color-mix(in srgb,${(c.drop[dark ? 'dark' : 'light'] || c.drop.light)} ${dark ? 12 : 7}%,transparent)`); else el.style.removeProperty('--drop-bg');
+  el.classList.toggle('noheads', S.settings.flowHeads === false);
   const fst = flowStyleNow();
   for (const [k] of FLOW_STYLES) if (k) el.classList.toggle('fs-' + k, fst === k);
   const font = (FLOW_FONTS.find(x => x[0] === S.settings.flowFont) || FLOW_FONTS[0])[2];
@@ -1934,6 +1939,7 @@ function flowDoc(f, items, col, split, withCite, skip) {
     if (col === 0) s.start = 'A';
     let r = 0; for (const k of Object.keys(s.cells)) { const [row, c] = k.split(':').map(Number); if (c === col && s.cells[k].trim()) r = Math.max(r, row + 1); }
     for (const x of p.boxes) {
+      if (x.head && S.settings.flowHeads === false) continue;
       s.cells[cellKey(r, col)] = x.text + (withCite && x.cite ? ' — ' + x.cite : '');
       if (x.head) s.head[cellKey(r, col)] = 1; else n++;
       r++;
@@ -2005,7 +2011,9 @@ async function pasteFromDoc() {
 // Puts boxes in the selected column from the selected line down (adding lines if those are taken).
 function insertItems(items, from) {
   const f = curFlow(), sh = curSheet(f); if (!sh) return;
+  if (S.settings.flowHeads === false) items = items.filter(x => !x.head);
   const s = fsel(), vis = visCols(f, sh), col = vis[Math.min(s.ac, vis.length - 1)], r0 = s.ar, n = items.length;
+  if (!n) return;
   pushUndo(sh);
   let free = true; for (let r = r0; r < r0 + n; r++) if (cellText(sh, r, col).trim()) free = false;
   if (!free) insertRows(sh, r0, n);
@@ -2031,6 +2039,7 @@ function flowSetHTML() {
     <label><span class="lbl">Column width (fixed): <b id="fcwV">${st.flowColW || 210}px</b></span><input type="range" id="fcw" min="110" max="420" step="10" value="${st.flowColW || 210}"></label>
     <label><span class="lbl">Flow text size: <b id="ffsV">${st.flowFs || 13}px</b></span><input type="range" id="ffs" min="10" max="20" step="1" value="${st.flowFs || 13}"></label>
     <label><span class="lbl">Number arguments</span><small class="sethint">1, 2, 3, and 1a, 1b for responses to one argument.</small>${seg('fnum', [['on', 'On'], ['off', 'Off']], st.flowNumber ? 'on' : 'off')}</label>
+    <label><span class="lbl">Header boxes</span><small class="sethint">The bold headings from docs and blocks. Off hides them and stops adding them.</small>${seg('fheads', [['on', 'On'], ['off', 'Off']], st.flowHeads === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'On'], ['off', 'Off']], st.flowPanel === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Cross-ex notes</span><small class="sethint">A notes box during each CX, saved with the round.</small>${seg('fcx', [['on', 'On'], ['off', 'Off']], st.flowCx ? 'on' : 'off')}</label>
@@ -2058,6 +2067,7 @@ function bindFlowSet() {
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); reflow(); });
   segSet('fcols', v => { st.flowColMode = v; });
   segSet('fpanel', v => { st.flowPanel = v === 'on'; });
+  segSet('fheads', v => { st.flowHeads = v === 'on'; applyFlowLook(); });
   segSet('fnum', v => { st.flowNumber = v === 'on'; if (ui.view === 'flow' && $('#gridScroll')) { rerenderGrid(); const b = $('[data-ft=number]'); if (b) { b.classList.toggle('on', st.flowNumber); b.setAttribute('aria-pressed', st.flowNumber); } } });
   segSet('fextc', v => { st.extendCopy = v === 'on'; });
   segSet('fsound', v => { st.flowSound = v === 'on'; });
