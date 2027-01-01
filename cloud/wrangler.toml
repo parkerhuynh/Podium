@@ -1,0 +1,63 @@
+# Podium Cloud: keeps team workspaces and live links, end-to-end encrypted (the server only stores scrambled bytes).
+# Deployed by .github/workflows/cloud.yml with the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repo secrets,
+# plus GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET for Sign in with Google.
+name = "podium-cloud"
+main = "worker.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+
+[[durable_objects.bindings]]
+name = "PUSHES"
+class_name = "Pushes"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Accounts"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Pushes"]
+
+# Speech doc drops (drop.js)
+[[durable_objects.bindings]]
+name = "DROPS"
+class_name = "Drop"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Drop"]
+
+# at most 30 new drops a minute from one address
+[[ratelimits]]
+name = "DROP_LIMIT"
+namespace_id = "4417"
+simple = { limit = 30, period = 60 }
+
+# Problem reports people chose to send (reports.js)
+[[durable_objects.bindings]]
+name = "REPORTS"
+class_name = "Reports"
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Reports"]
+
+# at most 10 a minute from one address, for sending and for trying keys
+[[ratelimits]]
+name = "REPORT_LIMIT"
+namespace_id = "4418"
+simple = { limit = 10, period = 60 }
+
+# at most 10 password reset tries a minute from one address
+[[ratelimits]]
+name = "RESET_LIMIT"
+namespace_id = "4419"
+simple = { limit = 10, period = 60 }

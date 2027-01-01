@@ -324,7 +324,7 @@ function pfDbHTML() {
   const by = { name: (a, b) => (a.last || '').localeCompare(b.last || '') || (a.first || '').localeCompare(b.first || ''), avg: (a, b) => (b.avg ?? -1) - (a.avg ?? -1), times: (a, b) => b.hist.length - a.hist.length, recent: (a, b) => ((b.hist[0] || {}).s?.date || '').localeCompare((a.hist[0] || {}).s?.date || '') };
   list.sort(by[pu.dsort] || by.name);
   const head = `<div class="tnhead"><div class="tnstat"><b>${all.length}</b><span>judges</span></div><div class="tnstat"><b>${pfSheets().length}</b><span>pref sheets</span></div>
-    <span class="grow"></span>${pu.dpick.size ? `<span class="pfpickbar"><b>${pu.dpick.size} ticked</b><button class="btn" data-pf="dbdel">Delete everywhere</button><button class="link" data-pf="dbunpick">Clear</button></span>` : ''}<button class="link" data-pf="dbadd">Add a judge</button><button class="link" data-pf="dbexport">Export</button></div>`;
+    <span class="grow"></span>${pu.dpick.size ? `<span class="pfpickbar"><b>${pu.dpick.size} ticked</b><button class="btn danger" data-pf="dbdel">Delete everywhere</button><button class="link" data-pf="dbunpick">Clear</button></span>` : ''}<button class="link" data-pf="dbadd">Add a judge</button><button class="link" data-pf="dbexport">Export</button></div>`;
   if (!all.length) return head + `<div class="emptyx"><b>Your judge database fills itself.</b><span>Every judge you put on a pref sheet shows up here, with where you preffed them at each tournament, plus your own notes and tags.</span>
     <div class="actions"><button class="btn solid" data-pf="new">New pref sheet</button><button class="btn" data-pf="dbadd">Add a judge by hand</button></div></div>`;
   return head + `<div class="pftools"><input id="pfDq" type="search" placeholder="Find a judge, school, note or tag" value="${esc(pu.dq)}" aria-label="Find a judge">
@@ -356,7 +356,7 @@ function pfSettings(s, isDefaults) {
       <section class="pfsec"><div class="pfsech">Columns to show</div>
         <div class="pfchecks two">${PF_COLS.map(([k, n]) => `<label class="pfchk"><input type="checkbox" name="col_${k}" ${(d.cols || {})[k] !== false ? 'checked' : ''}> ${n}</label>`).join('')}</div></section>
       <div class="actions"><button class="btn solid">${isNew ? 'Add sheet' : 'Save'}</button>
-        ${!isDefaults && s.id ? '<button type="button" class="btn" data-pfd="asdefault">Use for new sheets</button><button type="button" class="btn" data-pfd="dup">Duplicate</button><button type="button" class="btn" data-pfd="del">Delete</button>' : ''}</div>
+        ${!isDefaults && s.id ? '<button type="button" class="btn" data-pfd="asdefault">Use for new sheets</button><button type="button" class="btn" data-pfd="dup">Duplicate</button><button type="button" class="btn danger" data-pfd="del">Delete</button>' : ''}</div>
     </form>`, 'prefs');
   const f = $('#pfForm');
   let pending = null; // judges from an imported sheet or PDF, added when you press Add sheet
@@ -440,8 +440,19 @@ function pfModeFields(d) {
 function pfImportBox() {
   return `<div class="pfimp"><div class="pfimprow"><input class="pfimplink" type="url" placeholder="Google Sheets link" aria-label="Google Sheets link"><button type="button" class="btn" data-pfi="link">Load</button></div>
     <div class="pfimprow"><select class="pfimptab" hidden aria-label="Tab"></select></div>
-    <div class="pfimprow"><button type="button" class="btn" data-pfi="file">Choose a PDF or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".pdf,.csv,.tsv,.txt,text/csv,application/pdf" hidden></div>
+    <div class="pfimprow"><button type="button" class="btn" data-pfi="file">Choose a PDF, Excel or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".pdf,.xlsx,.csv,.tsv,.txt,text/csv,application/pdf" hidden></div>
+    <div class="pfimprow"><button type="button" class="btn" data-pfi="grid">Fill in a sheet here</button><span class="lbl">or download a template:</span><button type="button" class="link" data-pfi="tplsheet" title="An .xlsx for Excel or Google Sheets (File → Import)">Sheet</button><button type="button" class="link" data-pfi="tpldoc" title="A .docx for Word or Google Docs">Doc</button></div>
+    <div class="pfgridbox" hidden>${typeof miniSheetHTML === 'function' ? miniSheetHTML(PF_TPL[0], 10) : ''}<p class="note">Pref is a tier number (1 is best) or S to strike.</p><div class="actions"><button type="button" class="btn solid" data-pfi="griduse">Use these judges</button></div></div>
     <p class="note pfimpmsg" role="status" hidden></p></div>`;
+}
+// Templates laid out the way the importer reads them (made-up judges): a sheet, and a doc with one comma-separated line per judge.
+const PF_TPL = [['First', 'Last', 'School', 'Rounds', 'Pref', 'Notes'], ['Jane', 'Doe', 'Example High', '4', '1', 'Likes clear impact calculus'], ['Sam', 'Lee', 'Sample Prep', '6', '3', '']];
+async function pfTemplate(kind) {
+  if (kind === 'tplsheet') return tplXlsx('Judge prefs template', [['Prefs', ...PF_TPL]]);
+  const paras = [{ runs: [[0, 'Fill in one judge per line, keeping the commas. Pref is a tier number (1 is best) or S to strike. Then copy every line from First down and paste it into Podium (Judge prefs → Add the judge list → Or paste it), or download this as a PDF and choose that file.']] },
+    ...PF_TPL.map((r, i) => ({ runs: [[i ? 0 : 2, r.join(', ')]] }))];
+  try { const r = await fetch('/api/notes/docx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Judge prefs template', paras }) }); if (!r.ok) throw 0; tplSave(await r.blob(), 'Judge prefs template.docx'); }
+  catch { toast('Couldn’t make the template'); }
 }
 function pfBindImport(root, use) {
   const box = $('.pfimp', root), msg = $('.pfimpmsg', box), link = $('.pfimplink', box), tab = $('.pfimptab', box), file = $('.pfimpfile', box);
@@ -455,11 +466,14 @@ function pfBindImport(root, use) {
   const read = async f => {
     if (!f) return; if (f.size > 20e6) return say('That file is too big.');
     if (/\.(csv|tsv|txt)$/i.test(f.name) || /^text\//.test(f.type)) return got({ name: f.name.replace(/\.[^.]+$/, ''), text: await f.text() });
+    if (/\.xlsx$/i.test(f.name) && typeof scReadXlsx === 'function') { try { const tabs = await scReadXlsx(await f.arrayBuffer()); return got({ name: f.name.replace(/\.[^.]+$/, ''), text: (tabs[0] ? tabs[0].rows : []).map(r => r.join('\t')).join('\n') }); } catch { return say('Couldn’t read that Excel file.'); } }
     say('Reading the file…');
     const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(f); });
     got(await api('POST', '/api/prefs/import', { name: f.name, data: b64 }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' })));
   };
-  box.addEventListener('click', e => { const a = e.target.closest('[data-pfi]')?.dataset.pfi; if (a === 'link') load(); if (a === 'file') file.click(); });
+  box.addEventListener('click', e => { const a = e.target.closest('[data-pfi]')?.dataset.pfi; if (a === 'link') load(); if (a === 'file') file.click(); if (a && a.startsWith('tpl')) pfTemplate(a);
+    if (a === 'grid') { const g = $('.pfgridbox', box); g.hidden = !g.hidden; if (!g.hidden) $('td', g)?.focus(); }
+    if (a === 'griduse') { const rows = miniSheetRows($('.pfgridbox', box)); if (rows.length < 2) return say('Type at least one judge first.'); got({ name: 'Judge prefs', text: rows.map(r => r.join('\t')).join('\n') }); } });
   link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
   tab.addEventListener('change', () => load(tab.value));
   file.addEventListener('change', () => read(file.files[0]));
@@ -516,7 +530,7 @@ function pfJudge(key, s, j) {
     <label><span class="lbl">Paradigm link (optional)</span><input id="pfJu" value="${esc(e.url)}" placeholder="https://www.tabroom.com/index/paradigm.html?judge_person_id=…"></label>
     <div class="lbl h" style="margin-top:20px">Every time you’ve preffed them</div>
     ${e.hist.length ? `<table class="tntab"><tbody>${e.hist.map(h => `<tr><td><button class="link" data-pfgo="${h.s.id}" data-pfgj="${h.j.id}">${esc(h.s.name || 'Untitled')}</button> <span class="lbl">${esc(h.s.date || '')}</span></td><td>${esc(h.place)}</td><td>${pfBar(h.score)}</td></tr>${h.j.notes ? `<tr><td colspan="3" class="lbl pfhn">${esc(h.j.notes)}</td></tr>` : ''}`).join('')}</tbody></table>` : '<p class="note">Not on any pref sheet yet.</p>'}
-    ${e.hist.length || pfPerson(key) ? `<div class="actions" style="margin-top:20px">${s && j ? '<button class="btn" data-pfjrm>Remove from this sheet</button>' : ''}<button class="btn" data-pfjdel>Delete judge everywhere</button></div>` : ''}`, 'prefjudge');
+    ${e.hist.length || pfPerson(key) ? `<div class="actions" style="margin-top:20px">${s && j ? '<button class="btn danger" data-pfjrm>Remove from this sheet</button>' : ''}<button class="btn danger" data-pfjdel>Delete judge everywhere</button></div>` : ''}`, 'prefjudge');
   const person = () => { let p = pfPerson(key); if (!p) { p = { id: key, first: e.first, last: e.last, school: e.school, notes: '', tags: [], url: '' }; pfPeople().push(p); } return p; };
   const live = () => { if (ui.view === 'prefs') { const y = $('#v-prefs').scrollTop; renderPrefs(); $('#v-prefs').scrollTop = y; } else if (ui.view === 'judge') renderView(); };
   $('#pfJt').addEventListener('change', ev => { person().tags = [...new Set(ev.target.value.split(',').map(x => x.trim()).filter(Boolean))]; save(); live(); });
@@ -595,7 +609,7 @@ function pfManageSheets() {
     <p class="note">Tick the sheets to delete, or press Delete on one. Your notes and tags on judges stay in All judges. Undo puts a sheet back.</p>
     <div class="mgsec"><div class="lbl h">Pref sheets (${list.length}) <button class="link" data-pfms="all">select all</button></div>
       ${list.map(s => `<label class="mgrow"><input type="checkbox" data-pfmg="${s.id}"><span><b>${esc(s.name || 'Untitled')}</b><span class="lbl">${esc([s.date, s.judges.length + ' judges', s.mode === 'tiers' ? s.tiers.length + ' tiers' : 'ordinals'].filter(Boolean).join(' · '))}</span></span><button type="button" class="link" data-pfmone="${s.id}">Delete</button></label>`).join('') || '<p class="note">None.</p>'}</div>
-    <div class="actions"><button class="btn solid" data-pfms="go">Delete selected</button></div>`, 'prefsheets');
+    <div class="actions"><button class="btn danger" data-pfms="go">Delete selected</button></div>`, 'prefsheets');
   drawer.onclick = e => {
     const one = e.target.closest('[data-pfmone]'); if (one) { e.preventDefault(); return pfDeleteSheets([one.dataset.pfmone]); }
     const a = e.target.closest('[data-pfms]')?.dataset.pfms; if (!a) return;

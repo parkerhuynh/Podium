@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Podium doc drop</title>
+<style>
+:root{--bg:#f6f6f4;--fg:#1d1d1f;--mut:#63636a;--line:#dcdcd8;--card:#fff;--acc:#2563eb;--soft:#eaf1ff;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#161618;--fg:#ececee;--mut:#a2a2a9;--line:#34343a;--card:#1f1f23;--acc:#3b74f0;--soft:#1f2a44;--bad:#ff8a80}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:44rem;margin:0 auto;padding:2rem 1rem}
+h1{font-size:1.5rem;line-height:1.25;margin:0;overflow-wrap:anywhere}
+.mut{color:var(--mut);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.25rem;margin-top:1.25rem}
+label{display:block;font-weight:600;font-size:.9rem;margin-bottom:.35rem}
+input,select,button,a.btn{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:.6rem .8rem;min-height:44px}
+input,select{width:100%}
+button,a.btn{cursor:pointer;font-weight:600;font-size:.95rem;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.go{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:.75rem;align-items:end}.row>*{flex:1;min-width:0}.row>button{flex:none}
+.top{display:flex;gap:1rem;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.code{font:700 1.75rem/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em}
+.share{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+#pick{width:100%;min-height:8.5rem;flex-direction:column;gap:.25rem;border:2px dashed var(--line);border-radius:14px;margin-top:1rem;white-space:normal}
+#pick.over,#pick:hover{border-color:var(--acc);background:var(--soft)}
+#pick .mut{font-weight:400}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:.6rem;align-items:center;padding:.75rem 0;border-top:1px solid var(--line)}
+li:first-child{border-top:0}
+li>div{flex:1;min-width:0}
+li b{display:block;overflow-wrap:anywhere;font-weight:600}
+li.new{background:var(--soft);box-shadow:-.6rem 0 0 var(--soft),.6rem 0 0 var(--soft)}
+.x{border-color:transparent;background:none;color:var(--bad);padding:.6rem .5rem}
+#err{color:var(--bad);font-weight:600;margin:0 0 1rem}
+#err:empty{display:none}
+footer{margin-top:2rem;text-align:center}footer a{color:inherit}
+@media (max-width:480px){.row{flex-direction:column;align-items:stretch}li{flex-wrap:wrap}li>div{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main>
+  <p id="err" role="alert"></p>
+  <section id="home" hidden>
+    <h1>Doc drop</h1>
+    <p class="mut">Share speech docs with everyone in the round. No account needed, and it closes by itself.</p>
+    <form class="card" id="join"><div class="row"><div><label for="code">Have a code?</label><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="6 characters"></div><button class="go">Open</button></div></form>
+    <form class="card" id="start"><label for="name">Start a new drop</label><input id="name" maxlength="80" autocomplete="off" placeholder="Round 3, Lincoln AB vs Roosevelt CD">
+      <div class="row" style="margin-top:1rem"><div><label for="hours">Closes after</label><select id="hours"><option value="2">2 hours</option><option value="4" selected>4 hours</option><option value="24">24 hours</option></select></div><button class="go" id="mk">Start</button></div></form>
+  </section>
+  <section id="room" hidden>
+    <div class="top"><div><h1 id="title"></h1><div class="mut" id="left"></div></div><div class="share"><span class="code" id="big" aria-label="Drop code"></span><button id="copy">Copy link</button></div></div>
+    <button id="pick" type="button"><span>Drop files here, or click to choose</span><span class="mut">Word, PDF, RTF, ODT or text, up to 10 MB each</span></button>
+    <input type="file" id="file" multiple hidden accept=".doc,.docx,.pdf,.rtf,.txt,.odt">
+    <div style="margin-top:1rem"><label for="by">Your name (optional, shown next to what you put up)</label><input id="by" maxlength="40" autocomplete="off"></div>
+    <div class="card"><ul id="list" aria-live="polite"></ul></div>
+    <p class="mut">Anyone with the link or code can download these. When the drop closes, every file is deleted.</p>
+    <button id="end" hidden>Close this drop now</button>
+  </section>
+  <section id="gone" hidden><h1>This drop is closed</h1><p class="mut">Its files have been deleted, or the code is wrong. Check the code with whoever shared it.</p><a class="btn go" href="/d">Open or start another</a></section>
+  <footer class="mut">Made by <a href="https://github.com/parkerhuynh/Podium" target="_blank" rel="noopener">Podium</a>, the free debate app</footer>
+</main>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
+// This browser's own secret: what lets you remove your docs and close a drop you started. Podium passes its own after the #.
+const handed = (location.hash.match(/^#k=([0-9a-f]{32})$/) || [])[1];
+if (handed) history.replaceState(null, '', location.pathname);
+const key = handed || store.get('drop-key') || [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+store.set('drop-key', key);
+const mine = new Set(JSON.parse(store.get('drop-mine') || '[]'));
+const code = (location.pathname.split('/')[2] || '').toUpperCase(), base = '/drop/' + code;
+const own = !!handed || (store.get('drop-own') || '').split(',').includes(code);
+if (own && !(store.get('drop-own') || '').split(',').includes(code)) store.set('drop-own', [store.get('drop-own'), code].filter(Boolean).join(','));
+const show = id => ['home', 'room', 'gone'].forEach(s => { $('#' + s).hidden = s !== id; });
+const err = m => { $('#err').textContent = m || ''; };
+async function ask(url, body, raw) {
+  let r; try { r = await fetch(url, body === undefined ? {} : { method: 'POST', body: raw ? body : JSON.stringify(body) }); } catch { throw new Error('Couldn’t reach the server. Check your internet and try again.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong. Try again.'), { status: r.status });
+  return j;
+}
+/* ---------- opening or starting a drop ---------- */
+$('#join').onsubmit = e => { e.preventDefault(); const c = $('#code').value.trim().toUpperCase(); if (!/^[A-Z2-9]{6}$/.test(c)) return err('Codes are 6 letters and numbers.'); location.href = '/d/' + c; };
+$('#start').onsubmit = async e => {
+  e.preventDefault(); err(''); $('#mk').disabled = true;
+  try { const d = await ask('/drop', { name: $('#name').value, hours: +$('#hours').value, key }); store.set('drop-own', [store.get('drop-own'), d.code].filter(Boolean).join(',')); location.href = '/d/' + d.code; }
+  catch (x) { err(x.message); $('#mk').disabled = false; }
+};
+/* ---------- inside a drop ---------- */
+let st = null, ws = null, wait = 1000, seen = null, unread = 0, over = false;
+const size = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(1) + ' MB';
+const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+function paint(s) {
+  st = s; show('room'); $('#title').textContent = s.name; $('#big').textContent = code; $('#end').hidden = !own; tick();
+  const fresh = seen ? s.files.filter(f => !seen.has(f.id) && !mine.has(f.id)).map(f => f.id) : [];
+  seen = new Set(s.files.map(f => f.id));
+  if (document.hidden) unread += fresh.length;
+  title();
+  $('#list').replaceChildren(...(s.files.length ? s.files.slice().reverse().map(f => el('li', { className: fresh.includes(f.id) ? 'new' : '' },
+    el('div', {}, el('b', { textContent: f.name }), el('span', { className: 'mut', textContent: [f.by, new Date(f.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), size(f.size)].filter(Boolean).join(' · ') })),
+    el('a', { className: 'btn go', href: `${base}/file/${f.id}`, textContent: 'Download', ariaLabel: 'Download ' + f.name }),
+    ...(own || mine.has(f.id) ? [sure(el('button', { className: 'x', textContent: 'Remove', ariaLabel: 'Remove ' + f.name }), 'Sure?', () => ask(base + '/remove', { id: f.id, key }))] : []))) : [el('li', { className: 'mut', textContent: 'Nothing here yet. Docs show up as soon as someone adds one.' })]));
+}
+const title = () => { document.title = (unread ? `(${unread}) ` : '') + (st ? st.name : 'Podium doc drop'); };
+// a button that asks once more before it does something that can't be undone
+function sure(b, ask2, run) {
+  const was = b.textContent; let t;
+  b.onclick = async () => {
+    if (!t) { b.textContent = ask2; b.ariaLabel = null; t = setTimeout(() => { t = 0; b.textContent = was; }, 4000); return; }
+    clearTimeout(t); t = 0; b.disabled = true; err('');
+    try { await run(); } catch (x) { err(x.message); } b.disabled = false; b.textContent = was;
+  };
+  return b;
+}
+sure($('#end'), 'Delete every file and close?', () => ask(base + '/close', { key }));
+function closed() { over = true; if (ws) ws.close(); st = null; title(); err(''); show('gone'); }
+function tick() {
+  if (!st) return; const m = Math.ceil((st.ends - Date.now()) / 60000);
+  if (m <= 0) return closed();
+  $('#left').textContent = 'Closes in ' + (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+}
+setInterval(tick, 15000);
+function live() {
+  if (over) return;
+  ws = new WebSocket(location.origin.replace(/^http/, 'ws') + base);
+  ws.onmessage = e => { if (e.data === 'pong') return; wait = 1000; const s = JSON.parse(e.data); if (s.closed) closed(); else { err(''); paint(s); } };
+  ws.onclose = () => { if (over) return; setTimeout(open, wait); wait = Math.min(wait * 2, 30000); };
+}
+async function open() {
+  try { paint(await ask(base)); live(); }
+  catch (x) { if (x.status === 404) return closed(); err(x.message + ' Trying again…'); setTimeout(open, wait); wait = Math.min(wait * 2, 30000); }
+}
+setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; title(); } });
+async function put(files) {
+  err(''); const bad = [], label = $('#pick').firstElementChild, was = 'Drop files here, or click to choose'; $('#pick').disabled = true;
+  for (const f of files) {
+    label.textContent = `Uploading ${f.name}…`;
+    try { if (f.size > 10485760) throw new Error('That file is over 10 MB.'); const { id } = await ask(`${base}/file?${new URLSearchParams({ name: f.name, by: $('#by').value, key })}`, f, true); mine.add(id); store.set('drop-mine', JSON.stringify([...mine].slice(-200))); if (st) paint(st); }
+    catch (x) { bad.push(`${f.name}: ${x.message}`); }
+  }
+  label.textContent = was; $('#pick').disabled = false; $('#file').value = ''; if (bad.length) err(bad.join(' '));
+}
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = e => put([...e.target.files]);
+$('#by').value = store.get('drop-by') || ''; $('#by').oninput = e => store.set('drop-by', e.target.value);
+addEventListener('dragover', e => { e.preventDefault(); $('#pick').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('#pick').classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); $('#pick').classList.remove('over'); if (st && e.dataTransfer.files.length) put([...e.dataTransfer.files]); });
+$('#copy').onclick = async () => { const link = location.origin + '/d/' + code; try { await navigator.clipboard.writeText(link); $('#copy').textContent = 'Copied'; } catch { prompt('Copy this link', link); } setTimeout(() => { $('#copy').textContent = 'Copy link'; }, 2000); };
+if (code) open(); else show('home');
+</script>
+</body>
+</html>

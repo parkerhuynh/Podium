@@ -12,7 +12,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmtDate = s => parseYmd(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}${m ? ':' + pad(m) : ''}${h < 12 ? 'a' : 'p'}`; };
+const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}${m ? ':' + pad(m) : ''}${h < 12 ? ' a.m.' : ' p.m.'}`; };
 const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
 const fmtHM = ms => { const m = Math.round(ms / 60000); const h = Math.floor(m / 60); return h ? `${h}h ${pad(m % 60)}m` : `${m}m`; };
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -21,7 +21,7 @@ const localISO = d => `${ymd(d)}T${hhmm(d)}:00`;
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status, code: j.code });
   return j;
 }
 
@@ -38,6 +38,28 @@ function undoable(msg, keys, fn) {
   const snap = {}; for (const k of [...keys, 'teamDel']) snap[k] = S[k] === undefined ? undefined : JSON.stringify(S[k]);
   if (fn() === false) return; save();
   toast(msg, 8000, () => { for (const [k, v] of Object.entries(snap)) S[k] = v === undefined ? undefined : JSON.parse(v); save(); closeDrawer(); renderView(); toast('Put back'); });
+}
+
+// Podium's own question box (the desktop app has no browser prompt()). Answers true or false; with `fields`
+// ([label, value, placeholder] each) it answers the typed values, or null if you cancel or leave one empty.
+function pdAsk(title, { body = '', ok = 'OK', danger, fields } = {}) {
+  return new Promise(res => {
+    const box = document.createElement('dialog'); box.className = 'askbox'; box.setAttribute('aria-labelledby', 'askH');
+    box.innerHTML = `<form method="dialog" autocomplete="off"><h2 id="askH">${esc(title)}</h2>${body ? `<p>${esc(body)}</p>` : ''}
+      ${(fields || []).map(([l, v, ph]) => `<label><span class="lbl">${esc(l)}</span><input value="${esc(v || '')}" placeholder="${esc(ph || '')}" maxlength="80" spellcheck="false" required></label>`).join('')}
+      <div class="actions"><button type="button" class="btn" data-no>Cancel</button><button class="btn ${danger ? 'danger' : 'solid'}" data-yes>${esc(ok)}</button></div></form>`;
+    let ans = fields ? null : false;
+    box.addEventListener('keydown', e => e.stopPropagation()); // page keys stay quiet while it's open
+    box.addEventListener('click', e => { if (e.target === box || e.target.closest('[data-no]')) box.close(); });
+    $('form', box).addEventListener('submit', e => {
+      e.preventDefault(); e.stopPropagation();
+      const v = $$('input', box).map(i => i.value.trim()), empty = v.indexOf(''); if (empty >= 0) return $$('input', box)[empty].focus();
+      ans = fields ? v : true; box.close();
+    });
+    box.addEventListener('close', () => { box.remove(); res(ans); });
+    document.body.append(box); box.showModal();
+    const i = $('input', box); if (i) i.select(); else $(danger ? '[data-no]' : '[data-yes]', box).focus();
+  });
 }
 
 function seg(name, opts, val) {
@@ -60,6 +82,10 @@ const G = { configured: false, connected: false, events: [], calendars: [], last
 const ui = { cardQ: '', cardSide: '', cardRes: null, view: 'tasks', taskFilter: 'all', showDone: false, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), boardId: null, sel: null, mapQuery: '', drawer: null };
 
 let saveT, pending = false, saving = false;
+// Which workspace is open: '' = your own; a team workspace's id otherwise (workspaces.js). Each window keeps its own.
+const WS_KEY = 'podium-ws';
+const wsCur = () => { try { return sessionStorage.getItem(WS_KEY) ?? localStorage.getItem(WS_KEY) ?? ''; } catch { return ''; } };
+const wsQ = () => wsCur() ? '?ws=' + encodeURIComponent(wsCur()) : '';
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('debate-desk') : null;
 function save() {
   pending = true; clearTimeout(saveT);
@@ -72,14 +98,14 @@ async function flush() {
   saving = true; pending = false;
   try {
     const strs = stateStrs(S);
-    const r = await fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{' + Object.entries(strs).map(([k, v]) => JSON.stringify(k) + ':' + v).concat(Number.isFinite(S._rev) ? ['"_rev":' + S._rev] : []).join(',') + '}' });
+    const r = await fetch('/api/state' + wsQ(), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{' + Object.entries(strs).map(([k, v]) => JSON.stringify(k) + ':' + v).concat(Number.isFinite(S._rev) ? ['"_rev":' + S._rev] : []).join(',') + '}' });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409 && j.state) { mergeState(strs, j.state, j.rev); saving = false; return flush(); } // another window saved first
-    if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+    if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { code: j.code });
     if (Number.isFinite(j.rev)) S._rev = j.rev;
     BASE = strs; bc && bc.postMessage('saved');
   }
-  catch (e) { toast('Save failed: ' + e.message); pending = true; }
+  catch (e) { toast(saveErr(e), 6000); pending = true; }
   saving = false;
 }
 // Two windows (or a window and a team sync) can change the data at once. Each save says which version it started
@@ -91,13 +117,18 @@ function mergeVal(mine, base, theirs) {
   const js = JSON.stringify;
   if (Array.isArray(mine) && Array.isArray(theirs) && mine.concat(theirs).every(x => x && typeof x === 'object' && x.id != null)) {
     const B = new Map((Array.isArray(base) ? base : []).filter(x => x && x.id != null).map(x => [x.id, js(x)])), M = new Map(mine.map(x => [x.id, x])), T = new Set(theirs.map(x => x.id)), out = [];
-    for (const t of theirs) { const m = M.get(t.id), b = B.get(t.id); if (m === undefined) { if (b === undefined || js(t) !== b) out.push(t); } else out.push(js(m) !== b ? m : t); }
+    for (const t of theirs) {
+      const m = M.get(t.id), b = B.get(t.id); if (m === undefined) { if (b === undefined || js(t) !== b) out.push(t); continue; }
+      const mj = js(m), tj = js(t);
+      // both sides changed the same item: merge it field by field instead of keeping one whole copy
+      out.push(mj === b || mj === tj ? t : tj === b ? m : mergeVal(m, b === undefined ? undefined : JSON.parse(b), t));
+    }
     for (const m of mine) if (!T.has(m.id) && (!B.has(m.id) || js(m) !== B.get(m.id))) out.push(m);
     return out;
   }
   if (mine && theirs && typeof mine === 'object' && typeof theirs === 'object' && !Array.isArray(mine) && !Array.isArray(theirs)) {
     const out = {}, b = base && typeof base === 'object' ? base : {};
-    for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) { const m = js(mine[k]), t = js(theirs[k]), o = js(b[k]); const v = m === o ? theirs[k] : t === o ? mine[k] : mine[k]; if (v !== undefined) out[k] = v; }
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) { const m = js(mine[k]), t = js(theirs[k]), o = js(b[k]); const v = m === o ? theirs[k] : t === o || m === t ? mine[k] : mergeVal(mine[k], b[k], theirs[k]); if (v !== undefined) out[k] = v; }
     return out;
   }
   return mine;
@@ -118,10 +149,16 @@ bc && (bc.onmessage = async () => {
   if (pending || saving || drag) return;
   try { await load(); if (!document.activeElement?.closest('input,textarea,select,[contenteditable]')) renderView(); } catch { }
 });
-window.addEventListener('beforeunload', () => { if (pending) navigator.sendBeacon('/api/state', new Blob([JSON.stringify(S)], { type: 'application/json' })); });
+// A window closing with changes not yet saved sends only the parts it changed, so it can't put an old copy of
+// everything over what another window saved meanwhile.
+window.addEventListener('beforeunload', () => {
+  if (!pending) return;
+  const strs = stateStrs(S), b = BASE || {}, ch = Object.keys(strs).filter(k => strs[k] !== b[k]);
+  if (ch.length) navigator.sendBeacon('/api/state' + (wsQ() ? wsQ() + '&' : '?') + 'patch=1', new Blob(['{' + ch.map(k => JSON.stringify(k) + ':' + strs[k]).join(',') + '}'], { type: 'application/json' }));
+});
 
 async function load() {
-  const d = await api('GET', '/api/state');
+  const d = await api('GET', '/api/state' + wsQ());
   S = Object.assign(DEFAULT(), d || {});
   S.settings = Object.assign(DEFAULT().settings, (d && d.settings) || {});
   BASE = stateStrs(S);
@@ -148,7 +185,7 @@ const ICONS = {
   online: '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/>',
   inperson: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
   hybrid: '<rect x="2" y="5" width="11" height="8" rx="1"/><path d="M5 17h5M7.5 13v4"/><path d="M17.5 20s-4-3.7-4-7a4 4 0 0 1 8 0c0 3.3-4 7-4 7z"/>',
-  cut: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 19M8.6 15.4 20 5"/>',
+  cut: '<path d="M5 2.5h9.5L19 7v14.5H5z"/><path d="M14.5 2.5V7H19"/><rect x="7.5" y="9.3" width="9" height="2.6" rx=".6" fill="currentColor" stroke="none"/><path d="M8 14.5h3.5M13.5 14.5H16M8 18h8"/>',
   trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 21h8M9 18h6"/>',
   files: '<path d="M3 6h7l2 2h9v12H3z"/><circle cx="12" cy="14" r="2.6"/><path d="M14 16l2.5 2.5"/>',
   doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
@@ -168,7 +205,9 @@ const ICONS = {
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
   cloud: '<path d="M7 18h10.5a4 4 0 0 0 .4-8A6 6 0 0 0 6.3 9.2 4.5 4.5 0 0 0 7 18z"/>',
 };
-const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+// nudges that put each drawing's middle on the middle of its 24 × 24 box (measured with getBBox), so every icon sits centered
+const ICON_FIX = { hybrid: [.25, -.5], trophy: [0, -.5], files: [0, -1], search: [-.5, -.5], spark: [-1.35, .3], cloud: [-.36, .46], star: [0, .45], ext: [.5, 0], eraser: [-.75, -1.25], undo: [0, -.5], redo: [0, -.5], rowup: [0, .5], rowdown: [0, -.5], note: [-.5, 0], cmd: [-.5, -.5], chat: [0, 1], feedback: [0, -.5], scout: [0, .5] };
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON_FIX[n] ? `<g transform="translate(${ICON_FIX[n].join(' ')})">${ICONS[n] || ''}</g>` : ICONS[n] || ''}</svg>`;
 function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.outerHTML = ic(el.dataset.ic); }); }
 
 /* ================= categories ================= */
@@ -196,10 +235,10 @@ const swatch = i => `<svg width="12" height="12" class="sw"><defs>${PATTERN_DEFS
 
 /* ================= theme ================= */
 const themeMode = () => localStorage.getItem('dd-theme') || 'system';
-const isDark = () => themeMode() === 'dark' || (themeMode() === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+const isDark = () => uiPack() === 'future' || themeMode() === 'dark' || (themeMode() === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 function applyTheme() {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
-  $('meta[name=theme-color]').content = isDark() ? '#111112' : '#ffffff';
+  $('meta[name=theme-color]').content = uiPack() === 'future' ? '#071420' : isDark() ? '#18191c' : '#ffffff';
   $('#themeBtn').innerHTML = ic(isDark() ? 'sun' : 'moon');
 }
 // empty date and time boxes fade like placeholders until they have a value
@@ -230,19 +269,36 @@ function applyPages() {
   for (const v of ['map', 'cut']) { const b = $(`.nav .v[data-view="${v}"]`); if (b) b.hidden = !pageOn(v); }
   labelNavKeys();
 }
+// On a short window (or with larger text) the sidebar scrolls: keep this button above its fixed bottom row.
+function navShow(b) {
+  const n = b && b.closest('.nav'); if (!n || b.closest('.navfoot') || document.documentElement.classList.contains('navtop')) return;
+  const r = b.getBoundingClientRect(), top = n.getBoundingClientRect().top, end = $('.navfoot', n).getBoundingClientRect().top, z = uiZoom();
+  if (r.bottom > end - 8) n.scrollTop += (r.bottom - end + 8) / z; else if (r.top < top) n.scrollTop -= (top - r.top + 60) / z;
+}
+// the sidebar button a page sits under, when it isn't its own: the Card library is a tab of Files
+const navOf = v => v === 'library' ? 'files' : v;
 // run after each page change, with the page left and its element
 const AFTER_GO = [];
 function go(v) {
   const from = ui.view, fromEl = $('.view.on');
   if (v === 'prep') v = pageOn('cut') ? 'cut' : 'home'; // the old Debate prep page is now Docs
   ui.view = v;
-  $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === navOf(v)));
+  navShow($('.nav .v.on'));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  pageColor(v);
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   renderView();
   AFTER_GO.forEach(f => f(from, fromEl));
 }
 const RENDERERS = {};
+// Page colors (Settings → Look): each page wears its sidebar group's color; the icon by its title comes from the sidebar.
+function pageColor(v) {
+  const h = document.documentElement, b = $(`.nav .v[data-view="${v === 'day' ? 'tourn' : navOf(v)}"]`), svg = b && $('svg', b);
+  h.dataset.pg = b && b.dataset.g != null ? b.dataset.g : '-1';
+  const ico = svg ? svg.innerHTML : '';
+  h.style.setProperty('--pgicon', ico ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="square">${ico}</svg>`)}")` : 'none');
+}
 function renderView() {
   Object.assign(RENDERERS, { tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker, cards: renderCards }, RENDERERS);
   if (RENDERERS[ui.view]) RENDERERS[ui.view]();
@@ -344,7 +400,7 @@ function renderTasks() {
   let html = groups.filter(([, l]) => l.length).map(([name, l]) =>
     `<div class="group"><div class="lbl"><span>${name}</span><span>${l.length}</span></div>${l.map(taskRow).join('')}</div>`).join('');
   if (!open.length) html = `<div class="emptyx"><b>${done.length ? 'All done.' : 'No tasks yet.'}</b><span>Type one in the box above and press Enter. Give it a date to see it on Calendar and Home.</span>${done.length ? '' : `<div class="actions"><button class="btn solid" type="button" onclick="document.getElementById('addTitle').focus()">${ic('plus')} Add your first task</button><button class="btn" type="button" onclick="document.getElementById('fcType')?.focus()">Start a file checklist</button></div>`}</div>`;
-  if (done.length) html += `<div class="group"><div class="lbl"><span>Done · ${done.length}</span><button data-act="showdone">${ui.showDone ? 'hide' : 'show'}</button></div>${ui.showDone ? done.slice(0, 100).map(taskRow).join('') : ''}</div>`;
+  if (done.length) html += `<div class="group"><div class="lbl"><span>Done · ${done.length}</span><button class="link" data-act="showdone">${ui.showDone ? 'Hide' : 'Show'}</button></div>${ui.showDone ? done.slice(0, 100).map(taskRow).join('') : ''}</div>`;
   $('#taskList').innerHTML = html;
   if (typeof renderFileCheck === 'function') renderFileCheck();
 }
@@ -381,7 +437,7 @@ function openTask(id) {
       <button class="btn solid" data-a="done">${t.done ? 'Mark not done' : 'Mark done'}</button>
       <button class="btn" data-a="track">▶ Track time</button>
       ${t.nodeId ? '<button class="btn" data-a="node">Open on map</button>' : ''}
-      <button class="btn ghost" data-a="del">Delete</button>
+      <button class="btn danger" data-a="del">Delete</button>
     </div>`, 'task:' + id);
   bindFields(t, f => {
     if (SYNC_FIELDS.includes(f)) { t.dirty = true; queueSync(); }
@@ -574,7 +630,7 @@ function openNode(id, focus) {
     ${safeUrl(n.url) ? `<a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener" style="font:12px var(--mono)">Open source ↗</a>` : ''}
     <div><div class="lbl h">Tasks for this box · ${linked.length}</div><div class="list" id="nodeTasks">${linked.map(taskRow).join('')}</div>
       <form id="nodeTaskAdd" autocomplete="off" style="margin-top:10px"><input placeholder="+ Add a research task — Enter" style="width:100%"></form></div>
-    <div class="actions"><button class="btn ghost" data-a="del">Delete box</button></div>`, 'node:' + id);
+    <div class="actions"><button class="btn danger" data-a="del">Delete box</button></div>`, 'node:' + id);
   bindFields(n, () => { delete n.fresh; save(); const el = $(`.node[data-id="${id}"]`, world); if (el) { el.outerHTML = nodeHtml(n); drawEdges(); } });
   $('#nodeTaskAdd').addEventListener('submit', e => {
     e.preventDefault(); const inp = $('input', e.target); const title = inp.value.trim(); if (!title) return;
@@ -591,7 +647,7 @@ function openEdge(id) {
     <div class="lbl">Connection</div><h2 style="font-size:16px">${esc(t(ed.from))} → ${esc(t(ed.to))}</h2>
     <label><span class="lbl">Style</span>${seg('kind', [['link', 'Supports — solid'], ['answer', 'Answers — dashed']], ed.kind || 'link')}</label>
     <label><span class="lbl">Label</span><input data-f="label" placeholder="e.g. turns, links, solves" value="${esc(ed.label || '')}"></label>
-    <div class="actions"><button class="btn" data-a="rev">Reverse direction</button><button class="btn ghost" data-a="del">Delete connection</button></div>`, 'edge:' + id);
+    <div class="actions"><button class="btn" data-a="rev">Reverse direction</button><button class="btn danger" data-a="del">Delete connection</button></div>`, 'edge:' + id);
   bindFields(ed, () => { save(); drawEdges(); });
   drawer.onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
@@ -683,6 +739,7 @@ function renderTracker() {
   $('.timer').classList.toggle('run', !!t);
   $('#tBtn').textContent = t ? 'Stop' : 'Start';
   $('#tBtn').classList.toggle('solid', true);
+  $('#tFocus').hidden = !t;
   if (t) { if (document.activeElement !== $('#tLabel')) $('#tLabel').value = t.label; $$('#tCat button').forEach(b => b.classList.toggle('on', b.dataset.v === t.cat)); }
   tick();
   const td = today(), ws = weekStart().getTime();
@@ -706,7 +763,7 @@ function renderTracker() {
   const days = [...Array(14)].map((_, i) => addDays(td, i - 13));
   const data = days.map(d => ({ d, v: [...Array(nC)].map((_, i) => totals(s => sessDay(s) === d && inCat(s, i))) }));
   const maxH = Math.max(2, ...data.map(x => x.v.reduce((a, b) => a + b, 0) / 3600000));
-  const W = 840, H = 170, bw = W / 14, top = 18, base = H - 22, sc = (base - top) / maxH;
+  const W = innerWidth < 700 ? 420 : 840, H = 170, bw = W / 14, top = 18, base = H - 22, sc = (base - top) / maxH;
   let bars = '';
   data.forEach((x, i) => {
     const X = i * bw + bw * 0.22, w = bw * 0.56, dt = parseYmd(x.d);
@@ -716,15 +773,30 @@ function renderTracker() {
     if (tot >= 180000) bars += `<text x="${X + w / 2}" y="${y - 5}" text-anchor="middle">${(tot / 3600000).toFixed(1)}</text>`;
     bars += `<text x="${X + w / 2}" y="${H - 6}" text-anchor="middle" ${x.d === td ? 'font-weight="700"' : 'opacity=".6"'}>${'SMTWTFS'[dt.getDay()]} ${dt.getDate()}</text>`;
   });
-  $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between"><span>Last 14 days · hours</span><span class="legend2">${[...Array(nC)].map((_, i) => `<span>${swatch(i)}${esc(catLabel(i))}</span>`).join('')}</span></div>
-    <svg viewBox="0 0 ${W} ${H}"><defs>${PATTERN_DEFS}</defs>
-    <line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>${data.some(x => x.v.some(Boolean)) ? '' : '<div class="chartempty">No hours in the last 14 days.<br>Press Start above, or add time by hand below.</div>'}`;
+  // Settings: the chart as a circle (S.settings.trackChart = 'ring'): 14-day hours by category around a ring, total inside
+  const ring = S.settings.trackChart === 'ring';
+  let svg = `<svg viewBox="0 0 ${W} ${H}"><defs>${PATTERN_DEFS}</defs><line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>`;
+  if (ring) {
+    const sums = [...Array(nC)].map((_, i) => data.reduce((a, x) => a + x.v[i], 0)), all = sums.reduce((a, b) => a + b, 0);
+    const cx = W / 2, cy = H / 2, R = 78, r = 50, pt = (a, rad) => `${(cx + rad * Math.sin(a)).toFixed(2)} ${(cy - rad * Math.cos(a)).toFixed(2)}`;
+    let a0 = 0, arcs = '';
+    sums.forEach((ms, ci) => {
+      if (!all || !ms) return;
+      const a1 = a0 + ms / all * Math.PI * 2 - (ms === all ? 1e-4 : 0), big = a1 - a0 > Math.PI ? 1 : 0;
+      arcs += `<path d="M${pt(a0, R)}A${R} ${R} 0 ${big} 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 ${big} 0 ${pt(a0, r)}Z" ${catFill(ci)}><title>${esc(catLabel(ci))}: ${fmtHM(ms)}</title></path>`;
+      a0 = a1;
+    });
+    svg = `<svg viewBox="0 0 ${W} ${H}" class="tring"><defs>${PATTERN_DEFS}</defs><circle cx="${cx}" cy="${cy}" r="${(R + r) / 2}" fill="none" stroke="currentColor" stroke-opacity=".12" stroke-width="${R - r}"/>${arcs}
+      <text x="${cx}" y="${cy + 2}" text-anchor="middle" style="font-size:20px;font-weight:700">${fmtHM(all)}</text><text x="${cx}" y="${cy + 18}" text-anchor="middle" opacity=".6">14 days</text></svg>`;
+  }
+  $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Last 14 days · hours</span><span class="legend2">${[...Array(nC)].map((_, i) => `<span>${swatch(i)}${esc(catLabel(i))}</span>`).join('')}<span class="seg tchart" role="group" aria-label="Chart shape"><button type="button" data-tchart="bars" class="${ring ? '' : 'on'}">Bars</button><button type="button" data-tchart="ring" class="${ring ? 'on' : ''}">Circle</button></span></span></div>
+    ${svg}${data.some(x => x.v.some(Boolean)) ? '' : '<div class="chartempty">No hours in the last 14 days.<br>Press Start above, or add time by hand below.</div>'}`;
 
   // log
   const byDay = {};
   [...S.sessions].sort((a, b) => b.start - a.start).slice(0, 120).forEach(s => { (byDay[sessDay(s)] ||= []).push(s); });
   $('#log').innerHTML = Object.entries(byDay).map(([d, l]) => `<div class="day"><div class="dh"><span>${d === td ? 'Today' : fmtDate(d)}</span><span>${fmtHM(l.reduce((a, s) => a + s.end - s.start, 0))}</span></div>
-    ${l.map(s => `<div class="sess" data-id="${s.id}"><span class="tm">${fmtTime(hhmm(new Date(s.start)))}–${fmtTime(hhmm(new Date(s.end)))}</span><span class="lb">${esc(s.label)}</span><span class="c ${catIdx(s.cat) === 0 ? 'd' : ''}">${esc(catName(s.cat).slice(0, 4))}</span><span class="du">${fmtHM(s.end - s.start)}</span><button class="icon" data-del title="Delete">×</button></div>`).join('')}</div>`).join('')
+    ${l.map(s => `<div class="sess" data-id="${s.id}"><span class="tm">${fmtTime(hhmm(new Date(s.start)))}–${fmtTime(hhmm(new Date(s.end)))}</span><span class="lb" contenteditable="plaintext-only" spellcheck="false" data-lb title="Click to rename">${esc(s.label)}</span><span class="c" style="--tc:${catColor(catIdx(s.cat))}">${esc(catName(s.cat))}</span><span class="du">${fmtHM(s.end - s.start)}</span><button class="icon" data-del title="Delete">×</button></div>`).join('')}</div>`).join('')
     || `<div class="emptyx"><b>No time logged yet.</b><span>Type what you’re working on and press Start, or ▶ on any task. Forgot to time it? Add the minutes on the right.</span><div class="actions"><button class="btn solid" type="button" onclick="document.getElementById('tLabel').focus()">Start timing</button></div></div>`;
 }
 function tick() {
@@ -733,7 +805,26 @@ function tick() {
   const nt = $('#navTimer');
   nt.hidden = !t;
   if (t) nt.innerHTML = `<b>${fmtClock(Date.now() - t.start)}</b><span>${esc(t.label)}</span>`;
+  const f = $('#tkFocus');
+  if (f) { if (!t) tkFocusClose(); else { const ms = Date.now() - t.start; f.querySelector('.tkfclock').textContent = fmtClock(ms); } }
 }
+// Focus mode: a full-screen animation and the running timer, nothing else
+function tkFocus() {
+  if (!S.timer || $('#tkFocus')) return;
+  const f = document.createElement('div'); f.id = 'tkFocus'; f.className = 'tkfocus'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-label', 'Focus mode');
+  f.innerHTML = `<div class="tkfbg" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="tkfring"><div class="tkfclock" role="timer"></div><input class="tkfname" aria-label="What you’re working on" spellcheck="false"></div>
+    <button class="tkfx" type="button" aria-label="Leave focus mode" title="Leave focus mode (Esc)">×</button>`;
+  document.body.append(f); tick();
+  f.querySelector('.tkfx').onclick = tkFocusClose;
+  const nm = f.querySelector('.tkfname'); nm.value = S.timer.label;
+  nm.oninput = () => { if (!S.timer) return; S.timer.label = nm.value; save(); if (document.activeElement !== $('#tLabel')) $('#tLabel').value = nm.value; };
+  nm.onkeydown = e => { if (e.key === 'Enter') nm.blur(); };
+  let idle; f.onmousemove = () => { f.classList.add('moved'); clearTimeout(idle); idle = setTimeout(() => f.classList.remove('moved'), 1800); };
+  f.querySelector('.tkfx').focus();
+}
+function tkFocusClose() { const f = $('#tkFocus'); if (f) { f.remove(); $('#tFocus')?.focus(); } }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#tkFocus')) { e.stopPropagation(); tkFocusClose(); } }, true);
 
 /* ================= google sync ================= */
 function eventFor(t) {
@@ -819,8 +910,8 @@ async function installPwa() {
   if (!pwaPrompt) return toast('In Chrome: ⋮ → Cast, save and share → Install page as app. In Edge: ⋯ → Apps → Install this site as an app.');
   const p = pwaPrompt; pwaPrompt = null; p.prompt(); try { await p.userChoice; } catch { } renderNav();
 }
-// Flow and Card search use the whole window: the sidebar fades away and comes back when you hover the left edge.
-const AUTOHIDE = ['flow', 'cards'];
+// Flow, Card search and Docs use the whole window: the sidebar fades away and comes back when you hover the left edge.
+const AUTOHIDE = ['flow', 'cards', 'cut', 'practice', 'drills'];
 function renderNav() {
   document.body.classList.toggle('autohide', !S.settings.navPin && (S.settings.navHideAll || AUTOHIDE.includes(ui.view))); // Settings → Look can keep it showing
   const vl = $('#verLbl'); if (vl) { vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : ''; vl.title = 'What’s new'; vl.onclick = () => showChangelog(true); }
@@ -850,12 +941,18 @@ function openGoogleSetup() {
       <li>Go to <b>APIs &amp; Services → Library</b>, search <b>Google Calendar API</b>, click <b>Enable</b>.</li>
       <li>Go to <b>Google Auth Platform → Branding / Audience</b> (the “OAuth consent screen”). Choose <b>External</b>, fill in an app name and your email, and add yourself under <b>Test users</b>.</li>
       <li>Go to <b>Clients → Create client</b>. Type: <b>Desktop app</b>. Click <b>Download JSON</b>.</li>
-      <li>Rename the file to <code>google-credentials.json</code> and put it in the Podium folder (next to <code>server.js</code>).</li>
-      <li>Restart Podium, then click <b>Connect</b> here.</li>
+      <li>Choose that file here. Podium keeps a copy in its own data folder, so you can delete the download.</li>
     </ol>
+    <label class="btn solid gcred">Choose the downloaded JSON file…<input type="file" id="gCredFile" accept=".json,application/json" hidden></label>
     <div class="note">Google shows an “unverified app” screen — that’s your own app; click Continue. In “Testing” mode Google makes you reconnect every 7 days; on the Audience page click “Publish app” to avoid that.</div>
-    <div class="actions"><button class="btn solid" data-a="check">I added the file — check again</button></div>`, 'gsetup');
-  drawer.onclick = async e => { if (e.target.closest('[data-a=check]')) { await gStatus(); if (G.configured) { closeDrawer(); toast('Found it. Click Connect.'); } else toast('Not found yet — restart the app after adding the file'); } };
+    `, 'gsetup');
+  $('#gCredFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; let json;
+    try { json = JSON.parse(await f.text()); } catch { return toast('That file isn’t JSON. Download it again from Clients → Download JSON'); }
+    const r = await fetch('/api/google/credentials', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ json }) }).catch(() => null);
+    if (!r || !r.ok) { const m = r && (await r.json().catch(() => ({}))).error; return toast(m || 'Couldn’t save it'); }
+    await gStatus(); closeDrawer(); toast('Saved. Click Connect to sign in with Google.');
+  };
 }
 
 function openGoogleSettings() {
@@ -875,7 +972,7 @@ function openGoogleSettings() {
   drawer.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'sync') sync();
-    if (a === 'disc' && confirm('Disconnect Google Calendar? Your tasks stay here.')) {
+    if (a === 'disc' && await pdAsk('Disconnect Google Calendar?', { body: 'Your tasks stay here.', ok: 'Disconnect' })) {
       await api('POST', '/api/google/disconnect'); G.connected = false; G.events = []; closeDrawer(); renderView();
     }
   };
@@ -988,8 +1085,8 @@ function buildMapBoard(map) {
   save(); return list.length;
 }
 function addBoard(name) { const b = { id: uid(), name, view: { x: 120, y: 110, k: 1 } }; S.boards.push(b); ui.boardId = b.id; return b; }
-function newBoardFromTemplate(key) {
-  const t = TEMPLATES[key]; const name = prompt('Name this board', t.name === 'Blank board' ? 'New board' : t.name); if (!name) return;
+async function newBoardFromTemplate(key) {
+  const t = TEMPLATES[key], [name] = await pdAsk('Name this board', { ok: 'Create', fields: [['Name', t.name === 'Blank board' ? 'New board' : t.name]] }) || []; if (!name) return;
   const b = addBoard(name), ids = {};
   t.nodes.forEach(([k, type, title, x, y, body]) => { const id = uid(); ids[k] = id; S.nodes.push({ id, boardId: b.id, type, title, body: body || '', url: '', x, y }); });
   t.edges.forEach(([a, c, kind]) => S.edges.push({ id: uid(), boardId: b.id, from: ids[a], to: ids[c], kind: kind || 'link', label: '' }));
@@ -1008,8 +1105,10 @@ function newTopicBoard() {
 // Two sources, and neither uses Claude. The archive: cards from the OpenCaselist dataset that you download once,
 // by season, and search on this computer with no internet. Live: openCaselist's own search, signed in with Tabroom.
 const CL = { arch: null, live: null, lists: null, poll: null };
-const clSrc = () => ui.cardSrc === 'live' || ui.cardSrc === 'logos' ? ui.cardSrc : 'archive';
-const isLogos = id => !String(id).includes(':'); // Logos ids are hex; archive ids are list:piece:row
+// My folder (the connected folder's cards) is the default once a folder is connected, and the only source in the browser version
+const clSrc = () => window.PODIUM_WEB ? 'folder' : ['live', 'logos', 'folder', 'archive', 'all'].includes(ui.cardSrc) ? ui.cardSrc : (S.settings.searchFolders || []).length ? 'folder' : 'archive';
+const isLogos = id => !String(id).includes(':');
+const isFolder = id => String(id).startsWith('fo:'); // Logos ids are hex; archive ids are list:piece:row
 const fmtMB = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
 async function clRefresh() {
   try { CL.arch = await api('GET', '/api/caselist/archive'); } catch { }
@@ -1034,6 +1133,8 @@ function clBar() {
   const el = $('#cardSrcBar'); if (!el) return;
   $$('#cardSrc button').forEach(b => b.classList.toggle('on', b.dataset.v === clSrc()));
   $('#v-cards').dataset.src = clSrc();
+  if (clSrc() === 'folder') { el.innerHTML = pwFolderBar(); return; }
+  if (clSrc() === 'all') { el.innerHTML = `Searching every source at once: your folder, your openCaselist archive, Logos${CL.live && CL.live.signedIn ? ' and openCaselist live' : ''}. A source that doesn’t answer is skipped. Haku has no search Podium can use: <a href="${esc('https://haku.cards/search?q=' + encodeURIComponent(ui.cardQ || '').replace(/%20/g, '+'))}" target="_blank" rel="noopener">search Haku ↗</a>`; return; }
   if (clSrc() === 'archive') {
     const a = CL.arch; if (!a) { el.innerHTML = 'Loading your archive…'; return; }
     const have = Object.values(a.have), rows = have.reduce((n, h) => n + h.rows, 0);
@@ -1162,18 +1263,34 @@ function renderCards() {
   if (!CL.arch) clRefresh();
   if (clSrc() === 'live' && !CL.live) clLiveRefresh();
   const r = ui.cardRes, el = $('#cardResults'); el.classList.add('fsres');
+  if ((!r || r.src !== clSrc()) && clSrc() === 'all') { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>Search everywhere</b><span>Your folder, your archive, Logos and openCaselist together. Sources that don’t load are skipped.</span></div>`; return; }
+  if ((!r || r.src !== clSrc()) && clSrc() === 'folder') { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>Search your folder</b><span>Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly. Only cards show here.</span></div>`; return; }
   if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>${clSrc() === 'live' ? 'Search openCaselist' : clSrc() === 'logos' ? 'Search Logos + Haku' : 'Search your card archive'}</b><span>${clSrc() === 'live' ? 'Look up a team, a school or words in their disclosed files.' : clSrc() === 'logos' ? 'Search for a claim, an author or a topic word.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</span></div>`; return; }
   if (r.loading && !r.items.length) { el.innerHTML = r.slow ? `<div class="empty" style="text-align:center">Still waiting on Logos. It’s a free volunteer server, so it’s slow right now.<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn" data-insteadarch>Search my archive instead</button><button class="btn" data-insteadlive>Search openCaselist instead</button></div></div>` : '<div class="empty">Searching…</div>'; return; }
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  if (r.src === 'all' && !r.loading && !r.items.length && !(r.live || []).length) { el.innerHTML = `<div class="empty">Nothing found${r.skipped && r.skipped.length ? ` (${esc(r.skipped.join(', '))} didn’t answer)` : ''}.</div>`; return; }
   if (r.src === 'live') {
     el.innerHTML = `<div class="lbl rescount">${r.items.length} result${r.items.length === 1 ? '' : 's'} on openCaselist</div>` + r.items.map(liveRow).join('');
     return;
   }
-  const items = r.src === 'logos' ? r.items.filter(c => !ui.cardSide || c.side === ui.cardSide) : r.items, total = r.src === 'logos' ? items.length : r.total;
+  const items = r.src === 'logos' || r.src === 'all' ? r.items.filter(c => !ui.cardSide || !c.side || c.side === ui.cardSide) : r.items, total = r.src === 'logos' || r.src === 'all' ? items.length : r.total;
   ui.cardOpen = ui.cardOpen || {};
-  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}</div>` +
+  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : r.src === 'folder' ? ' in your folder' + (total > items.length ? `, best ${items.length} shown` : '') : r.src === 'all' ? ` from ${esc(r.from.join(', '))}${r.loading ? ' (still searching…)' : ''}${r.skipped.length ? ` · skipped ${esc(r.skipped.join(', '))}` : ''}` : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}${clSendPick()}</div>` +
     items.map(clRow).join('') +
+    (r.src === 'all' && (r.live || []).length ? `<div class="lbl rescount">openCaselist live: teams and files</div>` + r.live.map(liveRow).join('') : '') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
+  clFillPreviews();
+}
+// The search only returns the highlighted words as plain text; swap in the real card's highlighted runs (emphasis boxes and all).
+let clPrevRun = 0;
+async function clFillPreviews() {
+  const run = ++clPrevRun;
+  for (const el of $$('#cardResults .fsprev[data-prev]').slice(0, 30)) {
+    let c; try { c = await clFetchCard(el.dataset.prev); } catch { continue; }
+    if (run !== clPrevRun) return; // a newer search replaced these results
+    el.removeAttribute('data-prev'); el.classList.add('cmro');
+    el.innerHTML = '<span class="sr">Highlighted: </span>' + cardParas(clHouse(c).runs).map(p => `<p class="cm-body">${p.map(x => cardRun(x)).join('')}</p>`).join('');
+  }
 }
 // openCaselist's snippets come with <b> around the words that matched; everything else is shown as text.
 const clSnip = s => esc(s).replace(/&lt;(\/?)b&gt;/g, '<$1b>');
@@ -1187,6 +1304,7 @@ function liveRow(x) {
 }
 // A caselist card in the house format cards.js draws (the same white Calibri box as Files).
 function clHouse(c) {
+  if (Array.isArray(c.runs) && !c.body) return c; // a card from your folder is in the house format already
   const runs = [];
   cardRuns(c).forEach((para, pi) => {
     if (pi) runs.push([0, '\n']);
@@ -1198,9 +1316,22 @@ function clHouse(c) {
   return { tag: (c.tag || '').trim(), cite, citeRuns, runs };
 }
 const clCredit = c => [c.list, c.school, c.team, !c.list && c.year ? '’' + c.year : '', c.division, c.tournament, c.round ? 'round ' + c.round : ''].filter(Boolean).join(' · ');
+// Card search → Docs: which doc "Send to doc" adds to (the open doc unless you pick another).
+const clSendDoc = () => { const ds = typeof cutDocs === 'function' ? cutDocs() : []; return ds.find(d => d.id === S.settings.cardSendDoc) || (typeof cutCur === 'function' && ds.length ? cutCur() : null); };
+function clSendPick() {
+  if (!pageOn('cut') || typeof cutDocs !== 'function' || !cutDocs().length) return '';
+  const cur = clSendDoc();
+  return `<label class="clsendto">Send to <select id="clSendDoc" aria-label="Doc that Send to doc adds to">${cutDocs().map(d => `<option value="${d.id}" ${cur && cur.id === d.id ? 'selected' : ''}>${esc(d.name || 'Untitled')}</option>`).join('')}</select></label>`;
+}
+async function clFetchCard(id) {
+  if (cardCache[id]) return cardCache[id];
+  const c = isFolder(id) ? await pwFolderCard(id) : await api('GET', (isLogos(id) ? '/api/cards/card?id=' : '/api/caselist/card?id=') + encodeURIComponent(id));
+  if (c && !c.error) cardCache[id] = c; else throw new Error((c && c.error) || 'Couldn’t load that card');
+  return c;
+}
 function clRow(c) {
-  const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—';
-  const crumbs = [clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
+  const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : c.posLabel || '—';
+  const crumbs = [c.srcLabel, clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
   const read = (c.highlighted_text || '').trim();
   let body = '';
   if (o === 1) body = 'Loading…';
@@ -1209,7 +1340,7 @@ function clRow(c) {
     const words = readWords(o), src = urlIn(o.cite);
     body = `<div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read mode']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
       <div class="${ui.cardView === 'read' ? 'cmro' : ''}">${cardBox(clHouse(o))}</div>
-      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-ccut="${esc(c.id)}">${ic('cut')} Add to Docs</button>` : ''}${pageOn('map') ? `<button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>` : ''}${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
+      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button>${pageOn('cut') ? `<button class="btn" data-ccut="${esc(c.id)}">${ic('cut')} Add to Docs</button>` : ''}<button class="btn" data-cdrill="${esc(c.id)}">Add to Drills</button><button class="btn" data-cflow="${esc(c.id)}" title="Put the tag in the box you’re on in Flow">→ Flow</button>${pageOn('map') ? `<button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>` : ''}${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
       <p class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</p>`;
   }
   return `<div class="fsr card ${o ? 'open' : ''}">
@@ -1218,15 +1349,16 @@ function clRow(c) {
       <div class="fsmain">${o ? `<div class="fscrumb open">${esc((c.tag || '').trim().slice(0, 120))} <span class="fsclose">· close</span></div>` : `<div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
         <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
         <div class="fscrumb">${crumbs}</div>
-        ${read ? `<div class="fssnip"><span class="sr">Read mode: </span>${esc(read.slice(0, 220))}${read.length > 220 ? '…' : ''}</div>` : ''}`}</div>
-    </div>${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
+        ${read ? `<div class="cmcard fsprev" data-prev="${esc(c.id)}"><span class="sr">Highlighted: </span><p class="cm-body"><span class="cm-u cm-hl">${esc(read.slice(0, 400))}</span>${read.length > 400 ? '…' : ''}</p></div>
+        <div class="fsprevn">${readWords(c)} words highlighted · about ${Math.max(1, Math.round(readWords(c) / 4.5))} sec</div>` : ''}`}</div>
+    </div>${o ? '' : `<div class="fsquick">${pageOn('cut') ? `<button class="btn solid" data-csend="${esc(c.id)}" title="Add this card to the end of the doc picked above">→ Send to doc</button>` : ''}<button class="btn" data-ccopy="${esc(c.id)}">Copy</button><button class="btn" data-cflow="${esc(c.id)}" title="Put the tag in the box you’re on in Flow">→ Flow</button></div>`}${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
 }
 async function toggleCard(id) {
   ui.cardOpen = ui.cardOpen || {};
   if (ui.cardOpen[id]) { delete ui.cardOpen[id]; return renderCards(); }
   ui.cardOpen[id] = cardCache[id] || 1; renderCards();
   if (cardCache[id]) return;
-  try { const c = await api('GET', (isLogos(id) ? '/api/cards/card?id=' : '/api/caselist/card?id=') + encodeURIComponent(id)); cardCache[id] = c; if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
+  try { const c = await clFetchCard(id); if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
   catch (e) { if (ui.cardOpen[id]) ui.cardOpen[id] = { error: 'Couldn’t load this card (' + e.message + ').' }; }
   renderCards();
 }
@@ -1248,6 +1380,14 @@ async function searchCards(more) {
       if (j.signedOut) { CL.live = { signedIn: false }; ui.cardRes = { src, items: [], error: 'Your openCaselist sign-in ran out. Sign in again above.' }; }
       else ui.cardRes = j.error ? { src, items: [], error: j.error } : { src, items: j.results || [] };
     } catch (e) { ui.cardRes = { src, items: [], error: 'openCaselist didn’t answer (' + e.message + ').' }; }
+    return renderCards();
+  }
+  if (src === 'all') return searchAll(q);
+  if (src === 'folder') {
+    if (!(S.settings.searchFolders || []).length) return renderFolders();
+    ui.cardRes = { src, items: [], loading: true }; renderCards();
+    try { const j = await pwFolderSearch(q); if (ui.cardQ !== q) return; ui.cardRes = { src, items: j.items, total: j.total, loading: false }; }
+    catch (e) { ui.cardRes = { src, items: [], error: 'Searching your folder didn’t work (' + e.message + ').' }; }
     return renderCards();
   }
   if (src === 'logos') {
@@ -1275,6 +1415,27 @@ async function searchCards(more) {
     ui.cardRes = { src, items, cursor: j.cursor, total: j.total, more: items.length < Math.min(j.total, 2000), loading: false };
   } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Card search didn’t work (' + e.message + ').' }; }
   renderCards();
+}
+// All sources at once: each one that answers adds its cards as it comes in; one that fails or takes over 15 s is skipped.
+async function searchAll(q) {
+  const res = ui.cardRes = { src: 'all', q, items: [], live: [], from: [], skipped: [], loading: true }; renderCards();
+  const tag = (label, list) => list.map(c => ({ ...c, srcLabel: label }));
+  const srcs = [];
+  if ((S.settings.searchFolders || []).length) srcs.push(['your folder', async () => tag('Your folder', (await pwFolderSearch(q)).items)]);
+  if (!CL.arch || Object.keys(CL.arch.have || {}).length) srcs.push(['your archive', async () => { const j = await api('GET', `/api/caselist/search?q=${encodeURIComponent(q)}&side=&cursor=0`); if (j.error) throw new Error(j.error); return tag('openCaselist archive', j.results || []); }]);
+  if (!window.PODIUM_WEB) srcs.push(['Logos', async () => { const j = await api('GET', `/api/cards/search?q=${encodeURIComponent(q)}&cursor=0`); if (j.error) throw new Error(j.error); return tag('Logos', j.results || []); }]);
+  if (CL.live && CL.live.signedIn) srcs.push(['openCaselist live', async () => { const j = await api('GET', `/api/caselist/live?q=${encodeURIComponent(q)}&shard=${encodeURIComponent(ui.clShard || '')}`); if (j.error || j.signedOut) throw new Error(j.error || 'signed out'); res.live = j.results || []; return []; }]);
+  const lists = [];
+  await Promise.all(srcs.map(async ([name, run]) => {
+    try {
+      const got = await Promise.race([run(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 15000))]);
+      lists.push(got); res.from.push(name);
+      // mix the sources: first card of each, then the second of each…
+      res.items = []; for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (i < l.length) res.items.push(l[i]);
+    } catch { res.skipped.push(name); }
+    if (ui.cardRes === res) renderCards();
+  }));
+  res.loading = false; if (ui.cardRes === res) renderCards();
 }
 const cardCache = {};
 const urlIn = s => ((s || '').match(/https?:\/\/[^\s\]\)"']+/) || [''])[0];
@@ -1347,7 +1508,7 @@ async function doUpdate() {
   G.updating = true; renderNav();
   await settle();
   let r; try { r = await api('POST', '/api/update'); } catch (e) { r = { ok: false, error: e.message }; }
-  if (!r.ok) { G.updating = false; renderNav(); toast('Update didn’t install: ' + r.error); return; }
+  if (!r.ok) { G.updating = false; renderNav(); toast(r.code && ERRS[r.code] ? perr(r.code, r.error) : 'Update didn’t install: ' + r.error, 7000); return; }
   const until = Date.now() + 30000;
   const poll = async () => {
     try { const u = await api('GET', '/api/update-check'); if (u.current === r.version) { sessionStorage.setItem('dd-updated', r.version); return location.reload(); } } catch { }
@@ -1360,7 +1521,7 @@ async function doUpdate() {
 /* ================= look: font, accent color, background ================= */
 const FONTS = { system: ['System'], serif: ['Serif'], rounded: ['Rounded'], readable: ['Readable'], mono: ['Mono'] };
 const ACCENTS = { blue: ['Blue', '#1a73e8'], purple: ['Purple', '#7c3aed'], green: ['Green', '#188038'], orange: ['Orange', '#e8710a'], pink: ['Pink', '#d01884'], red: ['Red', '#d93025'], black: ['Black', '#111'] };
-const BGS = { plain: ['White / black', '#ffffff', '#111112'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
+const BGS = { plain: ['White / black', '#ffffff', '#18191c'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
 /* ================= logo (Settings > Look > Logo) ================= */
 // Black (today's) or blue: the sidebar, start screen, tab icon and, in the desktop app, the Dock or taskbar icon.
 // Also kept in localStorage so index.html can show the right one before the app loads.
@@ -1380,19 +1541,30 @@ function applyLogo() {
 /* ================= accessibility ================= */
 // The whole app's look (Settings → Look → Style). The Flow follows it unless you picked a Flow style of your own.
 // Modern is the default; Classic is Podium's original black-and-white look.
-const UI_PACKS = [['modern', 'Modern'], ['classic', 'Classic'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold']];
+const UI_PACKS = [['modern', 'Modern'], ['classic', 'Classic'], ['soft', 'Soft'], ['paper', 'Paper'], ['terminal', 'Terminal'], ['bold', 'Bold'], ['future', 'Futuristic']];
 const uiPack = () => { const p = S.settings.uiPack; return p === 'podium' ? 'classic' : UI_PACKS.some(x => x[0] === p) ? p : 'modern'; };
+// Text size is a zoom on the whole page: pointer and getBoundingClientRect positions come back zoomed, style lengths don't.
+const uiZoom = () => document.documentElement.currentCSSZoom || 1;
+// Put a fixed popup at a point on screen (as clientX/clientY or getBoundingClientRect give it), kept inside the window.
+function placeFixed(m, x, y) {
+  const z = uiZoom(), at = (v, size, room) => Math.max(8, Math.min(v, room - size * z - 8)) / z + 'px';
+  m.style.left = at(x, m.offsetWidth, innerWidth); m.style.top = at(y, m.offsetHeight, innerHeight);
+}
 function applyA11y() {
   const h = document.documentElement, st = S.settings;
   h.style.zoom = st.textSize && st.textSize !== 1 ? st.textSize : '';
+  h.style.setProperty('--z', st.textSize || 1); // vh and vw grow with the zoom: CSS divides them by this
   h.classList.toggle('hc', !!st.contrast);
   h.classList.toggle('calm', !!st.calm);
   h.classList.toggle('compact', !!st.compact);
   h.classList.toggle('slimnav', !!st.slimNav);
   h.classList.toggle('navtop', !!st.navTop);
-  const pack = uiPack(); if (pack !== 'classic') h.dataset.ui = pack; else delete h.dataset.ui;
+  const pack = uiPack(), fut = pack === 'future'; if (fut) h.dataset.ui = 'modern'; else if (pack !== 'classic') h.dataset.ui = pack; else delete h.dataset.ui;
+  h.classList.toggle('future', fut); applyTheme(); // Futuristic is Modern plus future.css, and always dark
+  try { fut ? localStorage.setItem('dd-ui', 'future') : localStorage.removeItem('dd-ui'); } catch { } // so index.html starts dark
   if (typeof applyFlowLook === 'function') applyFlowLook();
-  h.classList.toggle('tint', st.tint !== false); // a little color: each sidebar group's icons, solid buttons, picked options
+  h.classList.toggle('tint', st.tint !== false);
+  h.classList.toggle('nopodi', st.podi === false); h.classList.toggle('pgcolor', st.tint !== false && st.pageColor !== false); h.classList.toggle('pgbtn', st.pageBtn === true); h.classList.toggle('pgwash', st.pageWash === true); // page colors need a little color on // a little color: each sidebar group's icons, solid buttons, picked options
   { let g = -1; const nav = $('.nav'); if (nav) for (const el of nav.children) { if (el.classList.contains('navgrp')) g++; else if (el.classList.contains('v')) el.dataset.g = g; } }
   document.body.classList.toggle('full', !!st.full);
   applyPages(); applyLogo(); h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
@@ -1404,8 +1576,8 @@ function toggleFull(on) { S.settings.full = on ?? !S.settings.full; save(); appl
 /* ================= settings file: export and import ================= */
 // Only preferences travel. These stay on this computer: who you are, what you agreed to, sign-ins and codes,
 // local folders and calendars, and what this install has already shown you.
-const SET_PRIVATE = ['userName', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'myTeam',
-  'hiddenCals', 'pushCalendar', 'searchFolders', 'flowFolder', 'clSeen'];
+const SET_PRIVATE = ['userName', 'avatar', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'docDrop', 'myTeam',
+  'hiddenCals', 'pushCalendar', 'searchFolders', 'flowFolder', 'clSeen', 'account', 'lastAccount', 'workspaces', 'memberId'];
 function exportSettings() {
   const out = {};
   for (const [k, v] of Object.entries(S.settings || {})) if (!SET_PRIVATE.includes(k)) out[k] = v;
@@ -1431,47 +1603,64 @@ function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
   openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
     <div class="settabs">${seg('settab', [['look', 'Look'], ['pages', 'Pages'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
-    <label data-st="look"><span class="lbl">Your name (Home says hello)</span><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
-    <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
-    <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
-    <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
-    <div data-st="look"><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
-    <label data-st="look"><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
-    <label data-st="look"><span class="lbl">Hide the sidebar until I point at it</span>${seg('navpin', [['off', 'On Flow and Card search'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
-    <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
-    <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
-    <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
-      <label><span class="lbl">Docs: cut cards with Verbatim’s keys, send them to your speech doc, Flow, Notes and Word</span>${seg('pgcut', [['on', 'On'], ['off', 'Off']], pageOn('cut') ? 'on' : 'off')}</label>
-      <label><span class="lbl">Research map: a whiteboard for arguments, with templates</span>${seg('pgmap', [['off', 'Off'], ['on', 'On']], pageOn('map') ? 'on' : 'off')}</label>
-      <label><span class="lbl">Docs: F3 condense marks the old paragraph breaks with ¶</span>${seg('pgpil', [['off', 'Off'], ['on', 'On']], S.settings.cutPilcrows ? 'on' : 'off')}</label></div>
-    <div data-st="cards"><div class="lbl h">Cards</div>
-      <label><span class="lbl">Your initials, added to the end of cites you write in Docs</span><input id="setInit" value="${esc(S.settings.cutInitials || '')}" maxlength="12" placeholder="e.g. AB"></label>
-      <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
-      <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label></div>
-    <div data-st="look"><div class="lbl h">Accessibility</div>
-      <label><span class="lbl">Text size</span>${seg('tsize', [['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']], String(S.settings.textSize || 1))}</label>
-      <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
-      <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
-      <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
-    <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="replayintro">Replay first-launch intro</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div>
-      <label style="margin-top:12px"><span class="lbl">Play the first-launch intro every time Podium opens</span>${seg('introalways', [['off', 'Off'], ['on', 'On']], S.settings.introAlways ? 'on' : 'off')}</label></div>
-    <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Save your settings to a file to move them to another computer or share them with a teammate, then import that file. It holds your look, fonts, colors, card, Flow, tasks, prefs and RFD settings and your Flow macros. It never holds your name, sign-ins, team code, folders or calendars, and none of your tasks, flows or other work.</p>
-      <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
-    <div data-st="look"><div class="lbl h">Layout</div>
-      <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
+    <div data-st="look"><div class="lbl h">You</div>
+      <label><span class="lbl">Your name</span><small class="sethint">Home greets you by it.</small><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
+      ${typeof pxAvatarHTML === 'function' ? `<div><span class="lbl">Profile picture</span><small class="sethint">Shows on your tile in practice round calls.</small>${pxAvatarHTML()}</div>` : ''}
+    </div>
+    <div data-st="look"><div class="lbl h">Theme</div>
+      <label><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}<small class="sethint futonly">The Futuristic style is always dark.</small></label>
+      <div><span class="lbl">Style</span><div class="uipacks" data-seg="uipack">${UI_PACKS.map(([k, n]) => `<button type="button" class="uipack ${uiPack() === k ? 'on' : ''}" data-v="${k}"><span class="uiprev uip-${k}"><i></i><b></b></span>${esc(n)}</button>`).join('')}</div></div>
       <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
       <label><span class="lbl">Background</span><div class="swatches" data-seg="bgc">${Object.entries(BGS).map(([k, v]) => `<button type="button" class="acsw bgsw ${(S.settings.bgc || 'plain') === k ? 'on' : ''}" data-v="${k}" style="--sw:${isDark() ? v[2] : v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
-      <label><span class="lbl">Full view: hide the sidebar on every page (key: F)</span>${seg('full', [['off', 'Off'], ['on', 'On']], S.settings.full ? 'on' : 'off')}</label></div>
-    <div data-st="flow"><div class="lbl h">Flow</div><p class="note">Flow has its own settings: the gear on the Flow page.</p>
-      <div class="actions" style="margin-top:8px"><button class="btn" data-a="flowset">Open Flow settings</button></div></div>
+      <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
+      <label><span class="lbl">Color</span>${seg('tint', [['on', 'A little color'], ['off', 'Black and white']], S.settings.tint === false ? 'off' : 'on')}</label>
+      <label><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
+      <label><span class="lbl">Podi, the mascot</span><small class="sethint">Empty pages, error messages and your drill goal. Click him for a trick.</small>${seg('podi', [['on', 'On'], ['quiet', 'No sounds'], ['off', 'Off']], S.settings.podi === false ? 'off' : S.settings.podi === 'quiet' ? 'quiet' : 'on')}</label>
+    </div>
+    ${window.podiumApp && window.podiumApp.mac ? macBarSettingsHTML() : ''}
+    <div data-st="look"><div class="lbl h">Page colors</div>
+      <label><span class="lbl">Page colors</span><small class="sethint">Each page uses its color from the sidebar.</small>${seg('pgcolor', [['on', 'On'], ['off', 'Off']], S.settings.pageColor === false ? 'off' : 'on')}</label>
+      <label><span class="lbl">Page wash</span><small class="sethint">A soft fade of the page’s color at the top.</small>${seg('pgwash', [['on', 'On'], ['off', 'Off']], S.settings.pageWash ? 'on' : 'off')}</label>
+      <label><span class="lbl">Button color</span>${seg('pgbtn', [['blue', 'Blue'], ['page', 'Page color']], S.settings.pageBtn ? 'page' : 'blue')}</label>
+    </div>
+    <div data-st="look"><div class="lbl h">Sidebar and layout</div>
+      <label><span class="lbl">Sidebar width</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
+      <label><span class="lbl">Auto-hide the sidebar</span><small class="sethint">It slides out when you point at the left edge.</small>${seg('navpin', [['off', 'On Flow, Card search, Docs, Practice rounds and Drills'], ['all', 'On every page'], ['on', 'Never (always show it)']], S.settings.navPin ? 'on' : S.settings.navHideAll ? 'all' : 'off')}</label>
+      <label><span class="lbl">Sidebar position</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
+      <label><span class="lbl">Full view</span><small class="sethint">Hide the sidebar on every page. F turns it on and off.</small>${seg('full', [['on', 'On'], ['off', 'Off']], S.settings.full ? 'on' : 'off')}</label>
+      <label><span class="lbl">Compact spacing</span><small class="sethint">Tighter layout for small screens.</small>${seg('compact', [['on', 'On'], ['off', 'Off']], S.settings.compact ? 'on' : 'off')}</label>
+    </div>
+    <div data-st="look"><div class="lbl h">Accessibility</div>
+      <label><span class="lbl">Text size</span>${seg('tsize', [['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']], String(S.settings.textSize || 1))}</label>
+      <label><span class="lbl">High contrast</span><small class="sethint">No faded text, thicker lines.</small>${seg('hc', [['on', 'On'], ['off', 'Off']], S.settings.contrast ? 'on' : 'off')}</label>
+      <label><span class="lbl">Reduce motion</span><small class="sethint">Fewer animations and no timer flashing.</small>${seg('calm', [['on', 'On'], ['off', 'Off']], S.settings.calm ? 'on' : 'off')}</label>
+      <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
+    <div data-st="pages"><div class="lbl h">Pages</div><p class="note">Turn pages on or off. A page that’s off leaves the sidebar, and the page keys under it move up one.</p>
+      <label><span class="lbl">Docs</span><small class="sethint">Cut cards with Verbatim’s keys and send them to your speech doc, Flow, Notes and Word.</small>${seg('pgcut', [['on', 'On'], ['off', 'Off']], pageOn('cut') ? 'on' : 'off')}</label>
+      <label><span class="lbl">Research map</span><small class="sethint">A whiteboard for arguments, with templates.</small>${seg('pgmap', [['on', 'On'], ['off', 'Off']], pageOn('map') ? 'on' : 'off')}</label></div>
+    <div data-st="cards"><div class="lbl h">Card folder</div>
+      <label><span class="lbl">Connected folder</span><small class="sethint">Card search, Files, Docs and Flow all search it. Podium keeps it up to date.</small><span>${esc((S.settings.searchFolders || []).join(', ') || 'None yet')} <button class="btn" type="button" data-pwfolders>${(S.settings.searchFolders || []).length ? 'Change…' : 'Connect a folder…'}</button></span></label></div>
+    <div data-st="cards"><div class="lbl h">Docs</div>
+      <label><span class="lbl">Your initials</span><small class="sethint">Added to the end of cites you write in Docs.</small><input id="setInit" value="${esc(S.settings.cutInitials || '')}" maxlength="12" placeholder="e.g. AB"></label>
+      <label><span class="lbl">Mark old paragraph breaks with ¶</span><small class="sethint">When F3 condenses a card.</small>${seg('pgpil', [['on', 'On'], ['off', 'Off']], S.settings.cutPilcrows ? 'on' : 'off')}</label></div>
+    <div data-st="cards"><div class="lbl h">How cards look</div>
+      <label><span class="lbl">Card font</span><small class="sethint">How cards look and copy.</small>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
+      <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label></div>
+    <div data-st="about"><div class="lbl h">Account</div><p class="note">${S.settings.account ? `Signed in as <b>${esc(S.settings.account.email || S.settings.account.name || 'your account')}</b>. Your Podium syncs to every device you sign in on.` : 'Not signed in. Sign in or make an account to use Podium on more than one device.'}</p><div class="actions">${S.settings.account ? '<button class="btn" data-wsa="signout">Sign out</button>' : '<button class="btn solid" data-wsa="signin">Sign in or make an account</button>'}</div>
+      <div class="lbl h" style="margin-top:16px">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="replayintro">Replay first-launch intro</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div>
+      <label style="margin-top:12px"><span class="lbl">Play the first-launch intro every time Podium opens</span>${seg('introalways', [['on', 'On'], ['off', 'Off']], S.settings.introAlways ? 'on' : 'off')}</label></div>
+    <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Move your look and preferences to another computer or a teammate: export a file here, import it there. Your name, sign-ins, team code, folders and work are never in it.</p>
+      <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
+    ${flowSetHTML()}
     <div data-st="tasks"><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
     <div data-st="about"><div class="lbl h">Terms and privacy</div>
-      <p class="note">You agreed on ${esc(S.settings.termsAccepted || '—')}. <a href="/legal.html" target="_blank" rel="noopener">Read the terms, privacy policy, cookies and disclaimers</a>. Questions: <a href="https://github.com/parkerhuynh/Podium/issues" target="_blank" rel="noopener">GitHub Issues</a></p></div>
+      <p class="note">You agreed on ${esc(S.settings.termsAccepted || '—')}. <a href="/legal.html" target="_blank" rel="noopener">Read the terms, privacy policy, cookies and disclaimers</a>. Questions: <a href="https://github.com/parkerhuynh/Podium/issues" target="_blank" rel="noopener">GitHub Issues</a></p>
+      <div class="lbl h" style="margin-top:14px">Feedback</div><p class="note">Found a problem or have an idea? Tell us, no account needed.</p><div class="actions" style="margin-top:6px"><button class="btn" data-feedback>Send feedback</button><button class="btn" data-report>Send a problem report</button></div></div>
     <div data-st="updates"><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
-      <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
+      <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><button class="btn" data-a="whatsnew">What’s new</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
       <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Each one is tried before it replaces anything, and your tasks, maps and Google connection are never touched.</p>
       ${G.update && G.update.previous ? `<p class="note" style="margin-top:10px">Something wrong since the last update? Go back to v${esc(G.update.previous)}. Your work stays as it is.</p><div class="actions" style="margin-top:6px"><button class="btn" data-a="rollback">Go back to v${esc(G.update.previous)}</button></div>` : ''}</div>
     ${G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' ? `<div data-st="updates"><div class="lbl h">Mac app</div>
@@ -1484,6 +1673,7 @@ function openAppSettings() {
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); save(); applyA11y(); applyHl(); });
+  bindFlowSet();
   segSet('logo', v => { S.settings.logo = v === 'blue' ? 'blue' : 'classic'; });
   segSet('tsize', v => { S.settings.textSize = Number(v); });
   segSet('hc', v => { S.settings.contrast = v === 'on'; });
@@ -1499,6 +1689,11 @@ function openAppSettings() {
   $('#setInit').addEventListener('input', e => { S.settings.cutInitials = e.target.value.trim().slice(0, 12); save(); });
   $('[data-seg=uipack]', drawer).addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.settings.uiPack = b.dataset.v; $$('[data-seg=uipack] .uipack', drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   segSet('tint', v => { S.settings.tint = v === 'on'; });
+  segSet('podi', v => { S.settings.podi = v === 'quiet' ? 'quiet' : v === 'on'; });
+  if (window.podiumApp && window.podiumApp.mac) macBarSettingsWire(segSet);
+  segSet('pgcolor', v => { S.settings.pageColor = v === 'on'; });
+  segSet('pgbtn', v => { S.settings.pageBtn = v === 'page'; });
+  segSet('pgwash', v => { S.settings.pageWash = v === 'on'; });
   segSet('navpin', v => { S.settings.navPin = v === 'on'; S.settings.navHideAll = v === 'all'; renderNav(); });
   segSet('introalways', v => { S.settings.introAlways = v === 'on'; try { S.settings.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { } });
   $('#setName').addEventListener('input', e => { S.settings.userName = e.target.value.trim().slice(0, 40); S.settings.nameAsked = true; save(); if (ui.view === 'home') renderHome(); });
@@ -1514,16 +1709,16 @@ function openAppSettings() {
   $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
   drawer.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'whatsnew') return showChangelog(true);
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
     if (a === 'pwa') { closeDrawer(); return installPwa(); }
     if (a === 'tour') { closeDrawer(); return startTour(); }
     if (a === 'replayintro') { closeDrawer(); return typeof pdBootReplay === 'function' && pdBootReplay(); }
     if (a === 'keys') return openKeys();
     if (a === 'setexport') return exportSettings();
-    if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'rollback') {
-      if (!confirm(`Go back to Podium v${G.update?.previous}? Podium restarts. Turn off automatic updates too if you want to stay there.`)) return;
+      if (!await pdAsk(`Go back to Podium v${G.update?.previous}?`, { body: 'Podium restarts. Turn off automatic updates too if you want to stay there.', ok: 'Go back' })) return;
       await settle(); const r = await api('POST', '/api/rollback').catch(e => ({ ok: false, error: e.message }));
       if (!r.ok) return toast(r.error || 'Couldn’t go back');
       toast(`Going back to v${r.version}…`);
@@ -1532,7 +1727,7 @@ function openAppSettings() {
     }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
-    if (used(id) && !confirm(`Move everything in “${catName(id)}” to “${cats().find(c => c.id !== id).name}”?`)) return;
+    if (used(id) && !await pdAsk(`Remove “${catName(id)}”?`, { body: `Everything in it moves to “${cats().find(c => c.id !== id).name}”.`, ok: 'Remove', danger: true })) return;
     S.settings.cats = cats().filter(c => c.id !== id); const to = cats()[0].id;
     S.tasks.forEach(t => { if (t.cat === id) { t.cat = to; t.dirty = true; } }); S.sessions.forEach(s => { if (s.cat === id) s.cat = to; });
     if (S.timer && S.timer.cat === id) S.timer.cat = to;
@@ -1585,7 +1780,7 @@ function bindStatic() {
   });
   $('#boardSel').onchange = e => { ui.boardId = e.target.value; ui.sel = null; closeDrawer(); renderMap(); };
   $('#boardNew').onclick = openTemplates;
-  $('#boardRen').onclick = () => { const b = curBoard(); const name = prompt('Rename board', b.name); if (name) { b.name = name; save(); renderMap(); } };
+  $('#boardRen').onclick = async () => { const b = curBoard(), [name] = await pdAsk('Rename board', { ok: 'Rename', fields: [['Name', b.name]] }) || []; if (name) { b.name = name; save(); renderMap(); } };
   $('#boardDel').onclick = () => {
     const b = curBoard();
     undoable(`Deleted the board ${b.name}`, ['nodes', 'edges', 'tasks', 'boards'], () => {
@@ -1621,13 +1816,16 @@ function bindStatic() {
     try { const r = await api('POST', '/api/caselist/signin', { user: f.user.value, pass: f.pass.value }); if (r.error) { msg.textContent = r.error; return; } CL.lists = null; await clLiveRefresh(); toast('Signed in to openCaselist'); }
     catch (err) { msg.textContent = err.message; }
   });
+  $('#cardResults').addEventListener('change', e => { if (e.target.id === 'clSendDoc') { S.settings.cardSendDoc = e.target.value; save(); } });
   $('#cardResults').addEventListener('click', async e => {
     if (e.target.closest('[data-more]')) return searchCards(true);
     const inst = e.target.closest('[data-insteadarch],[data-insteadlive]');
     if (inst) { const q = ui.cardQ; ui.cardSrc = inst.hasAttribute('data-insteadlive') ? 'live' : 'archive'; ui.cardQ = ''; $('#cardQ').value = q; renderCards(); return searchCards(); }
     const cv = e.target.closest('[data-seg=cview] button'); if (cv) { ui.cardView = cv.dataset.v; return renderCards(); }
+    const cf = e.target.closest('[data-cflow]'); if (cf) { const c = (ui.cardRes && ui.cardRes.items || []).find(x => x.id === cf.dataset.cflow) || cardCache[cf.dataset.cflow]; if (c) pwFlowTag({ tag: c.tag, author: c.author || (c.cite || '').split(/\s\[/)[0].slice(0, 30) }); return; }
     const cu = e.target.closest('[data-ccut]'); if (cu) { const c = cardCache[cu.dataset.ccut]; if (c) cutAddCards([clHouse(c)]); return; }
-    const cp = e.target.closest('[data-ccopy]'); if (cp) { const c = cardCache[cp.dataset.ccopy]; if (c) copyCard(clHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
+    const sd = e.target.closest('[data-csend]'); if (sd) { try { const c = await clFetchCard(sd.dataset.csend), d = clSendDoc(); cutAddCards([clHouse(c)], d && d.id); } catch (err) { toast(err.message); } return; }
+    const cp = e.target.closest('[data-ccopy]'); if (cp) { let c = cardCache[cp.dataset.ccopy]; if (!c) try { c = await clFetchCard(cp.dataset.ccopy); } catch (err) { return toast(err.message); } copyCard(clHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
     const mp = e.target.closest('[data-cmap]'); if (mp) { const c = cardCache[mp.dataset.cmap]; if (c) cardToMap(c); return; }
     const fl = e.target.closest('[data-clfile]'); if (fl) { toast('Downloading…'); try { const r = await api('POST', '/api/caselist/file', { path: fl.dataset.clfile }); toast(r.error || (r.signedOut ? 'Sign in to openCaselist again' : 'Saved in Downloads › Podium caselist')); } catch (err) { toast(err.message); } return; }
     const r = e.target.closest('[data-card]'); if (r) toggleCard(r.dataset.card);
@@ -1637,17 +1835,22 @@ function bindStatic() {
   $('#appSettings').onclick = openAppSettings;
   $('#mapSearch').oninput = e => { ui.mapQuery = e.target.value.trim(); renderMap(); };
 
+  $('#tFocus').onclick = tkFocus;
   $('#tBtn').onclick = () => { if (S.timer) stopTimer(); else startTimer($('#tLabel').value.trim(), segVal($('#tCat'))); if (!S.timer) $('#tLabel').value = ''; };
   $('#tLabel').addEventListener('keydown', e => { if (e.key === 'Enter') $('#tBtn').click(); });
   $('#tLabel').addEventListener('input', e => { if (S.timer) { S.timer.label = e.target.value; save(); } });
   $('#tCat').addEventListener('click', () => { if (S.timer) { S.timer.cat = segVal($('#tCat')); save(); } });
   $('#navTimer').onclick = () => go('tracker');
+  $('#chart').addEventListener('click', e => { const b = e.target.closest('[data-tchart]'); if (!b) return; S.settings.trackChart = b.dataset.tchart; save(); renderTracker(); });
   $('#goal').oninput = e => { S.settings.weeklyGoal = Number(e.target.value) || 0; save(); renderTracker(); };
   $('#manual').addEventListener('submit', e => {
     e.preventDefault(); const f = e.target; const d = parseYmd(f.date.value); d.setHours(12);
     S.sessions.push({ id: uid(), label: f.label.value.trim(), cat: segVal($('[data-seg=cat]', f)), start: d.getTime(), end: d.getTime() + Number(f.min.value) * 60000 });
     f.label.value = ''; f.min.value = ''; save(); renderTracker(); toast('Added');
   });
+  // rename a logged session in place
+  $('#log').addEventListener('input', e => { const l = e.target.closest('[data-lb]'); if (!l) return; const s = S.sessions.find(x => x.id === l.closest('[data-id]').dataset.id); if (s) { s.label = l.innerText.trim() || 'Untitled work'; save(); } });
+  $('#log').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('[data-lb]')) { e.preventDefault(); e.target.blur(); } });
   $('#log').addEventListener('click', e => { if (!e.target.closest('[data-del]')) return; const id = e.target.closest('[data-id]').dataset.id; S.sessions = S.sessions.filter(s => s.id !== id); save(); renderTracker(); });
 
   $('#gbox').addEventListener('click', e => {
@@ -1688,8 +1891,11 @@ function moveMonth(n) {
 }
 
 /* ================= beta warning (shown once, before the terms) ================= */
+// opened from a practice round share link or the judges' link (the browser version, no download): straight to the page, no intro screens
+window.PX_GUEST = (() => { try { const g = /^#(practice=[A-Za-z0-9-]+&as=[WJP]|judging&guest)$/.test(location.hash); if (g) sessionStorage.setItem('px-guest', '1'); return g || !!sessionStorage.getItem('px-guest'); } catch { return false; } })();
+if (window.PX_GUEST) { document.getElementById('intro')?.remove(); document.body.classList.remove('intro', 'boothold'); document.body.classList.add('pxguest'); if (location.hash === '#judging&guest') history.replaceState(null, '', '#judging'); }
 function askBeta() {
-  if (S.settings.betaSeen) return askTerms();
+  if (S.settings.betaSeen || window.PX_GUEST) return askTerms();
   const box = document.createElement('div');
   box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'betaH');
   box.innerHTML = `<div class="terms-card">
@@ -1707,9 +1913,9 @@ function askBeta() {
 }
 
 /* ================= terms and privacy (first run) ================= */
-const TERMS_VERSION = '2026-12-12';
+const TERMS_VERSION = '2026-12-16';
 function askTerms() {
-  if (S.settings.termsAccepted === TERMS_VERSION) return;
+  if (S.settings.termsAccepted === TERMS_VERSION || window.PX_GUEST) return; // guests agree on the join card
   const again = !!S.settings.termsAccepted;
   const box = document.createElement('div');
   box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'termsH');
@@ -1717,7 +1923,7 @@ function askTerms() {
     <img src="${logoUrl()}" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
-    ${window.PODIUM_WEB ? `<p>This is Podium in your browser. Your tasks, flows, RFDs and recordings stay in this browser on this device, and nothing is sent to its maker. Clearing this site’s data in your browser erases them, so turn on Team sync to keep a copy on another device. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and Google Sheets imports read the sheet you link. Card search, Tabroom, Google Calendar and Engine are in the desktop app.</p>` : `<p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>`}
+    ${window.PODIUM_WEB ? `<p>This is Podium in your browser. Podium needs a free account (email and password, or Google). Your Podium is kept in this browser and synced through Podium Cloud to the devices you sign in on. Clearing this site’s data in your browser erases them, so turn on Team sync to keep a copy on another device. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and Google Sheets imports read the sheet you link. Card search, Tabroom, Google Calendar and Engine are in the desktop app.</p>` : `<p>Podium runs on your computer and keeps your work in its <code>data</code> folder. It needs a free account (email and password, or Google), and your Podium syncs through Podium Cloud to the devices you sign in on. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>`}
     <p>Check every card against its source before you read it in a round.</p>
     <label class="chk"><input type="checkbox" id="termsOk"><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</span></label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
@@ -1734,10 +1940,17 @@ function askTerms() {
 const vGt = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const HAD_TERMS = () => !!(S.settings && S.settings.termsAccepted);
 let wasUser = null;
+const WN4 = [
+  ['workspaces', 'Team workspaces', 'Share tournaments, docs and flows with your team, with a squad dashboard for coaches. Switch from the top of the sidebar.'],
+  ['sources', 'All sources', 'Card search looks through your own folder, openCaselist and Logos at once.'],
+  ['docs', 'Docs power pack', 'Find cards from your folder while you write, card stats, Read mode and more keys (hold ⌘ to see them).'],
+  ['phone', 'Phone tournament mode', 'Your rounds, judges and timer on your phone at tournaments.'],
+];
 async function showChangelog(all) {
   const cur = G.update && G.update.current; if (!cur) return;
   const seen = S.settings.seenVersion;
   if (!all) {
+    if (window.PX_GUEST) return; // a practice round guest: straight to the round
     if (seen && !vGt(cur, seen)) return;
     if (!seen && !wasUser) { S.settings.seenVersion = cur; save(); return; } // brand-new: nothing to catch up on
     if ($('.terms-gate')) return setTimeout(() => showChangelog(), 800); // after the terms
@@ -1746,11 +1959,13 @@ async function showChangelog(all) {
   const list = all ? log : log.filter(e => !vGt(e.v, cur) && (seen ? vGt(e.v, seen) : e.v === log[0].v));
   S.settings.seenVersion = cur; save();
   if (!list.length) return;
+  const big4 = !all && (!seen || !vGt(seen, '3.99.99')) && !vGt('4.0.0', cur); // first launch on 4.x
   const box = document.createElement('div');
-  box.className = 'terms-gate whatsnew'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'wnH');
+  box.className = 'terms-gate whatsnew' + (big4 ? ' big4' : ''); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'wnH');
   box.innerHTML = `<div class="terms-card">
     <div class="lbl">${all ? 'Changelog' : 'Updated to v' + esc(cur)}</div>
-    <h2 id="wnH">What’s new</h2>
+    <h2 id="wnH">${big4 ? 'What’s new in 4.0' : 'What’s new'}</h2>
+    ${big4 ? `<div class="wn4">${WN4.map(t => `<figure><img src="/whatsnew/${t[0]}.webp" alt="" loading="lazy"><figcaption><b>${t[1]}</b>${t[2]}</figcaption></figure>`).join('')}</div>` : ''}
     <div class="wnlist">${list.map(e => `<section><h3>v${esc(e.v)} <span class="note">${esc(new Date(e.date + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}</span></h3><ul>${e.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`).join('')}</div>
     <div class="actions"><button class="btn solid" id="wnGo">Got it</button>${all ? '' : '<button class="link" id="wnAll">All changes</button>'}</div>
   </div>`;
@@ -1760,7 +1975,7 @@ async function showChangelog(all) {
   const allB = $('#wnAll', box); if (allB) allB.onclick = () => { close(); showChangelog(true); };
   box.addEventListener('click', e => { if (e.target === box) close(); });
   box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
-  setTimeout(() => $('#wnGo', box).focus(), 50);
+  setTimeout(() => $('#wnGo', box).focus({ preventScroll: true }), 50);
 }
 
 (async function init() {
@@ -1795,7 +2010,7 @@ async function showChangelog(all) {
   if (G.connected) sync();
   setInterval(() => sync(), 5 * 60 * 1000);
   setInterval(tick, 1000);
-  setInterval(() => { if (ui.view === 'tracker' && S.timer && document.activeElement?.tagName !== 'INPUT') renderTracker(); }, 30000);
+  setInterval(() => { if (ui.view === 'tracker' && S.timer && !document.activeElement?.closest('#log, #manual')) renderTracker(); }, 30000);
 })();
 
 /* If Podium's background part stops answering, say so (the app restarts it by itself), and reload once it's back. */
@@ -1807,10 +2022,10 @@ async function showChangelog(all) {
     if (document.hidden) return;
     let ok = false;
     try { const r = await fetch('/api/update-check?local=1', { signal: AbortSignal.timeout(8000) }); ok = r.ok; } catch { }
-    if (ok) { misses = 0; if (shown) { shown = false; bar().remove(); if (typeof flush === 'function' && pending) flush(); toast('Podium is answering again'); } return; }
+    if (ok) { misses = 0; if (shown) { shown = false; bar().remove(); if (typeof flush === 'function' && pending) flush(); toast('Podium is answering again'); reportSoon(4000); } return; }
     if (++misses >= 2 && !shown) {
       shown = true;
-      bar().innerHTML = `<b>Podium isn’t answering right now.</b> Your work on this page is kept. The app restarts its background part by itself in about a minute; if this stays, quit Podium (${/Mac/.test(navigator.platform) ? '⌘Q' : 'Alt+F4'}) and open it again.`;
+      bar().innerHTML = `<b>${esc(perr('APP-1'))}</b> Your work on this page is kept. The app restarts its background part by itself in about a minute; if this stays, quit Podium (${/Mac/.test(navigator.platform) ? '⌘Q' : 'Alt+F4'}) and open it again.`;
     }
   }, 15000);
 })();

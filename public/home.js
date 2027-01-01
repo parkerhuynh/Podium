@@ -8,20 +8,21 @@ ICONS.cmd = '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>';
 function renderHome() {
   const v = $('#v-home'), td = today(), wk = ymd(new Date(Date.now() + 7 * 86400000));
   const hr = new Date().getHours(), nm = ((S.settings || {}).userName || '').trim();
-  const hi = (hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (nm ? ', ' + nm : '');
+  const hi = esc(hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (nm ? ', <span class="hiname">' + esc(nm) + '</span>' : '');
   const ts = typeof tourns === 'function' ? tourns() : [];
   const live = ts.filter(tLive), ahead = upAhead().filter(t => !tLive(t)).slice(0, 3);
   const open = S.tasks.filter(t => !t.done && t.date && t.date <= wk).sort(taskSort);
   const late = open.filter(t => t.date < td), now = open.filter(t => t.date === td), soon = open.filter(t => t.date > td);
   const steps = ts.flatMap(t => tPrep(t).filter(p => !p.done && p.text && p.due && p.due <= ymd(new Date(Date.now() + 14 * 86400000))).map(p => ({ t, p }))).sort((a, b) => a.p.due.localeCompare(b.p.due));
-  const lists = (S.fileLists || []).filter(l => l.parts.length && l.parts.some(p => !p.done));
+  const lists = (S.fileLists || []).filter(l => l.parts.length && l.parts.some(p => !p.done)).sort(fcSort);
+  const mine = typeof asgMine === 'function' ? asgMine() : []; // files your teams gave you (workspaces.js)
   const fl = (S.flows || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0))[0];
   const grp = (name, l) => l.length ? `<div class="lbl h">${name} · ${l.length}</div><div class="list">${l.map(taskRow).join('')}</div>` : '';
-  v.innerHTML = `<header class="vh homehero"><div><div class="lbl">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1>${esc(hi)}</h1>
+  v.innerHTML = `<header class="vh homehero"><div><div class="lbl">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1>${hi}</h1>
       <p class="hometip"><span class="lbl">Tip</span> ${esc(HOME_TIPS[Math.floor(Date.now() / 86400000) % HOME_TIPS.length])}</p></div>
       <div class="tools"><button class="btn" data-h="cmdk" title="Find anything (${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K)">${ic('cmd')} Find anything <kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K</kbd></button>${!(S.flows || []).length ? '<button class="btn" data-h="sample" title="Open a filled-in practice round to see how flowing works">Try a sample round</button>' : ''}</div></header>
     ${homeStats()}
-    ${live.map(t => tDayHTML(t, true)).join('')}
+    ${live.map(t => typeof homeTodayHTML === 'function' ? homeTodayHTML(t) : tDayHTML(t, true)).join('')}
     ${ahead.length ? `<div class="calcount homecd">${ahead.map(t => `<button class="calcd" data-tnid="${t.id}"><b>${upDays(t) > 0 ? upDays(t) : '●'}</b><span>${upDays(t) > 1 ? 'days to ' : upDays(t) === 1 ? 'day to ' : ''}${esc(t.name)}</span><span class="lbl">${esc(upDays(t) > 1 ? upFmt(t.date, t.end) : upCountText(t))}</span></button>`).join('')}</div>` : ''}
     <div class="homegrid">
       <section class="homep homet"><div class="hph"><b>Tasks</b><button class="link" data-h="tasks">All tasks</button></div>
@@ -32,7 +33,8 @@ function renderHome() {
         ${ts.length ? (steps.length ? '' : `<p class="note">${ahead.length || live.length ? 'Nothing to do before your tournaments right now.' : 'No tournaments coming up.'}</p>`) : '<p class="note">Add the tournaments you’re going to and they count down here.</p>'}
         <div class="actions"><button class="btn" data-h="upcoming">Find one on Tabroom</button>${ts.length ? '<button class="btn" data-h="day" title="Next round, judge, opponent, timer and partner chat on one screen">Tournament day mode</button>' : ''}</div></section>
       <section class="homep"><div class="hph"><b>File checklists</b><button class="link" data-h="tasks">Open</button></div>
-        ${lists.length ? lists.slice(0, 5).map(l => { const d = l.parts.filter(p => p.done).length; return `<button class="homelist" data-h="tasks"><span>${esc(l.name)}</span><span class="fcbar"><i style="width:${Math.round(d / l.parts.length * 100)}%"></i></span><span class="lbl">${d}/${l.parts.length}</span></button>`; }).join('') : '<p class="note">No files in progress.</p>'}</section>
+        ${mine.map(({ w, l }) => `<button class="homelist" data-asgws="${esc(w.id)}" title="Open it in ${esc(w.name || 'your team')}"><span>${esc(l.name)}<span class="lbl"> from ${esc((l.from || {}).name || 'a teammate')} · ${esc(w.name || 'Team')}</span></span>${fcDue(l)}<span class="lbl">${l.parts.filter(p => p.done).length}/${l.parts.length}</span></button>`).join('')}
+        ${lists.length ? lists.slice(0, 5).map(l => { const d = l.parts.filter(p => p.done).length; return `<button class="homelist" data-h="tasks"><span>${esc(l.name)}${l.to ? `<span class="lbl"> for ${fcMine(l) ? 'you' : esc(l.to.name || 'a teammate')}</span>` : ''}</span>${fcDue(l)}<span class="fcbar"><i style="width:${Math.round(d / l.parts.length * 100)}%"></i></span><span class="lbl">${d}/${l.parts.length}</span></button>`; }).join('') : mine.length ? '' : '<p class="note">No files in progress.</p>'}</section>
       <section class="homep"><div class="hph"><b>Flow</b><button class="link" data-h="flow">Open</button></div>
         ${fl ? `<button class="homelist" data-hflow="${fl.id}"><span>${esc(flowTitle(fl))}</span><span class="lbl">${esc(fl.date || '')}</span></button>` : '<p class="note">No rounds yet.</p>'}
         <div class="actions"><button class="btn" data-h="newround">${ic('plus')} New round</button></div></section>
@@ -41,7 +43,7 @@ function renderHome() {
         <div class="actions"><button class="btn" data-h="cut">Cut a card</button><button class="btn" data-h="cards">Card search</button><button class="btn" data-h="files">Files</button><button class="btn" data-h="map">Research map</button></div></section>
     </div>`;
   paintIcons(v);
-  if (!S.settings.userName && !S.settings.nameAsked && !document.querySelector('.terms-gate') && !document.body.classList.contains('touring')) setTimeout(() => askName(), 400);
+  if (!window.PX_GUEST && !S.settings.userName && !S.settings.nameAsked && !document.querySelector('.terms-gate') && !document.body.classList.contains('touring')) setTimeout(() => askName(), 400);
 }
 RENDERERS.home = renderHome;
 const HOME_TIPS = [
@@ -85,11 +87,12 @@ function homeSpeak() {
   const d = S.drill || {}, tests = (d.tests || []).slice(-14), max = Math.max(100, ...tests.map(x => x.wpm));
   return `<section class="homep"><div class="hph"><b>Speaking</b><button class="link" data-h="drills">Drills</button></div>
     ${tests.length ? `<div class="drbars homebars">${tests.map(x => `<i style="height:${Math.round(x.wpm / max * 100)}%" title="${x.wpm} wpm"></i>`).join('')}</div><p class="note">Your last ${tests.length} speed test${tests.length === 1 ? '' : 's'}.</p>` : '<p class="note">15 minutes of drills a day builds speed and clarity. Take a speed test to see where you are.</p>'}
-    <div class="actions"><button class="btn solid" data-h="drillroutine">Start the 15-min routine</button><button class="btn" data-h="drillspeed">Speed words</button></div></section>`;
+    <div class="actions"><button class="btn solid" data-h="drillroutine">Start the ${drRoutineMins()}-min warmup</button><button class="btn" data-h="drillspeed">Speed words</button></div></section>`;
 }
 // Once, the first time Home opens: what to call you.
 // A brand-new user: terms first (app.js), then their name, then the tour of every page.
 function onboardNext() {
+  if (window.PX_GUEST) return;
   const tour = () => { if (!S.settings.tourDone && typeof startTour === 'function') setTimeout(startTour, 350); };
   if (!S.settings.userName && !S.settings.nameAsked) { if (ui.view !== 'home') go('home'); return askName(tour); }
   tour();
@@ -120,7 +123,7 @@ function askName(after) {
     if (h === 'upcoming') { tu.id = 'upcoming'; return go('tourn'); }
     if (h === 'newround') { go('flow'); return openRoundForm(); }
     if (h === 'cut') return go(pageOn('cut') ? 'cut' : 'cards');
-    if (h === 'drillroutine') { DR.tab = 'drills'; go('drills'); DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); return drTimerGo(true); }
+    if (h === 'drillroutine') { DR.tab = 'drills'; go('drills'); DR.routine = { step: 0 }; drPickDrill(drWarm()[0]); return drTimerGo(true); }
     if (h === 'drillspeed') { DR.tab = 'speed'; return go('drills'); }
     if (h === 'drills') { DR.tab = (S.drill && S.drill.tests && S.drill.tests.length) ? DR.tab : 'test'; return go('drills'); }
     if (h) return go(h);
@@ -166,20 +169,21 @@ function cmdkItems() {
   add('Do', 'Find a tournament on Tabroom', 'Upcoming', () => { tu.id = 'upcoming'; go('tourn'); });
   add('Do', 'Start a file checklist', 'DA, CP, K, T…', () => { go('tasks'); setTimeout(() => $('#fcType')?.focus(), 30); });
   add('Do', 'Settings', '', () => openAppSettings());
+  add('Do', 'Card library', 'Files', () => go('library'), '', 'browse cards folder side author year');
   add('Do', 'Switch light or dark', '', () => $('#themeBtn').click());
   add('Do', (S.settings.compact ? 'Turn off' : 'Turn on') + ' compact mode', 'Tighter spacing', () => { S.settings.compact = !S.settings.compact; save(); applyA11y(); });
   add('Do', 'Full view', 'Hide the sidebar', () => toggleFull(), 'F');
   add('Do', 'New pref sheet', 'Judge prefs', () => { go('prefs'); pfSettings(Object.assign(pfDefaults(), { name: '', date: '' }), false); }, '', 'judges tiers');
   add('Do', 'New note', 'Notes', () => ntNew(), '', 'notes document doc write');
   add('Do', 'Import a Google Doc', 'Notes', () => { go('notes'); ntImport(); }, '', 'notes docx word import');
-  add('Do', 'Log an RFD', 'RFDs', () => { go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
+  add('Do', 'Log an RFD', 'RFDs', () => { ru.tab = 'rounds'; go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
   if (typeof renderJudge === 'function') {
     add('Page', 'Judge profiles', 'Judge prefs', () => { JD.key = ''; go('judge'); }, '', 'judges paradigm record history');
     add('Do', 'Round prep sheet', 'Tournaments', () => rpOpen(), '', 'prep opponent judge print scout');
   }
   add('Do', S.timer ? 'Stop the timer' : 'Start the timer', 'Tracker', () => { if (S.timer) stopTimer(); else startTimer(); }, '', 'track time clock');
   add('Do', 'Speed words', 'Drills', drill('speed'), '', 'speed reading spreading');
-  add('Do', 'Start the drill routine', 'Drills · 15 minutes', drill('drills', () => { DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); drTimerGo(true); }), '', 'practice speaking');
+  add('Do', 'Start the daily warmup', 'Drills · ' + drRoutineMins() + ' minutes', drill('drills', () => { DR.routine = { step: 0 }; drPickDrill(drWarm()[0]); drTimerGo(true); }), '', 'practice speaking');
   add('Do', 'WPM test', 'Drills', drill('test'), '', 'words per minute speed');
   add('Do', 'Speech timer', 'Drills', drill('timer'), '', 'clock');
   add('Do', 'Record a speech', 'Drills', drill('rec'), '', 'camera video audio recorder');
@@ -265,7 +269,13 @@ function openKeys() {
       [k('`') + ' ' + k(MODK + '\''), 'Sends the card to your speech doc, at your cursor there or at its end.'],
       [k(MODK + 'N') + ' ' + k(MODK + 'O') + ' ' + k(MODK + 'S'), 'New doc, open a file, save as Word. ' + k(MODK + 'Shift+S') + ' Save as, ' + k(MODK + 'Alt+S') + ' saves the speech doc.'],
       [k('Ctrl+L') + ' ' + k('Ctrl+T'), 'Types “Extend 1NC [ ]:” or “2AC [ ]:”.'], [k(cxMacroKey('R')) + ' ' + k('Ctrl+E') + ' ' + k(cxMacroKey('A')), 'Puts ‘ ’, [ ] or [AT: ] around the selection, or types them.'],
-      [k(MODK + 'B') + ' ' + k(MODK + 'U') + ' ' + k(MODK + 'Z'), 'Bold, underline, undo.']])}
+      [k(MODK + 'B') + ' ' + k(MODK + 'U') + ' ' + k(MODK + 'Z'), 'Bold, underline, undo.'],
+      [k(MODK + 'F') + ' ' + k(MODK + 'H'), 'Find, and find and replace.'], [k(MODK + 'Shift+M'), 'Comment on the selection.'],
+      [k('Alt+R'), 'Read mode: only what you’ll read. ' + k('Space') + ' moves the marker to the next part, ' + k('Tab') + ' drops a MARKED sign where you clicked, ' + k('Esc') + ' leaves.'],
+      [k('Alt+−') + ' ' + k('Alt+=') + ' ' + k('Alt+0'), 'Zoom the doc out, in, back to 100%.']])}
+    ${sec('Docs: Headings pane', [[k('Click'), 'Jump there and pick the heading. ' + k('Enter') + ' puts the cursor in the doc.'],
+      [k(MODK + 'C') + ' ' + k(MODK + 'X') + ' ' + k(MODK + 'V'), 'Copy, cut, or paste below, the picked heading with everything under it. ' + k('Delete') + ' deletes it. Right-click for the same menu.'],
+      [k('Drag'), 'Move a section.']])}
     ${sec('Flow', [['Flow has its own keys for writing and marking.', '<button class="link" data-keysflow>How to flow</button>']])}`, 'keys');
   $('[data-keysflow]', drawer)?.addEventListener('click', () => { go('flow'); openFlowHelp(); });
 }

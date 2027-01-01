@@ -73,14 +73,36 @@ if (typeof teamRepaint === 'function') {
   teamRepaint = function () {
     chTeamRepaint.apply(this, arguments);
     const fresh = chats().filter(m => !had.has(m.id) && !chMine(m) && Date.now() - (m.at || 0) < 10 * 60000); had = new Set(chats().map(m => m.id));
-    if (fresh.length && ui.drawer !== 'chat' && ui.view !== 'day') { const m = fresh[fresh.length - 1]; toast(`${m.by || 'Partner'}: ${m.text.length > 80 ? m.text.slice(0, 80) + '…' : m.text}`, 6000); }
+    if (fresh.length && ui.drawer !== 'chat') chPop(fresh[fresh.length - 1], fresh.length);
     chPaint();
   };
+}
+// A new message pops up in the corner on any page (Flow and Docs included); the bar under it runs down to the left, then it goes.
+function chPop(m, n) {
+  $('#chPop')?.remove();
+  const p = document.createElement('div'); p.id = 'chPop'; p.className = 'chpop'; p.setAttribute('role', 'status');
+  p.innerHTML = `<button class="chpopx" aria-label="Dismiss">×</button><div class="lbl">${esc(m.by || 'Partner')}${n > 1 ? ` · ${n} new` : ''}</div><div class="chpopt">${esc(m.text.length > 160 ? m.text.slice(0, 160) + '…' : m.text)}</div><button class="link" data-chopen>Reply</button><i class="chpopbar"></i>`;
+  document.body.append(p);
+  const bye = () => { p.classList.add('out'); setTimeout(() => p.remove(), 300); };
+  let t = setTimeout(bye, 7000);
+  p.onmouseenter = () => { clearTimeout(t); p.classList.add('hold'); };
+  p.onmouseleave = () => { p.classList.remove('hold'); t = setTimeout(bye, 2500); };
+  p.onclick = e => { if (e.target.closest('.chpopx, [data-chopen]')) bye(); };
+}
+// Sidebar: a chat button with the unread count (only with a team code).
+ICONS.chat = '<path d="M3 5h12v8H8l-4 3V5z"/><path d="M15 9h6v8l-3-2h-6v-2"/>';
+function chNavPaint() {
+  const foot = $('.navfoot'); if (!foot) return;
+  let b = $('#chNav');
+  if (!b) { foot.insertAdjacentHTML('afterbegin', `<button id="chNav" class="iconbtn" data-chopen title="Partner chat" aria-label="Partner chat">${ic('chat')}<b class="chnavn" hidden></b></button>`); b = $('#chNav'); }
+  const on = typeof teamCode === 'function' && !!teamCode(), n = on ? chUnread() : 0;
+  b.hidden = !on; const c = $('.chnavn', b); c.hidden = !n; c.textContent = n > 9 ? '9+' : n;
+  b.setAttribute('aria-label', n ? `Partner chat, ${n} unread` : 'Partner chat');
 }
 if (typeof paintTeam === 'function') {
   const chPaintTeam = paintTeam;
   paintTeam = function () {
-    chPaintTeam.apply(this, arguments);
+    chPaintTeam.apply(this, arguments); chNavPaint();
     const el = $('#teamBox'); if (!el || !teamCode()) return;
     const n = chUnread();
     el.insertAdjacentHTML('beforeend', `<button class="link chbadge" data-chopen title="Partner chat">Chat${n ? ` <b class="chn">${n}</b>` : ''}</button>`);
@@ -88,3 +110,4 @@ if (typeof paintTeam === 'function') {
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-chopen]')) openChat(); if (e.target.closest('[data-chteam]')) openTeam(); });
 (window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => add('Do', 'Partner chat', 'Message your partner', openChat, '', 'message team partner talk send text'));
+chNavPaint();

@@ -5,13 +5,13 @@
 
 # Podium
 
-A complete workspace for all debate related needs. A to-do list, calendar, debate research map and work tracker in one cohesive app perfect for before, after, and during tournament day.
+A complete workspace for all debate related needs.
 
 It runs on your own computer. Your data stays in the `data/` folder.
 
 ## Download
 
-Get the app from the [latest release](https://github.com/parkerhuynh/Podium/releases/latest). Nothing else to install: no Node.js, no Terminal.
+Get the app from the [latest release](https://github.com/parkerhuynh/Podium/releases/latest).
 
 - **Mac with an Apple chip (M1 or newer):** [Podium-mac-arm64.dmg](https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-arm64.dmg)
 - **Older Intel Mac:** [Podium-mac-x64.dmg](https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-x64.dmg)
@@ -49,8 +49,8 @@ Google requires every app to have its own "OAuth client". Make yours:
 3. **Google Auth Platform → Branding** (the OAuth consent screen): pick **External**, enter an app name and your email.
    Under **Audience**, add your Google account as a **Test user**.
 4. **Clients → Create client** → type **Desktop app** → **Create** → **Download JSON**.
-5. Rename the downloaded file to `google-credentials.json` and put it in Podium's folder, next to `server.js` (in the app: **Help → Show Podium's folder**).
-6. Restart Podium and click **Connect** in the bottom left.
+5. In Podium, open Calendar → Connect Google and choose the downloaded file. Podium keeps a copy in its data folder (`data/google-credentials.json`). If you run Podium from source, a `google-credentials.json` next to `server.js` still works.
+6. Restart Podium and click **Connect** at the top of the Calendar page.
 
 Google will say the app is "unverified". It's your own app, so click **Continue**.
 While the app is in "Testing" mode, Google makes you reconnect every 7 days. To stop that, go to **Audience** and click **Publish app**.
@@ -80,12 +80,14 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
 **Add to Applications** in the sidebar (Mac), or `Debate Desk.vbs` (Windows). Podium keeps running quietly after you close its window; **Settings → Quit Podium** stops it.
 
 ## Using it
+- **Your Podium account:** Podium asks you to make a free account when it starts (email and password, or Continue with Google). Sign in with the same account on your phone or another computer and your Podium is there too. Sign in and out from the workspace menu under the logo, Settings → About, or ⌘K. Team workspaces (the same menu) give your team one shared Podium, encrypted before it leaves your computer.
+- **Scouting (under Tournaments):** one sheet per tournament with Neg and Aff tabs. Teams come from the tournament's Tabroom entries (or a pasted table), and you fill in positions, affs and advantages, who scouted them and Done. **Stats** counts new positions and affs and groups teams reading the same thing. Import and export Excel, CSV or Google Sheets.
 - **Home (H):** where Podium opens, saying good morning (or afternoon, or evening) with your name: it asks once the first time, and you can change it in Settings → Look. A strip on top shows your debate hours against your weekly goal, tasks done this week, your streak of days and your average speaking speed. Under it: Today's and overdue tasks (add one right there), countdowns to your next tournaments, prep steps coming due, your file checklists, your last flow and quick jumps. On a tournament day, your next round comes first with a button that starts its flow already filled in.
 - **⌘F (Ctrl+F) finds on this page:** marks every match on the page you're on (and an open side panel); Enter and Shift+Enter step through them, Esc closes it.
 - **⌘K (Ctrl+K) finds anything:** pages, actions (new round, cut a card, new task…), tournaments, flows, checklists, boards and open tasks. Type, ↑↓, Enter.
 - **Undo:** deleting a task, round, sheet, tournament, checklist, board, box or engine chat shows a toast with **Undo** for 8 seconds instead of asking first.
 - **1 Tasks:** type and press Enter. Pick a category: Debate, School, Work or Personal. ▶ starts the timer on a task. Click a task to edit it.
-  **File checklist** (under the task list): pick the kind of file you're making (1AC, DA, CP, K, T, theory, case neg, aff answers, impact turn, or your own) and get a checklist of its parts (for neg positions just the basics: a DA's 1NC shell, uniqueness, link, internal link and impact; a CP's 1NC shell, solvency, net benefits and Perms/Theory; a K's 1NC shell, link, impact, alternative and Perms/Theory; T and theory's interpretation, violation, standards and voters). Click a checklist's name or a part's name to rename it. Check each part off as you hand it in, add a note or link to where it is, and add parts of your own.
+  **File checklist** (under the task list): pick the kind of file you're making (1AC, DA, CP, K, T, theory, case neg, aff answers, impact turn, or your own) and get a checklist of its parts (for neg positions just the basics: a DA's 1NC shell, uniqueness, link, internal link and impact; a CP's 1NC shell, solvency, net benefits and Perms/Theory; a K's 1NC shell, link, impact, alternative and Perms/Theory; T and theory's interpretation, violation, standards and voters). Click a checklist's name or a part's name to rename it. Check each part off as you hand it in, add a note or link to where it is, and add parts of your own. Give a file a due date and it says when it's late. In a team workspace, pick who the file is **For**: they get a message, it shows on their Home (in their own workspace too), and the Squad dashboard's **Assigned prep** lists every open file with the late ones first.
 - **2 Calendar:** month or week view of tasks plus Google events. Each tournament's prep steps show on their due dates. Click a day to see it or add a task to it. Your tournaments show on their days, with a countdown on top ("5 days to Glenbrooks"). Switches above the month show or hide **My tournaments** and **Tabroom tournaments** (Tabroom's upcoming list for the state or circuit you picked under Tournaments → Upcoming); click one to add it.
 - **3 Research map:** a whiteboard for arguments. Double-click to add a box. Drag the ○ on a box onto another box to connect them,
   or onto empty space to make a new connected box. Click a box to edit its text, source link and research tasks.
@@ -99,8 +101,9 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
 - **7 Flow:** flow a round with a column for every speech. Pick the event and the speeches change to match: policy (high school, college or middle school times), LD, Public Forum or Parli. Change a round's event any time in **Details**; boxes stay with their speech.
   Every column fits on screen by default. **Settings → Flow** switches to fixed-width columns and sets the width, the flow's text size, the default event and whether the dropped list shows beside the flow.
   **Flow a doc** (or drag a file onto the flow) reads a Word .docx (Verbatim works) or .txt: each tag becomes a box with its author and year, analytics are kept, card text is skipped, and each block heading gets its own sheet.
+  **Import Excel flows** (under More, or drag the files onto the flow) brings in old rounds you flowed in Excel (.xlsx or .xlsm), one file per round and as many at once as you like. Each tab becomes a sheet, the columns go to speeches by the names in the header row, and the tournament, round, opponent, side and date come from the file's name. You check it all before anything is added.
   **~ (tilde) sends to CardMirror:** select boxes on the flow and press `~`. They go into the doc you marked as the speech doc in CardMirror: the sheet's name as a block heading, each box under it as an analytic. CardMirror must be open; the first time it asks whether to allow Podium (pick Always Allow). Turn the heading off in Flow settings.
-  **⌘/Ctrl+Enter: another response to the same argument.** Type a response, press ⌘/Ctrl+Enter, and type the next one: it goes on the line below,
+  **⌘/Ctrl+G: several responses to one argument.** Type a response, press ⌘/Ctrl+G, and type the next one: it goes on the line below, bracketed with the first (lettered 1a, 1b, 1c with Number on). Select boxes you have already written and press it to group them. Enter and ⌘/Ctrl+Enter never group. Change the key in Flow settings.
   **New round:** the form asks for the 1AC's advantages (or contentions) first; each gets its own sheet. Leave them empty to start with one Advantage 1 sheet (there are no Case sheets). Add more later with + Advantage.
   **Macros:** your shortcuts for things you write often. Type a shortcut and press space (pdb becomes Perm do both), or press ⌥/Alt+1 to 9 for your first nine. Edit them with **Macros** in the flow toolbar.
   **How to** in the flow toolbar lists every key and trick for flowing.
@@ -121,7 +124,7 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
 - **Team sync** (bottom left of the sidebar): one code keeps your debate tasks, file checklists, research maps and tournaments the same on your computer and your partner's. **Make a team code**, give it to your partner, and they press **Join**. Pick what to sync. Whatever your partner changed last shows their name ("checked by Alex"), and **What your partner did** lists their changes. It uses the same encrypted relay as shared flows; personal, school and work tasks stay on your computer. Both of you need Podium open for changes to travel.
   **What's new:** after each update Podium shows what changed; click the version at the bottom of the sidebar to see the full changelog (`public/changelog.json`). Add an entry there with each version bump.
   **Share with your partner:** press **Share** on the Flow page to get a code for the round. Your partner opens Share, enters the code under **Join a partner** and picks either **Same flow** (you both edit one round, live) or **My own round** (each of you flows your own round; both show up in each other's round list and stay in sync). Changes go through a public relay (HiveMQ's free MQTT broker), encrypted with the code first, so the relay can't read them. Anyone with the code can read and edit, so only give it to your partner. Both of you need Podium open.
-  **Flow settings:** the gear on the Flow page: default event, column width, text size, the dropped list, extending, timer beeps, Dropbox saving and CardMirror.
+  **Flow settings:** Settings → Flow (or More on the Flow page): default event, column width, text size, the dropped list, extending, timer beeps, Dropbox saving and CardMirror.
   **⌘/Ctrl+Shift+V from Verbatim or CardMirror:** copy a block, tags or analytics in your doc, click a box on the flow and press ⌘/Ctrl+Shift+V. The block's heading comes in as a bold header box with each tag (plus author and year) and analytic under it; card text is skipped. The first time, the browser asks to let Podium read the clipboard.
   **Advantages:** each advantage has its own sheet. **+ Advantage** adds one, and flowing a 1AC with **Flow a doc** makes one per advantage. Rename the sheet you're on by typing on its tab (Enter to go back to the flow, Esc to undo); double-click a tab for its other options. Delete any single sheet with the × on its tab.
   **Pop out timer** opens the speech and prep timer in a small window that stays on top of your other windows.
@@ -158,3 +161,23 @@ between a phone and a computer.
 server's API on a throwaway data folder, the auto-update against a fake GitHub, and (if Playwright is installed)
 every page in a real browser with no script errors. The "Tests" workflow runs them on every pull request, and a
 release is only built when they pass. Errors the server survives are noted in `data/crash.log`.
+
+## Error codes and problem reports
+
+Messages about sign-in, sync, saving, updates and Files end in a code, such as `(NET-2)`. The whole list, with what each
+one means, is `ERRS` at the top of `public/errors.js`. After a crash, or from Settings → About → **Send a problem
+report**, Podium shows a report with private things taken out; nothing is sent until you press Send. Reports go to Podium
+Cloud (`cloud/reports.js`). To read them, set the `PODIUM_REPORTS_KEY` repository secret to a long password, run the
+"Podium Cloud" workflow, and open `<Podium Cloud address>/reports`.
+
+## Password reset emails
+
+"Forgot your password?" emails a code from a Gmail account that belongs to Podium (`cloud/mail.js`, up to 400 a day). To
+switch it on, turn on 2-Step Verification for that Gmail account, make an app password at
+https://myaccount.google.com/apppasswords, set the `PODIUM_MAIL_USER` (the address) and `PODIUM_MAIL_PASSWORD` (the app
+password) repository secrets, and run the "Podium Cloud" workflow. Until then the app says resets aren't switched on.
+
+## License
+
+Copyright © 2026 Parker Huynh. All rights reserved. You may use Podium for free, but you may not copy, change or share
+its code without permission. See [LICENSE](LICENSE), which also lists the parts made by other people.

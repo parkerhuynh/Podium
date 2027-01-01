@@ -58,6 +58,7 @@
 .pkdays i.some{background:color-mix(in srgb,var(--accent) 35%,transparent)}
 .pkdays i.on{background:var(--accent);border-color:var(--accent)}
 .pkdays i.td{outline:1px solid var(--fg);outline-offset:1px}
+.pkdays i.fut{border-style:dashed;opacity:.6}
 .pkbar{display:flex;align-items:center;gap:12px;margin:-6px 0 14px}
 .pkfill{flex:0 1 220px;height:6px;background:color-mix(in srgb,var(--fg) 12%,transparent);overflow:hidden}
 .pkfill i{display:block;height:100%;background:var(--accent);transition:width .6s}

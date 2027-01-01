@@ -45,14 +45,26 @@ function fdPaint(scroll) {
   }
 }
 function fdStep(n) { if (!FD.ranges.length) return; FD.i = (FD.i + n + FD.ranges.length) % FD.ranges.length; fdPaint(true); }
-function openFind() {
+// Replace works in the Docs editor (the page or the doc beside Flow): it edits the doc's own text, so formatting stays
+const fdDoc = () => typeof cxEd === 'function' && cxEd() && typeof cxLive === 'function' && cxLive() ? cxEd() : null;
+function fdReplace(all) {
+  const ed = fdDoc(), rep = ($('#findR') || {}).value || ''; if (!ed) return;
+  const rs = (all ? FD.ranges : [FD.ranges[FD.i]]).filter(r => r && ed.contains(r.startContainer)).map(r => [r.startContainer, r.startOffset, r.endOffset]);
+  if (!rs.length) return toast('No matches in the doc');
+  cxSnap(true);
+  for (const [n, a, b] of rs.reverse()) n.replaceData(a, b - a, rep);
+  cxStore(); cxStat(); cxOutline(); fdRun(); fdPaint(true);
+  toast(all ? `Replaced ${rs.length}` : 'Replaced');
+}
+function openFind(replace) {
   let bar = $('#findbar');
   if (!bar) {
     bar = document.createElement('div'); bar.id = 'findbar'; bar.className = 'findbar'; bar.setAttribute('role', 'search');
     bar.innerHTML = `<input id="findQ" placeholder="Find on this page" autocomplete="off" spellcheck="false" aria-label="Find on this page">
       <span class="lbl" id="findCount" aria-live="polite"></span>
       <button class="tb" data-fd="-1" title="Previous (Shift+Enter)" aria-label="Previous">↑</button><button class="tb" data-fd="1" title="Next (Enter)" aria-label="Next">↓</button>
-      <button class="tb" data-fd="x" title="Close (Esc)" aria-label="Close">×</button>`;
+      <button class="tb" data-fd="x" title="Close (Esc)" aria-label="Close">×</button>
+      <div class="fdrep"><input id="findR" placeholder="Replace with" autocomplete="off" spellcheck="false" aria-label="Replace with"><button class="tb fdrb" data-fd="r" title="Replace this one">Replace</button><button class="tb fdrb" data-fd="ra" title="Replace every match in the doc">All</button></div>`;
     document.body.appendChild(bar);
     const q = $('#findQ');
     q.addEventListener('input', () => { FD.q = q.value; FD.i = 0; fdRun(); fdPaint(true); });
@@ -60,11 +72,14 @@ function openFind() {
       if (e.key === 'Enter') { e.preventDefault(); fdStep(e.shiftKey ? -1 : 1); }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
     });
-    bar.addEventListener('click', e => { const b = e.target.closest('[data-fd]'); if (!b) return; if (b.dataset.fd === 'x') closeFind(); else fdStep(+b.dataset.fd); });
+    bar.addEventListener('click', e => { const b = e.target.closest('[data-fd]'); if (!b) return; const v = b.dataset.fd; if (v === 'x') closeFind(); else if (v === 'r' || v === 'ra') fdReplace(v === 'ra'); else fdStep(+v); });
+    $('#findR').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fdReplace(e.shiftKey); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); } });
   }
   const sel = String(getSelection() || '').trim();
   const q = $('#findQ'); if (sel && sel.length < 80 && !sel.includes('\n')) { q.value = sel; FD.q = sel; }
-  q.focus(); q.select(); fdRun(); fdPaint(true);
+  bar.classList.toggle('canrep', !!fdDoc());
+  if (replace && fdDoc() && q.value) { const r = $('#findR'); r.focus(); r.select(); } else { q.focus(); q.select(); }
+  fdRun(); fdPaint(true);
 }
 function closeFind() {
   $('#findbar')?.remove(); FD.ranges = [];
@@ -74,6 +89,7 @@ document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'f' || e.key === 'F')) {
     e.preventDefault(); openFind();
   }
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'h' || e.key === 'H') && fdDoc()) { e.preventDefault(); openFind(true); }
   if ((e.metaKey || e.ctrlKey) && (e.key === 'g' || e.key === 'G') && $('#findbar')) { e.preventDefault(); fdStep(e.shiftKey ? -1 : 1); }
 }, true);
 // the page changed under the find bar: search again

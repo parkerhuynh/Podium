@@ -63,7 +63,7 @@
 @media (max-width:1100px){.ntwrap{grid-template-columns:250px minmax(0,1fr)}.ntpage{padding:36px 32px 100px}}
 /* phone: the list and the open note take turns */
 @media (max-width:760px){
-  .ntwrap{grid-template-columns:1fr}
+  .ntwrap{grid-template-columns:minmax(0,1fr)} /* long note names pushed New off the screen */
   .ntside{border-right:0}
   .nthead{padding:24px 16px 14px}.ntfind{padding:0 16px 10px}.ntsug{left:16px;right:16px}.ntitem{padding:11px 16px}
   .view.notes .ntdoc{display:none}

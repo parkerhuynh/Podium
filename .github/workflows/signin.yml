@@ -1,0 +1,42 @@
+# Checks every 15 minutes that people can sign in to Podium (tools/check-signin.js). When they can't, it opens an issue
+# assigned to the repository's owner, which GitHub emails them, and closes it once sign-in works again.
+# Uses the PODIUM_REPORTS_KEY secret (the same one the problem reports page uses).
+# GitHub pauses scheduled workflows after 60 days with no commits: turn it back on in the Actions tab.
+name: Sign-in check
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: signin-check
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          PODIUM_REPORTS_KEY: ${{ secrets.PODIUM_REPORTS_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          TITLE="Podium sign-in isn't working"
+          if node tools/check-signin.js > out.txt; then OK=1; else OK=; fi
+          cat out.txt
+          # only an issue this workflow opened: anyone can open one with the same title
+          N=$(gh issue list --state open --app github-actions --limit 100 --json number,title | jq -r --arg t "$TITLE" '[.[] | select(.title == $t)][0].number // empty')
+          if [ -z "$OK" ] && [ -z "$N" ]; then
+            { echo "Checked at $(date -u '+%H:%M UTC'), three times in a row:"; echo; cat out.txt; echo
+              echo "People already signed in keep working on their own devices. What the codes mean is in \`public/errors.js\`. This closes by itself once sign-in works again."; } > body.md
+            gh issue create --title "$TITLE" --body-file body.md --assignee "$OWNER"
+          elif [ -n "$OK" ] && [ -n "$N" ]; then
+            gh issue close "$N" --comment "Sign-in works again as of $(date -u '+%H:%M UTC')."
+          fi

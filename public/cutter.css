@@ -1,6 +1,6 @@
 /* ---------------- Docs (cutter.js) ---------------- */
 #v-cut{padding:0!important;overflow:hidden}
-#v-cut.on{display:flex;flex-direction:column;height:100vh}
+#v-cut.on{display:flex;flex-direction:column;height:calc(100vh / var(--z,1))}
 .cxapp{display:flex;flex-direction:column;height:100%;min-height:0}
 /* the ribbon: one bar of small stacks and style grids, as in the debate editors people cut in */
 .cxribbon{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid color-mix(in srgb,var(--fg) 14%,transparent);background:color-mix(in srgb,var(--fg) 3%,var(--bg));flex-wrap:wrap;font:12px var(--sans,inherit)}
@@ -55,7 +55,10 @@
 .cxname:hover{border-color:color-mix(in srgb,var(--fg) 25%,transparent)}
 .cxname:focus{outline:none;border-color:var(--fg)}
 .cxapp.nool .cxside{display:none}
-.cxdocs{display:flex;flex-direction:column;gap:1px;margin-bottom:10px}
+.cxdocs{display:flex;align-items:center;gap:2px;flex:none;overflow-x:auto;padding:4px 8px;border-bottom:1px solid color-mix(in srgb,var(--fg) 12%,transparent);background:color-mix(in srgb,var(--fg) 2%,var(--bg));scrollbar-width:thin}
+.cxdocs .cxdocrow{flex:none;max-width:220px}.cxdocs .cxdocrow.on{background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.cxoltog{flex:none;display:flex;align-items:center;justify-content:center;width:28px;height:24px;margin-right:4px;border:1px solid transparent;border-radius:6px;background:none;color:inherit;opacity:.65;cursor:pointer}.cxoltog:hover{opacity:1;background:color-mix(in srgb,var(--fg) 8%,transparent)}.cxoltog.on{opacity:1;color:var(--accent)}
+.cxdocs .cxdoc{width:auto}.cxdocs .cxdoc.on{background:none}.cxdocs .cxnew{flex:none;opacity:.75}.cxdocs .cxnew:hover{opacity:1}
 .cxdoc{display:flex;gap:5px;width:100%;text-align:left;padding:4px 8px;font:13px var(--sans,inherit);border:0;background:none;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-radius:3px}
 .cxdocrow{display:flex;align-items:center;border-radius:3px}
 .cxdocrow .cxdoc{flex:1;min-width:0}
@@ -68,8 +71,18 @@
 .cxdoc.cxnew{opacity:.7;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em}
 .cxstar{flex:none}
 .cxolh{margin-top:4px}
+.cxcsbar{position:relative;height:6px;border-radius:3px;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.cxcsbar i{display:block;height:100%;border-radius:3px}
+.cxcsbar em{position:absolute;top:-3px;width:2px;height:12px;margin-left:-1px;background:var(--fg);opacity:.75}
 .cxol{display:flex;flex-direction:column}
+.cxolbar{display:flex;align-items:center;gap:2px;margin-top:4px}.cxolbar .cxolh{flex:1;margin:0}
+.cxolall{border:0;background:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:2px 4px;border-radius:3px;opacity:.6}.cxolall:hover{opacity:1;background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.cxolrow{display:flex;align-items:center;min-width:0}.cxolrow .cxoli{flex:1;min-width:0}.cxolrow.l1{margin-top:6px}.cxolrow.l1 .cxoli.l1{margin-top:0}
+.cxolfold{flex:none;width:16px;height:18px;padding:0;border:0;background:none;color:inherit;font-size:10px;line-height:1;cursor:pointer;opacity:.55;border-radius:3px}
+button.cxolfold:hover{opacity:1;background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .cxoli{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:2px 6px;font:12px/1.35 var(--sans,inherit);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
+.cxoli.sel{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+#cxOlMenu{position:fixed;z-index:1300;min-width:170px;padding:4px;background:var(--bg);border:1px solid color-mix(in srgb,var(--fg) 16%,transparent);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18)}#cxOlMenu button{display:flex;width:100%;justify-content:space-between;gap:16px}#cxOlMenu button:disabled{opacity:.4}#cxOlMenu kbd{opacity:.5;font-size:11px}
 .cxoli:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .cxoli.l1{font-weight:700;margin-top:6px;border:1px solid currentColor;text-align:center}
 .cxoli.l2{font-weight:700;padding-left:10px;text-decoration:underline double;text-underline-offset:3px}
@@ -109,6 +122,7 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 .cxed .u{text-decoration:underline}
 .cxed .b{font-weight:700}
 .cxed .u.b{outline:1pt solid currentColor;outline-offset:-1px}
+.cxed .og{background:#d9d9d9}
 .cxed .hl{background:var(--hl,#00ffff)}
 .cxed .ct{font-weight:700;font-size:13pt}
 .cxed .sm{font-size:8pt}
@@ -122,5 +136,119 @@ html[data-theme=dark] .cxoli.an{color:#8aa9d1}
 .cxcardbar select{max-width:240px}
 .cxnotes{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .cxnotes .btn{text-align:left}
-@media (max-width:900px){.cxside{display:none}.cxcanvas.page{padding:10px}.cxcanvas.page .cxed.cmcard{padding:.5in;min-height:60vh}}
-@media (max-width:700px){#v-cut.on{height:calc(100vh - 64px)}.cxribbon{flex-wrap:nowrap;overflow-x:auto}.cxed.cmcard{padding:10px 12px 40vh}.cxstatus{padding:6px 10px}}
+@media (max-width:700px){.cxside{display:none}}
+@media (max-width:900px){.cxcanvas.page{padding:10px}.cxcanvas.page .cxed.cmcard{padding:.5in;min-height:60vh}}
+@media (max-width:700px){#v-cut.on{height:calc(calc(100vh / var(--z,1)) - 64px)}.cxribbon{flex-wrap:nowrap;overflow-x:auto}.cxed.cmcard{padding:10px 12px 40vh}.cxstatus{padding:6px 10px}}
+/* Check menu drawers (cutcheck.js) */
+.ckl{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.cki{padding:6px 8px;border-radius:6px;background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.cki ul{margin:4px 0 0;padding-left:18px;font-size:12px}
+.cki .ckgo{font-weight:600;text-align:left}
+.cki.add{border-left:3px solid #34c759}.cki.gone{border-left:3px solid #ff3b30;opacity:.8}.cki.chg{border-left:3px solid #0a84ff}
+.cki ins{background:color-mix(in srgb,#34c759 30%,transparent);text-decoration:none}
+.cki del{background:color-mix(in srgb,#ff3b30 25%,transparent)}
+.cktpl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.cktpl .btn{justify-content:flex-start;gap:6px}
+.cktpl .btn span{opacity:.65;font-size:12px}
+.ckblank{width:100%;margin:6px 0 4px}
+.cxgrip{flex:none;width:7px;margin-left:-4px;cursor:col-resize;touch-action:none;position:relative;z-index:2}
+.cxgrip:hover,body.cxdrag .cxgrip{background:color-mix(in srgb,#0a84ff 35%,transparent)}
+body.cxdrag{cursor:col-resize;user-select:none}
+.cxapp.nool .cxgrip{display:none}
+@media (max-width:700px){.cxgrip{display:none}}
+.cktiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 10px}
+.cktiles>div{display:flex;flex-direction:column;align-items:center;padding:8px 4px;border-radius:8px;background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.cktiles b{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}.cktiles span{font-size:11px;opacity:.7}
+.cktiles .warn b{color:#d9822b}.cktiles .ok b{color:#34c759}
+.ckbars{display:flex;flex-direction:column;gap:6px}.ckbarh{display:flex;justify-content:space-between;font-size:12px}
+.ckcols{display:flex;align-items:flex-end;gap:2px;height:70px;margin:4px 0 12px;padding:4px;border-radius:6px;background:color-mix(in srgb,var(--fg) 4%,transparent)}
+.ckcol{flex:1;min-width:2px;max-width:24px;height:100%;display:flex;align-items:flex-end;padding:0;border:0;background:none;cursor:pointer}
+.ckcol i{display:block;width:100%;background:var(--hl,#00ffff);border-radius:2px 2px 0 0}.ckcol:hover i{outline:1px solid var(--fg)}
+/* popped-out doc window: just the doc */
+body.docwin .nav,body.docwin #intro,body.docwin #boot,body.docwin .mtabs{display:none!important}
+.cxcsmini{display:inline-flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cxmread{padding:2px 8px;border-radius:10px;background:color-mix(in srgb,var(--hl,#00ffff) 30%,transparent);font-weight:600}
+.cxmb{display:inline-flex;align-items:center;gap:5px}
+.cxmbt{display:inline-block;width:42px;height:6px;border-radius:3px;background:color-mix(in srgb,var(--fg) 14%,transparent);overflow:hidden}
+.cxmbt i{display:block;height:100%;border-radius:3px}
+
+.cxmwpm{font-size:11px;padding:1px 2px;background:transparent;color:inherit;border:1px solid color-mix(in srgb,var(--fg) 20%,transparent);border-radius:4px}
+
+/* card bar ▾ puts it down, ▴ Card bar brings it back */
+#cxBarTog{display:contents}.cxstatus:has(.cxbartog){position:relative;padding-left:54px}.cxbartog{position:absolute;left:18px;bottom:7px;padding:0;min-width:0;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:14px;line-height:1;opacity:.7}.cxbartog:hover{opacity:1}
+
+/* 3.1.14 ribbon: highlight color, card text size, paragraph marks */
+.cxhlpick{align-self:center}.cxhlpick>summary{padding:2px 4px;font-size:11px;opacity:.7}.cxhlpick>summary:hover{opacity:1}
+.cxhlsw{display:inline-block;width:14px;height:10px;margin-right:8px;border:1px solid color-mix(in srgb,#000 25%,transparent);vertical-align:-1px}
+.cxmarks{font-size:16px;font-weight:700}.cxmarks.on{background:color-mix(in srgb,var(--fg) 16%,transparent)}
+.cxed.marks>*::after{content:"¶";display:inline-block;margin-left:2px;opacity:.3;font-weight:400;text-decoration:none;font-style:normal;color:var(--fg);pointer-events:none;user-select:none}
+.cxhlpick>.cxmenuin{min-width:150px}
+
+/* 3.1.15: the rest of the ribbon — font color, strike, super/subscript, lists, tables, pictures, comments */
+.cxed .xst{text-decoration:line-through}.cxed .u.xst{text-decoration:underline line-through}
+.cxed .xsp{vertical-align:super;font-size:.7em}.cxed .xsb{vertical-align:sub;font-size:.7em}
+.cxed .fc1{color:#c00000}.cxed .fc2{color:#0070c0}.cxed .fc3{color:#00b050}.cxed .fc4{color:#ed7d31}.cxed .fc5{color:#7030a0}.cxed .fc6{color:#7f7f7f}.cxed .fc7{color:#008080}
+html[data-theme=dark] .cxed .fc1{color:#ff7b7b}html[data-theme=dark] .cxed .fc2{color:#6cb6ff}html[data-theme=dark] .cxed .fc5{color:#c29cff}html[data-theme=dark] .cxed .fc6{color:#a8a8a8}html[data-theme=dark] .cxed .fc7{color:#4fd1c5}
+.cxfcpick>summary{display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 8px}.cxfcA{font-weight:700;font-size:14px;line-height:1;color:#c00000}.cxfcbar{display:block;width:18px;height:4px;background:#c00000}
+.cxfcpick>.cxmenuin{min-width:190px}
+.cxfmt .cxsk{min-width:30px;padding:2px 6px}
+.cxed p.lo,.cxed p.la,.cxed p.lu{position:relative;padding-left:2em}
+.cxed p.lo::before,.cxed p.la::before,.cxed p.lu::before{position:absolute;left:.4em;user-select:none;pointer-events:none}
+.cxed>:not(.lo)+p.lo,.cxed>p.lo:first-child{counter-reset:cxlo}.cxed p.lo{counter-increment:cxlo}.cxed p.lo::before{content:counter(cxlo) "."}
+.cxed>:not(.la)+p.la,.cxed>p.la:first-child{counter-reset:cxla}.cxed p.la{counter-increment:cxla}.cxed p.la::before{content:counter(cxla,lower-alpha) ")"}
+.cxed p.lu::before{content:"•"}
+.cxed table.cxtbl{border-collapse:collapse;margin:.5em 0;min-width:40%;font-size:var(--cxsize,11pt)}
+.cxed table.cxtbl td{border:1px solid color-mix(in srgb,var(--fg) 45%,transparent);padding:4px 8px;min-width:4em;vertical-align:top}
+.cxed .cximg{margin:.5em 0;user-select:none}.cxed .cximg img{max-width:100%;height:auto;display:block}.cxed .cximg:hover img{outline:2px solid color-mix(in srgb,var(--accent) 50%,transparent)}
+.cxed .cmk{background-image:linear-gradient(transparent 88%,#e0b000 88%);background-color:color-mix(in srgb,#ffd84d 22%,transparent)}
+.cxed [data-cm]::after{content:attr(data-cm);display:block;margin:4px 0 6px;padding:4px 10px;font:12px/1.4 var(--sans,inherit);font-weight:400;font-style:normal;text-decoration:none;text-align:left;color:var(--fg);background:color-mix(in srgb,#ffd84d 18%,var(--bg));border-left:3px solid #e0b000;white-space:pre-wrap;user-select:none;pointer-events:none}
+.cxed.marks>[data-cm]::after{content:attr(data-cm)}
+.cxed.nocm [data-cm]::after{display:none}.cxed.nocm .cmk{background:none}
+.cxed.read [data-cm]::after,.cxed.read table.cxtbl,.cxed.read .cximg{display:none}.cxed.read .cmk{background:none}
+
+/* marked cards, outline depth and dragging, read marker */
+.cxed .rdmark::before{content:"MARKED";display:inline-block;margin:0 .3em;padding:0 .4em;border-radius:3px;background:#ff3b30;color:#fff;font:700 .7em/1.5 var(--sans,inherit);letter-spacing:.04em;vertical-align:.15em}
+.cxoldepth{display:inline-flex;gap:1px;margin-right:4px}.cxoldepth button{border:0;background:none;color:inherit;font:11px var(--sans,inherit);width:18px;height:18px;padding:0;border-radius:3px;cursor:pointer;opacity:.55}
+.cxoldepth button:hover{opacity:1;background:color-mix(in srgb,var(--fg) 8%,transparent)}.cxoldepth button.on{opacity:1;font-weight:700;background:color-mix(in srgb,var(--fg) 12%,transparent)}
+.cxolrow[draggable=true]{cursor:grab}.cxolrow.dropb{box-shadow:inset 0 2px 0 var(--accent)}
+.cxed.read .rdmk{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:4px;border-radius:2px;background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.cxrow2{display:flex;gap:2px}.cxrow2 .cxsk{display:flex;align-items:center;justify-content:center}.cxic{display:block}.cxrow2 .cxsk{flex:1;min-width:30px}
+.cxribbon{gap:6px}.cxrow2 .cxmarks{font-size:13px}.cxreadbtn{min-width:52px;padding:0 6px}
+/* Doc / Card / Check sit stacked at the right end of the ribbon; their menus open leftward and never run off the screen */
+.cxmenus{margin-left:auto;gap:1px}.cxmenus .cxmenu>summary{padding:1px 8px}
+.cxmenus .cxmenuin{left:auto;right:0;max-height:calc(calc(100vh / var(--z,1)) - 130px);overflow:auto}
+.cxmega>.cxmenuin{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:0 4px;min-width:0;width:min(780px,calc(calc(100vw / var(--z,1)) - 40px));padding:8px 4px}
+.cxmcol{display:flex;flex-direction:column;min-width:0}.cxmcol+.cxmcol{border-left:1px solid color-mix(in srgb,var(--fg) 12%,transparent)}
+.cxmh{font:600 11px var(--sans,inherit);text-transform:uppercase;letter-spacing:.05em;opacity:.55;padding:4px 14px 6px}
+.cxmega .cxmenuin button{padding:6px 14px}
+@media (max-width:820px){.cxmega>.cxmenuin{grid-template-columns:1fr;width:min(320px,calc(calc(100vw / var(--z,1)) - 20px))}.cxmcol+.cxmcol{border-left:0;border-top:1px solid color-mix(in srgb,var(--fg) 12%,transparent)}}
+
+/* Live shared Docs (livedoc.js): teammates' cursors, comment bubbles, who's here */
+.ldlayer{position:absolute;inset:0;pointer-events:none;z-index:3}
+.ldcar{position:absolute;width:2px;background:var(--c);margin-left:-1px;border-radius:1px}
+.ldcar b{position:absolute;bottom:100%;left:-1px;background:var(--c);color:#fff;font:600 10px/1.5 var(--sans,system-ui);padding:0 5px;border-radius:4px 4px 4px 0;white-space:nowrap;opacity:.92}
+.ldsel{position:absolute;opacity:.18;border-radius:2px}
+.ldbub{position:absolute;right:6px;pointer-events:auto;display:flex;align-items:center;gap:2px;border:0;background:var(--accent,#2f6fed);color:#fff;border-radius:999px;padding:2px 7px 2px 5px;font:600 11px var(--sans,system-ui);cursor:pointer;transform:translateY(2px)}
+.ldbub .ic{width:12px;height:12px;stroke:currentColor;fill:none}
+.ldwho{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted,#777);margin-right:10px}
+.lddot{width:7px;height:7px;border-radius:50%;background:#30a46c;box-shadow:0 0 0 3px rgba(48,164,108,.18)}
+.lddot.off{background:var(--muted,#999);box-shadow:none}
+.ldav{width:18px;height:18px;border-radius:50%;background:var(--c);color:#fff;display:inline-grid;place-items:center;font:600 10px var(--sans,system-ui);margin-left:-3px;border:2px solid var(--bg,#fff)}
+.ldthread{display:flex;flex-direction:column;gap:10px;margin:6px 0 14px}
+.ldcm{border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 11px}
+.ldcm>div{display:flex;gap:8px;align-items:baseline}
+.ldcm>div .link{margin-left:auto;font-size:12px}
+.ldcm p{margin:4px 0 0;white-space:pre-wrap}
+.cxfontsel{height:30px;max-width:132px;font-size:12.5px;padding:0 6px;border:1px solid var(--line,#ccc);border-radius:6px;background:var(--bg);align-self:center}
+.cxhlbtn.on{background:color-mix(in srgb,var(--hl,#00ffff) 45%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#000 30%,transparent)}
+.cxed.pen{cursor:text}
+/* a tighter ribbon so Doc / Card / Check fit on the same row at the right on a laptop screen */
+.cxribbon{gap:4px;padding:6px 8px}.cxfontsel{max-width:100px}.cxreadbtn{min-width:44px}
+/* one band: nothing wraps; Doc / Card / Check / More sit in two rows of two at the right */
+#v-cut .cxribbon{flex-wrap:nowrap}
+#v-cut .cxribbon>*{flex-shrink:0}
+.cxmenus{display:grid;grid-template-columns:auto auto;gap:2px 3px;align-content:center}
+.cxmorein{flex-direction:row!important;flex-wrap:wrap;gap:6px;padding:8px!important;width:max-content;max-width:min(560px,calc(calc(100vw / var(--z,1)) - 40px))}
+.cxmorein>*{flex-shrink:0}
+.cxmenuin.cxmorein button{display:inline-flex;justify-content:center;align-items:center;gap:4px;border:1px solid color-mix(in srgb,var(--fg) 15%,transparent);border-radius:4px;background:var(--bg);padding:3px 8px;font:12px var(--sans,inherit)}
+.cxmenuin.cxmorein .cxmenuin button{border:0;justify-content:space-between}

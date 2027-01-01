@@ -5,7 +5,7 @@
 // export everything back out as a Word file in the same layout. Plain counting in the app: no AI, no account.
 VIEWS.push('rfds');
 ICONS.rfd = '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8 18h8"/>';
-const ru = ui.rfds = ui.rfds || { tourn: '', side: '', res: '', q: '', word: '', mode: 'words', tab: 'rounds' };
+const ru = ui.rfds = ui.rfds || { tourn: '', side: '', res: '', q: '', word: '', mode: 'words', tab: 'profile' };
 const rfds = () => (S.rfds = S.rfds || []);
 const rfdSide = s => s === 'aff' ? 'Aff' : s === 'neg' ? 'Neg' : '';
 const rfdClean = s => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
@@ -80,6 +80,8 @@ function rfdGroups(list, oldestFirst) {
   return [...G.entries()].map(([name, rs]) => ({ name, rs: rs.sort((a, b) => (a.date || '').localeCompare(b.date || '') || rfdOrder(a) - rfdOrder(b) || (a.created || 0) - (b.created || 0)) }))
     .sort((a, b) => (last(b.rs).localeCompare(last(a.rs)) || first(b.rs) - first(a.rs)) * (oldestFirst ? -1 : 1));
 }
+// The heading with the opponent as a link to their team profile when the name looks like a team code
+const rfdHeadHTML = r => { const h = esc(rfdHead(r)), o = 'vs ' + esc(r.opp || ''); return r.opp && typeof teamLink === 'function' && sctLooksTeam(r.opp) && h.includes(o) ? h.replace(o, 'vs ' + teamLink(r.opp)) : h; };
 const rfdHead = r => [r.round, /^bye$/i.test(r.opp || '') ? 'Bye' : [rfdSide(r.side), r.opp ? 'vs ' + r.opp : ''].filter(Boolean).join(' '), r.date && !r.round ? r.date.slice(5).split('-').map(Number).join('/') : ''].filter(Boolean).join('---') || 'Round';
 const rfdRes = r => r.result === 'W' ? '<span class="rfdres w">W</span>' : r.result === 'L' ? '<span class="rfdres l">L</span>' : '<span class="rfdres">–</span>';
 function rfdMark(text) {
@@ -95,10 +97,10 @@ function renderRfds() {
   const base = rfdFiltered(true), list = ru.word ? base.filter(r => rfdHas(r, ru.word)) : base;
   const W = base.filter(r => r.result === 'W'), L = base.filter(r => r.result === 'L');
   const rec = (side) => { const a = base.filter(r => r.side === side); return `${a.filter(r => r.result === 'W').length}–${a.filter(r => r.result === 'L').length}`; };
-  v.innerHTML = `<header class="vh"><div><div class="lbl">Reasons for decision</div><h1>RFDs</h1></div>
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Your team, reasons for decision, season stats and opponents</div><h1>Team profile</h1></div>
       <div class="row">${all.length ? '<button class="btn" data-rf="export">Export .docx</button>' : ''}<button class="btn" data-rf="import">Import a doc</button><button class="btn solid" data-rf="new">Log an RFD</button></div></header>
-    ${seg('rftab', [['rounds', 'Rounds'], ['stats', 'Season stats'], ...(typeof oppListHTML === 'function' ? [['opps', 'Opponents']] : [])], ru.tab === 'stats' || ru.tab === 'opps' ? ru.tab : 'rounds')}
-    ${ru.tab === 'stats' && typeof stHTML === 'function' ? `<div class="rfdpane">${stHTML()}</div>` : ru.tab === 'opps' && typeof oppListHTML === 'function' ? `<div class="rfdpane">${oppListHTML()}</div>` : !all.length ? `<div class="emptyx"><b>No RFDs yet.</b><span>After each round, write down what the judge said and who they voted for. Once you have a few, this page shows the reasons that keep coming up when you win and when you lose. Already keep a feedback doc? Import it: each tournament heading and round heading comes across.</span>
+    ${seg('rftab', [['profile', 'Profile'], ['rounds', 'RFDs'], ['stats', 'Season stats'], ...(typeof oppListHTML === 'function' ? [['opps', 'Opponents']] : [])], ru.tab)}
+    ${ru.tab === 'profile' && typeof mtHTML === 'function' ? `<div class="rfdpane"><section class="hometeam" aria-label="My team">${mtHTML()}</section></div>` : ru.tab === 'stats' && typeof stHTML === 'function' ? `<div class="rfdpane">${stHTML()}</div>` : ru.tab === 'opps' && typeof oppListHTML === 'function' ? `<div class="rfdpane">${oppListHTML()}</div>` : !all.length ? `<div class="emptyx"><b>No RFDs yet.</b><span>After each round, write down what the judge said and who they voted for. Once you have a few, this page shows the reasons that keep coming up when you win and when you lose. Already keep a feedback doc? Import it: each tournament heading and round heading comes across.</span>
       <div class="actions"><button class="btn solid" data-rf="new">Log an RFD</button><button class="btn" data-rf="import">Import a doc</button></div></div>` : `
     <div class="tnhead">
       <div class="tnstat"><b>${base.length}</b><span>rounds</span></div>
@@ -120,7 +122,7 @@ function renderRfds() {
     ${ru.word ? `<div class="rfdword">Rounds that mention <b>${esc(ru.word)}</b> (${list.length}) <button class="link" data-rf="clearword">Show every round</button></div>` : ''}
     <div class="rfdlist">${rfdGroups(list).map(g => `<section class="rfdgrp"><div class="rfdgh"><b>${esc(g.name || 'No tournament')}</b><span class="lbl">${g.rs.filter(r => r.result === 'W').length}–${g.rs.filter(r => r.result === 'L').length}</span></div>
       ${g.rs.map(r => `<article class="rfdrow ${r.result === 'W' ? 'w' : r.result === 'L' ? 'l' : ''}" data-rfid="${r.id}" tabindex="0" role="button" aria-label="Edit ${esc(rfdHead(r))}">
-        ${rfdRes(r)}<div class="rfdmain"><div class="rfdtitle"><b>${esc(rfdHead(r))}</b>${r.judge ? `<span class="lbl">${typeof jdLinks === 'function' ? jdLinks(r.judge) : esc(r.judge)}</span>` : ''}${r.date ? `<span class="lbl">${esc(r.date)}</span>` : ''}${typeof teamWho === 'function' ? teamWho(r) : ''}</div>
+        ${rfdRes(r)}<div class="rfdmain"><div class="rfdtitle"><b>${rfdHeadHTML(r)}</b>${r.judge ? `<span class="lbl">${typeof jdLinks === 'function' ? jdLinks(r.judge) : esc(r.judge)}</span>` : ''}${r.date ? `<span class="lbl">${esc(r.date)}</span>` : ''}${typeof teamWho === 'function' ? teamWho(r) : ''}</div>
         <div class="rfdtext">${rfdMark(rfdBody(r).trim()) || '<span class="lbl">No reasons written down.</span>'}</div></div></article>`).join('')}</section>`).join('') || '<p class="lbl">No rounds match.</p>'}</div>`}`;
 }
 function rfdCol(name, cls, list) {
@@ -154,7 +156,7 @@ function rfdEdit(r, pre) { // pre: a new RFD already filled in (from a judge pro
         <div><span class="lbl">Result</span>${seg('rfdres', [['W', 'Won'], ['L', 'Lost'], ['', 'Not set']], x.result || '')}</div></div>
       <p class="note" id="rfAuto" hidden></p>
       <label><span class="lbl">Reasons for decision</span><textarea name="rfd" rows="12" placeholder="Voted neg on the CP: the 2AR dropped the net benefit…&#10;- 1AR needed more time on condo&#10;- clearer on analytics">${esc(x.rfd)}</textarea></label>
-      <div class="actions"><button class="btn solid">${isNew ? 'Save' : 'Save changes'}</button>${isNew ? '' : '<button type="button" class="btn" data-rfdel>Delete</button>'}</div></form>`, 'rfd');
+      <div class="actions"><button class="btn solid">${isNew ? 'Save' : 'Save changes'}</button>${isNew ? '' : '<button type="button" class="btn danger" data-rfdel>Delete</button>'}</div></form>`, 'rfd');
   const f = $('#rfForm');
   (isNew ? (x.tourn ? f.round : f.tourn) : f.rfd).focus();
   const auto = () => { // fill side, opponent, judge and result from the Tournaments page when it has this round

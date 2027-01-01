@@ -81,13 +81,6 @@ function expandInBox(el, after) {
   document.execCommand('insertText', false, mac.text + (after || ''));
   return true;
 }
-function expandInBar(inp, after) {
-  const at = inp.selectionStart; if (at !== inp.selectionEnd) return false;
-  const m = inp.value.slice(0, at).match(/(^|\s)(\S+)$/), mac = m && macroFor(m[2]); if (!mac) return false;
-  inp.setRangeText(mac.text + (after || ''), at - m[2].length, at, 'end');
-  inp.dispatchEvent(new Event('input', { bubbles: true }));
-  return true;
-}
 // Everything about using the flow, in one page (it used to run along the bottom of the flow).
 function openFlowHelp() {
   const k = t => `<kbd>${t}</kbd>`;
@@ -103,7 +96,8 @@ function openFlowHelp() {
       [k('Delete'), 'Clears the selected boxes.'],
     ])}
     ${sec('Answering arguments', [
-      [k(MOD + 'Enter'), 'Another response to the same argument: type it on the line below. The responses get a tinted block and, with Number on, the letters 1a, 1b, 1c.'],
+      [fkey('group'), 'Several responses to one argument: type one, press this, type the next. Or select boxes already written and press it. They are bracketed together and, with Number on, lettered 1a, 1b, 1c. Enter never groups.'],
+      [k(MOD + 'Enter'), 'Adds an empty line below.'],
       [k(MOD + '⇧Enter'), 'Adds an empty line above.'],
       [k(MOD + '⇧Delete'), 'Deletes the line.'],
       ['Number', 'In the toolbar: numbers each argument 1, 2, 3.'],
@@ -128,7 +122,7 @@ function openFlowHelp() {
       [k(fkey('space5')), 'Add 5 empty lines below.'],
       [k(fkey('newsheet')), 'Add a sheet (pick the kind, then Enter).'],
       [k(fkey('drop')), 'Mark it dropped (press again to undo).'],
-      ['Dropped list', 'An argument counts as dropped when the other team’s next speech is over and nothing sits beside it. The list beside the flow shows them; use Dropped or Answered there to override. » folds the list away.'],
+      ['Dropped list', 'An argument counts as dropped when the other team’s next speech is over and nothing sits beside it (in the 1AC, only impacts). The list beside the flow shows them; use Dropped or Answered there to override. » folds the list away.'],
     ])}
     ${sec('Speech docs', [
       [k(fkey('speech')), 'Sends the selected boxes to your CardMirror speech doc: the sheet name as the heading and the boxes as analytics under it.'],
@@ -237,16 +231,24 @@ function answerCols(f, c) {
   while (i < cols.length && cols[i][1] !== side) out.push(i++);
   return out;
 }
+// In the first speech only an impact nobody answered counts as dropped. It's an impact if it says so (or names one:
+// war, extinction, death…) or sits under an "Impact" or "Harms" header box. Dropped (⌘D) still marks anything.
+const IMPACT = /\b(impacts?|harms?|mpx|extinction|existential|war(s|fare)?|nuclear|nukes?|deaths?|die[sd]?|dying|kill(s|ed|ing)?|famine|starvation|pandemics?|genocide|violence|suffering|poverty|recession|depression|collapse|catastroph\w*|cris[ie]s|disasters?|loss(es)?)\b/i;
+function isImpact(sh, r, c) {
+  if (IMPACT.test(cellText(sh, r, c))) return true;
+  for (let x = r - 1; x >= 0; x--) if (sh.head[cellKey(x, c)]) return IMPACT.test(cellText(sh, x, c));
+  return false;
+}
 function sheetDrops(f, sh, given = givenCols(f)) {
   normSheet(sh);
   const vis = visCols(f, sh), res = {}, maxR = sheetRows(sh);
   for (const c of vis) {
     const ans = answerCols(f, c).filter(x => vis.includes(x));
     for (let r = 0; r < maxR; r++) {
-      if (!cellText(sh, r, c).trim()) continue;
       const k = cellKey(r, c), mark = sh.marks[k];
+      if (!cellText(sh, r, c).trim() || sh.head[k]) continue; // a header box isn’t an argument
       if (mark === 'drop') { res[k] = 'drop'; continue; }
-      if (mark === 'ok' || !ans.length || !ans.some(a => given.has(a))) continue;
+      if (mark === 'ok' || !ans.length || !ans.some(a => given.has(a)) || (c === 0 && !isImpact(sh, r, c))) continue;
       // this argument's rows: down to the next row that starts something new in this column or an earlier one
       let end = r + 1;
       while (end < maxR && !vis.filter(x => x <= c).some(x => cellText(sh, end, x).trim())) end++;
@@ -282,23 +284,22 @@ function renderFlow() {
   if (f) ui.flowId = f.id;
   const hadFocus = el.contains(document.activeElement) && document.activeElement.id === 'gridScroll';
   if (!f) {
-    el.innerHTML = `<header class="vh"><div><div class="lbl">Flow</div><h1>Flow</h1></div></header>
+    el.innerHTML = `<header class="vh"><div><div class="lbl">Flow rounds with speech and prep timers, alone or with your partner</div><h1>Flow</h1></div></header>
       <div class="emptyx"><span class="emptyic">${ic('flow')}</span><b>Flow your first round.</b><span>Every speech gets a column; Podium times speeches and prep and catches dropped arguments.</span>
-      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner’s flow</button><button class="btn" data-fa="upload">Flow a doc</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div></div>`;
+      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner’s flow</button><button class="btn" data-fa="upload">Flow a doc</button><button class="btn" data-fa="importxl">Import Excel flows</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div></div>`;
     return;
   }
   const F = fmt(f), sh = curSheet(f);
   setTimeout(() => typeof paintShare === 'function' && paintShare());
   if (ui.fselSheet !== sh.id) { ui.fsel = { ar: 0, ac: 0, br: 0, bc: 0 }; ui.fselSheet = sh.id; }
   el.innerHTML = `
-    <div class="ftop">
+    <div class="fbartop"><div class="ftop">
       <label class="sr" for="flowSel">Round</label>
-      <select id="flowSel">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
-      <button class="btn" data-fa="new" title="Start a new round">${ic('plus')} Round</button>
-      <span class="lbl fevent">${esc(F.name.split(' (')[0])}</span>
+      <select id="flowSel" title="${esc(F.name)}">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
+      <button class="btn" data-fa="new" title="Start a new round" aria-label="New round">${ic('plus')}<span class="nw"> Round</span></button>
       <span class="grow"></span>
-      <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')} Share<span class="shstat"></span></button>
-      <button class="btn solid" data-fa="dropbox" title="Save this round to your Dropbox folder">${ic('cloud')} Save</button>
+      <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')}<span class="pw"> Share</span><span class="shstat"></span></button>
+      <button class="btn" data-fa="dropbox" title="Save this round to your Flows folder (Documents › Podium › Flows, or the folder you chose)">${ic('cloud')}<span class="pw"> Save</span></button>
       <details class="fmenu"><summary class="btn" title="Round details, Flow a doc, download, manage and settings">More ▾</summary>
         <div class="fmenul" role="menu">
           <button role="menuitem" data-fa="details">Round details…</button>
@@ -307,15 +308,18 @@ function renderFlow() {
           <button role="menuitem" data-fa="sample">Open a sample round</button>
           <button role="menuitem" data-fa="beside">Show another sheet beside this one…</button>
           <button role="menuitem" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">Flow a doc…</button>
+          <button role="menuitem" data-fa="importxl" title="Bring in old rounds you flowed in Excel: one file per round, each tab a sheet">Import Excel flows…</button>
           <button role="menuitem" data-fa="xlsx">Download .xlsx</button>
+          <button role="menuitem" data-fa="savefolder">Where flows save…</button>
           <button role="menuitem" data-fa="manage" title="Delete rounds and tournaments">Manage rounds…</button>
+          <button role="menuitem" data-fa="live" title="Judges and spectators watch this flow live in a browser, no app needed">Live link…</button>
+          <button role="menuitem" data-fa="clearflow" title="Empty every box in this round, keeping its sheets">Clear flow…</button>
           <hr>
           <button role="menuitem" data-fa="fsettings">${ic('settings')} Flow settings…</button>
         </div></details>
     </div>
-    <div class="speechbar${S.settings.flowSpShut ? ' spshut' : ''}" role="group" aria-label="Speech timer">
-      <button class="sptog" data-fa="sptog" aria-expanded="${S.settings.flowSpShut ? 'false' : 'true'}" title="${S.settings.flowSpShut ? 'Show every speech' : 'Show only the current speech'}">${S.settings.flowSpShut ? '▸' : '▾'}</button>
-      <div class="spchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === (f.cur || 0) ? 'on' : i < (f.cur || 0) ? 'done' : ''}" data-sp="${i}" role="listitem" aria-current="${i === (f.cur || 0) ? 'step' : 'false'}" title="${esc(n)} · ${m} min">${esc(n.replace('CX of ', 'CX '))}</button>`).join('')}<button class="spc end ${(f.cur || 0) >= F.speeches.length ? 'on' : ''}" data-sp="${F.speeches.length}" role="listitem" title="After the last speech: shows what the last rebuttal dropped">Round over</button></div>
+    <div class="speechbar spshut" role="group" aria-label="Speech timer">
+      <div class="spchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === (f.cur || 0) ? 'on' : i < (f.cur || 0) ? 'done' : ''}" data-sp="${i}" role="listitem" aria-current="${i === (f.cur || 0) ? 'step' : 'false'}" title="${esc(n)} · ${m} min${i === (f.cur || 0) ? ' · click to jump to another speech' : ''}">${k === 'cx' && n.startsWith('CX of ') ? 'CX' : esc(n)}</button>`).join('')}<button class="spc end ${(f.cur || 0) >= F.speeches.length ? 'on' : ''}" data-sp="${F.speeches.length}" role="listitem" title="After the last speech: shows what the last rebuttal dropped">Round over</button></div>
       <div class="ftimer">
         <div class="fclock" id="fClock" aria-live="off">${mmss(ftLeft(f))}</div>
         <div class="flbl" id="fClockLbl">${esc(ftLabel(f))}</div>
@@ -330,10 +334,10 @@ function renderFlow() {
         <button class="btn" data-fa="popout" title="Open the timer in its own small window that stays on top">${ic('ext')}<span class="pw"> Pop out timer</span></button>
       </div>
       <div class="sr" id="fAnnounce" aria-live="assertive"></div>
-    </div>
+    </div></div>
     ${(() => { const sp = F.speeches[f.cur || 0]; if (!S.settings.flowCx || !sp || sp[2] !== 'cx') return ''; f.cx = f.cx || {};
       return `<div class="cxnotes"><label class="lbl" for="cxBox">${esc(sp[0])}: questions and answers</label><textarea id="cxBox" data-cx="${esc(sp[0])}" rows="3" placeholder="Q: Why does the plan solve? A: …">${esc(f.cx[sp[0]] || '')}</textarea></div>`; })()}
-    <div class="sheettabs" role="tablist" aria-label="Sheets">
+    <div class="fhead"><div class="sheettabs" role="tablist" aria-label="Sheets">
       ${(() => { ui._given = givenCols(f); return ''; })()}${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" draggable="true" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Drag to move. Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}${sheetStrip(f, s)}${f.share && f.split && s.by ? `<span class="sby" title="Flowed by ${esc(s.by)}">${esc(s.by.slice(0, 12))}</span>` : ''}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
       <button class="stab stabadd" data-quicksheet title="New sheet: one click, then type its name. Or double-click the empty space here, or right-click a tab" aria-label="New sheet">+</button>
       <details class="fmenu addmenu"><summary class="link" title="Add a sheet, or change this one">+ Sheet ▾</summary>
@@ -343,22 +347,23 @@ function renderFlow() {
       <button class="tb" data-ft="undo" title="Undo (${MOD}Z)" aria-label="Undo">${ic('undo')}</button>
       <button class="tb" data-ft="redo" title="Redo (${MOD}⇧Z)" aria-label="Redo">${ic('redo')}</button>
       <span class="tsep"></span>
-      <button class="tb star" data-ft="star" title="Star — your key arguments (${MOD}⇧8)">${ic('star')}<span>Star</span></button>
-      <button class="tb drop" data-ft="drop" title="Mark dropped (${MOD}D)">${ic('drop')}<span>Dropped</span></button>
-      <button class="tb ok" data-ft="ok" title="Mark answered — not dropped">${ic('okk')}<span>Answered</span></button>
-      <button class="tb ext" data-ft="ext" title="Mark extended (${MOD}E)">${ic('ext')}<span>Extend</span></button>
-      <button class="tb" data-ft="clearmarks" title="Clear star, dropped and extended marks">${ic('eraser')}<span>Clear marks</span></button>
-      <button class="tb ${S.settings.flowNumber ? 'on' : ''}" data-ft="number" aria-pressed="${!!S.settings.flowNumber}" title="Number each argument 1, 2, 3 and letter responses to the same argument 1a, 1b"><span class="tbnum" aria-hidden="true">1a</span><span>Number</span></button>
-      <button class="tb" data-ft="macros" title="Your shortcuts: type one and press space, or ${ALT}1–9"><span class="tbnum" aria-hidden="true">${ALT.replace('+', '')}1</span><span>Macros</span></button>
-      <button class="tb" data-ft="help" title="How to flow: every key and trick"><span class="tbnum" aria-hidden="true">?</span><span>How to</span></button>
+      <button class="tb star" data-ft="star" aria-label="Star" title="Star — your key arguments (${MOD}⇧8)">${ic('star')}</button>
+      <button class="tb drop" data-ft="drop" aria-label="Dropped" title="Mark dropped (${MOD}D)">${ic('drop')}</button>
+      <button class="tb ok" data-ft="ok" aria-label="Answered" title="Mark answered — not dropped">${ic('okk')}</button>
+      <button class="tb ext" data-ft="ext" aria-label="Extend" title="Mark extended (${MOD}E)">${ic('ext')}</button>
+      <button class="tb" data-ft="clearmarks" aria-label="Clear marks" title="Clear star, dropped and extended marks">${ic('eraser')}</button>
+      <button class="tb ${S.settings.flowNumber ? 'on' : ''}" data-ft="number" aria-label="Number arguments" aria-pressed="${!!S.settings.flowNumber}" title="Number each argument 1, 2, 3 and letter responses to the same argument 1a, 1b"><span class="tbnum" aria-hidden="true">1a</span></button>
+      <button class="tb" data-ft="macros" aria-label="Macros" title="Your shortcuts: type one and press space, or ${ALT}1–9"><span class="tbnum" aria-hidden="true">${ALT.replace('+', '')}1</span></button>
+      <button class="tb" data-ft="help" aria-label="How to flow" title="How to flow: every key and trick"><span class="tbnum" aria-hidden="true">?</span></button>
       <span class="tsep"></span>
       <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
       <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
       <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
-      <button class="tb" data-ft="resetsize" title="Put every column of this sheet back to its original width"><span class="tbnum" aria-hidden="true">↔</span><span>Reset size</span></button>
+      <button class="tb" data-ft="resetsize" aria-label="Reset column sizes" title="Put every column of this sheet back to its original width"><span class="tbnum" aria-hidden="true">↔</span><span>Reset size</span></button>
+      <span class="tsep"></span>
+      <button class="tb" data-fa="upload" title="Flow a speech doc (.docx): each position gets its own sheet. You can also drag the file onto the flow">${ic('flow')}<span>Flow a doc</span></button>
       <span class="fref" id="fRef" title="Arguments in this speech: boxes with something written in them"></span>
-    </div>
-    <div class="fbar"><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
+    </div></div>
     <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
       <div class="gridscroll" id="gridScroll" tabindex="0" aria-label="${esc(sh.name)} flow. Arrow keys move, type to write, Enter to edit.">${gridHtml(f, sh)}</div>
       ${besideHtml()}
@@ -368,25 +373,20 @@ function renderFlow() {
   if (hadFocus) $('#gridScroll').focus({ preventScroll: true });
 }
 
-// Several responses to one argument: a run of filled boxes in one column whose later lines have nothing to
-// their left. They get a bracket down their left edge and numbers 1, 2, 3, so they read as one set of answers.
-// The first visible column holds the arguments themselves, so it's never grouped.
+// Several responses to one argument (⌘/Ctrl+Enter or Answer this argument) sitting on lines in a row get a
+// bracket down their left edge. Only linked boxes group: writing line after line never does.
 function cellGroups(f, sh) {
   const vis = visCols(f, sh), rows = sheetRows(sh), out = {};
-  for (let vc = 1; vc < vis.length; vc++) {
-    const c = vis[vc], left = vis.slice(0, vc);
-    let run = [];
-    const close = () => { if (run.length > 1) run.forEach((r, i) => { out[cellKey(r, c)] = { n: i + 1, pos: i === 0 ? 'top' : i === run.length - 1 ? 'end' : 'mid' }; }); run = []; };
+  for (const c of vis) {
+    let run = [], src = null;
     for (let r = 0; r <= rows; r++) {
-      const filled = r < rows && !!cellText(sh, r, c).trim();
-      if (!filled) { close(); continue; }
-      if (run.length && left.some(x => cellText(sh, r, x).trim())) close(); // the next argument starts here
-      run.push(r);
+      const v = r < rows && cellText(sh, r, c).trim() && sh.ans && sh.ans[cellKey(r, c)], s = v ? r - ansUp(v) : null;
+      if (s !== src) { if (run.length > 1) run.forEach((x, i) => { out[cellKey(x, c)] = { n: i + 1, pos: i === 0 ? 'top' : i === run.length - 1 ? 'end' : 'mid' }; }); run = []; src = s; }
+      if (s !== null) run.push(r);
     }
   }
   return out;
 }
-function groupAttrs(g) { return g ? ` data-gn="${g.n}"` : ''; }
 // Number arguments (Flow settings or the 1a button): in each column, every argument gets 1, 2, 3 in order.
 // Several responses to one argument share its number, lettered 1a, 1b, 1c. Bold header boxes aren't counted.
 function cellNumbers(f, sh, groups) {
@@ -409,14 +409,8 @@ function cellNumbers(f, sh, groups) {
 const ansUp = v => Math.max(0, (+v || 1) - 1);
 // the lines in column c that answer the argument on line sr
 function ansReplies(sh, sr, c) { const out = []; if (!sh.ans) return out; for (let r = sr; r < sr + 120; r++) { const v = sh.ans[cellKey(r, c)]; if (v && r - ansUp(v) === sr) out.push(r); } return out; }
-function ansBadge(sh, k) {
-  const v = sh.ans && sh.ans[k]; if (!v) return '';
-  const [r, c] = k.split(':').map(Number), sr = r - ansUp(v), reps = ansReplies(sh, sr, c), i = reps.indexOf(r);
-  const f = curFlow(), vis = f ? visCols(f, sh) : [], vi = vis.indexOf(c), src = vi > 0 ? (sh.cells[cellKey(sr, vis[vi - 1])] || '').split('\n')[0].trim().slice(0, 80) : '';
-  return reps.length > 1 ? `<b class="bans" title="Response ${i + 1} of ${reps.length} to: ${esc(src)}">↩ ${i + 1}</b>` : `<b class="bans" title="Answers: ${esc(src)}">↩ AT</b>`;
-}
 function cellBadges(sh, k, drops) {
-  return ansBadge(sh, k) + (sh.star[k] ? '<b class="bstar" aria-label="starred">★</b>' : '') + (drops[k] ? '<b class="bdrop">Dropped</b>' : '') + (sh.ext[k] ? '<b class="bext">Extended →</b>' : '');
+  return (sh.star[k] ? '<b class="bstar" aria-label="starred">★</b>' : '') + (drops[k] ? '<b class="bdrop">Dropped</b>' : '') + (sh.ext[k] ? '<b class="bext">Extended →</b>' : '');
 }
 function gridHtml(f, sh) {
   const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh), groups = cellGroups(f, sh), nums = cellNumbers(f, sh, groups);
@@ -428,7 +422,7 @@ function gridHtml(f, sh) {
     h += `<tr><th class="rn" data-vr="${r}">${r + 1}</th>` + vis.map((c, vc) => {
       const k = cellKey(r, c), t = cellText(sh, r, c);
       const cls = ['fcell', F.cols[c][1] === 'A' ? 'aff' : 'neg', drops[k] ? 'drop' : '', sh.star[k] ? 'star' : '', sh.ext[k] ? 'ext' : '', sh.head[k] ? 'hd' : '', groups[k] ? 'grp g-' + groups[k].pos : '', nums[k] ? 'num' : ''].join(' ');
-      return `<td class="${cls}" data-r="${r}" data-vc="${vc}" role="gridcell"${groupAttrs(groups[k])}${nums[k] ? ` data-num="${nums[k]}"` : ''}><div class="bd">${cellBadges(sh, k, drops)}</div><div class="ct">${esc(t)}</div></td>`;
+      return `<td class="${cls}" data-r="${r}" data-vc="${vc}" role="gridcell"><div class="bd">${cellBadges(sh, k, drops)}</div><div class="ct"${nums[k] ? ` data-num="${nums[k]}"` : ''}>${esc(t)}</div></td>`;
     }).join('') + '</tr>';
   }
   return h + `</tbody></table><div id="fsel" class="fsel" aria-hidden="true"><i class="fe t"></i><i class="fe r"></i><i class="fe b"></i><i class="fe l"></i></div><div id="fghost" class="fghost" hidden></div>`;
@@ -465,12 +459,12 @@ function insertBlock(g) {
   const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r, vc } = ui.blk || {};
   if (!g || vc == null || vc >= vis.length - 1) return toast('There’s no next speech to answer in');
   if (sheetLocked(f, sh)) return;
-  const c = vis[vc + 1], lines = [g.name, ...g.tags];
+  const c = vis[vc + 1], lines = S.settings.flowHeads === false && g.tags.length ? g.tags : [g.name, ...g.tags];
   pushUndo(sh);
   lines.forEach((t, i) => {
     const row = r + i;
     if (i > 0 && vis.some(x => cellText(sh, row, x).trim())) insertRows(sh, row, 1);
-    sh.cells[cellKey(row, c)] = t; if (i === 0) sh.head[cellKey(row, c)] = 1; sh.ans[cellKey(row, c)] = i === 0 ? 1 : sh.ans[cellKey(row, c)];
+    sh.cells[cellKey(row, c)] = t; if (i === 0 && S.settings.flowHeads !== false) sh.head[cellKey(row, c)] = 1; sh.ans[cellKey(row, c)] = i === 0 ? 1 : sh.ans[cellKey(row, c)];
   });
   if (!sh.ans[cellKey(r, c)]) sh.ans[cellKey(r, c)] = 1;
   flowEdited(); closeDrawer(); rerenderGrid(); select(r, vc + 1); toast(`Put in ${g.name} (${g.tags.length} ${g.tags.length === 1 ? 'card' : 'cards'})`);
@@ -558,11 +552,11 @@ function openRoundSummary(f) {
     <div class="lbl h">★ Starred (${stars.length})</div>${li(stars)}
     ${Object.entries(f.cx || {}).filter(([, v]) => v.trim()).map(([k, v]) => `<div class="lbl h">${esc(k)}</div><p class="note" style="white-space:pre-wrap">${esc(v)}</p>`).join('')}
     <div class="actions"><button class="btn solid" id="rsRfd">${typeof rcFind === 'function' && rcFind(f) ? 'Open the round’s RFD' : 'Log the decision on RFDs…'}</button><button class="btn" id="rsPrint">Print or save as PDF</button></div>
-    <p class="note">${typeof rcFind === 'function' && rcFind(f) ? 'This recap is saved on the RFDs page with the round, opponent, judge and your side. Add the result and what the judge said there, and download the flow, recap and RFD as one PDF.' : 'Log the decision writes the round, opponent and your side into a new RFD, so you only add the result and what the judge said.'}</p>`, 'roundsum');
+    <p class="note">${typeof rcFind === 'function' && rcFind(f) ? 'This recap is saved on Team profile with the round, opponent, judge and your side. Add the result and what the judge said there, and download the flow, recap and RFD as one PDF.' : 'Log the decision writes the round, opponent and your side into a new RFD, so you only add the result and what the judge said.'}</p>`, 'roundsum');
   $('#rsRfd').addEventListener('click', () => {
     if (typeof rfdEdit !== 'function') return toast('The RFDs page isn’t loaded');
     const have = typeof rcFind === 'function' && rcFind(f);
-    closeDrawer(); go('rfds');
+    closeDrawer(); ru.tab = 'rounds'; go('rfds');
     if (have) return rfdEdit(have);
     const side = f.side === 'A' ? 'aff' : f.side === 'N' ? 'neg' : '';
     const ft = (f.tourn && typeof tourns === 'function' && (tourns().find(t => t.id === f.tourn) || {}).name) || f.tournament || '';
@@ -623,7 +617,7 @@ function dropPanelHtml(f) {
     });
     Object.keys(sh.star).filter(k => (sh.cells[k] || '').trim()).sort(order).forEach(k => { const [r, c] = k.split(':').map(Number); stars.push({ sh, r, vc: vis.indexOf(c), c, t: cellText(sh, r, c) }); });
   }
-  const list = (items, cls) => items.length ? `<ul>${items.map(x => `<li><button class="dropitem ${cls}" data-go="${x.sh.id}:${x.r}:${x.vc}"><span class="lbl">${esc(x.sh.name)} · ${esc(F.cols[x.c][0])}</span>${esc(x.t.split('\n')[0].slice(0, 90))}</button></li>`).join('')}</ul>` : '<p class="note">Nothing yet.</p>';
+  const list = (items, cls) => items.length ? `<ul>${items.slice(0, 40).map(x => `<li><button class="dropitem ${cls}" data-go="${x.sh.id}:${x.r}:${x.vc}"><span class="lbl">${esc(x.sh.name)} · ${esc(F.cols[x.c][0])}</span>${esc(x.t.split('\n')[0].slice(0, 90))}</button></li>`).join('')}${items.length > 40 ? `<li class="note">and ${items.length - 40} more</li>` : ''}</ul>` : '<p class="note">Nothing yet.</p>';
   // Each list folds up when you click its heading, and the whole panel folds to a thin strip (») beside the flow.
   const shut = S.settings.flowPanelShut || {};
   if (S.settings.flowPanelMin) return `<button class="dpstrip" data-dpmin title="Show the starred and dropped list" aria-label="Show the starred and dropped list"><span>«</span><span class="dpv">★ ${stars.length}</span><span class="dpv">Dropped ${byN.length + byA.length}</span></button>`;
@@ -634,6 +628,9 @@ function dropPanelHtml(f) {
 `;
 }
 
+const setNum = (ct, n) => { if ((ct.getAttribute('data-num') || '') === (n || '')) return; if (n) ct.setAttribute('data-num', n); else ct.removeAttribute('data-num'); };
+// the side list, rewritten only when it changes: rewriting it on every key made typing stutter
+function paintPanel(f) { const p = $('#dropPanel'); if (!p) return; const h = dropPanelHtml(f); if (p._h !== h) { p.innerHTML = h; p._h = h; } }
 // refresh marks without rebuilding the grid (keeps an open edit where it is)
 let dropT;
 function refreshDrops(now) {
@@ -645,29 +642,37 @@ function refreshDrops(now) {
       const c = vis[+td.dataset.vc], k = cellKey(td.dataset.r, c);
       td.classList.toggle('drop', !!d[k]); td.classList.toggle('star', !!sh.star[k]); td.classList.toggle('ext', !!sh.ext[k]);
       const g = groups[k]; td.classList.toggle('grp', !!g); for (const pos of ['top', 'mid', 'end']) td.classList.toggle('g-' + pos, !!g && g.pos === pos);
-      if (g) td.setAttribute('data-gn', g.n); else td.removeAttribute('data-gn');
-      td.classList.toggle('num', !!nums[k]); if (nums[k]) td.setAttribute('data-num', nums[k]); else td.removeAttribute('data-num');
+      td.classList.toggle('num', !!nums[k]); setNum(td.lastElementChild, nums[k]);
       const bd = td.firstElementChild, html = cellBadges(sh, k, d); if (bd.innerHTML !== html) bd.innerHTML = html;
     });
-    const p = $('#dropPanel'); if (p) p.innerHTML = dropPanelHtml(f);
+    paintPanel(f);
   };
   if (now) run(); else dropT = setTimeout(run, 200);
 }
 
 /* ---------- selection ---------- */
-const tdAt = (r, vc) => $(`#v-flow td.fcell[data-r="${r}"][data-vc="${vc}"]`);
+const tdAt = (r, vc) => $('#v-flow .fgrid')?.tBodies[0].rows[r]?.cells[vc + 1]; // by position: a selector search of a long sheet on every key adds up
 function paintSel(scroll = true) {
   const g = $('#gridScroll'); if (!g) return;
   const { r0, r1, c0, c1 } = fRange(), s = fsel();
-  $$('#v-flow td.insel, #v-flow td.act, #v-flow th.hsel').forEach(x => x.classList.remove('insel', 'act', 'hsel'));
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = tdAt(r, c); if (td) td.classList.add('insel'); }
-  const a = tdAt(s.ar, s.ac); if (a) a.classList.add('act');
-  $$('#v-flow thead th[data-vc]').forEach(th => { if (+th.dataset.vc >= c0 && +th.dataset.vc <= c1) th.classList.add('hsel'); });
-  $$('#v-flow th.rn').forEach(th => { if (+th.dataset.vr >= r0 && +th.dataset.vr <= r1) th.classList.add('hsel'); });
+  // touch only what changes: taking every mark off and putting it back restyled the whole table on each arrow key
+  const sel = new Set(), heads = new Set();
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = tdAt(r, c); if (td) sel.add(td); }
+  $$('#v-flow thead th[data-vc]').forEach(th => { if (+th.dataset.vc >= c0 && +th.dataset.vc <= c1) heads.add(th); });
+  for (let r = r0; r <= r1; r++) { const th = tdAt(r, 0)?.parentElement.cells[0]; if (th) heads.add(th); }
+  const a = tdAt(s.ar, s.ac);
+  $$('#v-flow td.insel').forEach(x => { if (!sel.has(x)) x.classList.remove('insel'); });
+  $$('#v-flow td.act').forEach(x => { if (x !== a) x.classList.remove('act'); });
+  $$('#v-flow th.hsel').forEach(x => { if (!heads.has(x)) x.classList.remove('hsel'); });
+  sel.forEach(x => x.classList.add('insel')); heads.forEach(x => x.classList.add('hsel')); if (a) a.classList.add('act');
   placeBox($('#fsel'), r0, r1, c0, c1);
+  fselWatch?.observe(g.querySelector('.fgrid'));
   syncBar();
   if (scroll && a) scrollCell(a);
 }
+// The outline is placed by measuring the box, so place it again whenever the table's size changes (the window,
+// the sidebar folding, a font arriving). Without this it could hang over the line below.
+const fselWatch = window.ResizeObserver && new ResizeObserver(() => { const { r0, r1, c0, c1 } = fRange(); placeBox($('#fsel'), r0, r1, c0, c1); });
 function boxRect(r0, r1, c0, c1) {
   const A = tdAt(r0, c0), B = tdAt(r1, c1); if (!A || !B) return null;
   const t = A.closest('table');
@@ -689,21 +694,18 @@ function select(r, vc, extend) {
   if (extend) { s.br = r; s.bc = vc; } else { s.ar = s.br = r; s.ac = s.bc = vc; }
   paintSel();
 }
-function syncBar() {
-  const f = curFlow(), sh = curSheet(f), s = fsel(), inp = $('#fInput'); if (!inp) return;
+function syncBar() { // the argument counter
+  const f = curFlow(), sh = curSheet(f), s = fsel(); if (!$('#fRef')) return;
   const c = visCols(f, sh)[s.ac], { r0, r1, c0, c1 } = fRange();
   // argument counter: boxes with writing in this speech's column (empty lines don't count)
   const args = Object.keys(sh.cells).filter(k => +k.split(':')[1] === c && sh.cells[k].trim()).map(k => +k.split(':')[0]).sort((a, b) => a - b);
   const at = args.indexOf(s.ar), n = args.length;
   $('#fRef').textContent = `${fmt(f).cols[c][0]} · ` + (at > -1 ? `arg ${at + 1} of ${n}` : `${n} ${n === 1 ? 'argument' : 'arguments'}`) + (r1 > r0 || c1 > c0 ? `  (${(r1 - r0 + 1) * (c1 - c0 + 1)} boxes)` : '');
-  if (document.activeElement !== inp) inp.value = cellText(sh, s.ar, c);
-  growBar();
 }
-function growBar() { const inp = $('#fInput'); if (!inp) return; inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 90) + 'px'; }
 
 /* ---------- undo ---------- */
 const undoStacks = {}, redoStacks = {};
-function snap(sh) { return JSON.stringify({ cells: sh.cells, marks: sh.marks, star: sh.star, ext: sh.ext, head: sh.head, rows: sh.rows }); }
+function snap(sh) { return JSON.stringify({ cells: sh.cells, marks: sh.marks, star: sh.star, ext: sh.ext, head: sh.head, ans: sh.ans, rows: sh.rows }); }
 function pushUndo(sh) {
   const u = (undoStacks[sh.id] = undoStacks[sh.id] || []);
   const s = snap(sh); if (u[u.length - 1] !== s) u.push(s);
@@ -722,9 +724,28 @@ function undoRedo(redo) {
 /* ---------- editing ---------- */
 function rerenderGrid() {
   const f = curFlow(), sh = curSheet(f), g = $('#gridScroll'), sx = g.scrollLeft, sy = g.scrollTop;
-  g.innerHTML = gridHtml(f, sh); g.scrollLeft = sx; g.scrollTop = sy;
-  $('#dropPanel').innerHTML = dropPanelHtml(f);
+  patchGrid(g, gridHtml(f, sh)); g.scrollLeft = sx; g.scrollTop = sy;
+  paintPanel(f);
   paintSel(); if (!ui.fedit) g.focus({ preventScroll: true });
+}
+// Change only the boxes that differ. Rebuilding the whole table on every new line was what made Enter lag.
+function patchGrid(g, html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  const next = t.content.querySelector('table'), old = g.querySelector('table.fgrid'), sig = next.className + next.querySelector('colgroup').outerHTML + next.tHead.outerHTML;
+  if (!old || old._sig !== sig) { g.innerHTML = html; g.querySelector('table.fgrid')._sig = sig; return; }
+  const body = old.tBodies[0], rows = [...next.tBodies[0].rows];
+  while (body.rows.length > rows.length) body.deleteRow(-1);
+  rows.forEach((tr, i) => {
+    const have = body.rows[i]; if (!have) return body.append(tr);
+    for (let j = 1; j < tr.cells.length; j++) {
+      const a = have.cells[j], b = tr.cells[j], ct = a.lastElementChild, nct = b.lastElementChild;
+      if (a.className !== b.className) a.className = b.className;
+      if (a.firstElementChild.innerHTML !== b.firstElementChild.innerHTML) a.firstElementChild.innerHTML = b.firstElementChild.innerHTML;
+      ct.removeAttribute('contenteditable');
+      if (ct.textContent !== nct.textContent) ct.textContent = nct.textContent;
+      setNum(ct, nct.getAttribute('data-num'));
+    }
+  });
 }
 function flowEdited() { save(); refreshDrops(); queueFlowDropbox(); }
 const readCell = el => (el.innerText || '').replace(/\n$/, '');
@@ -747,27 +768,33 @@ function startEdit(initial) {
   if (ui.fedit) commitEdit();
   const c = visCols(f, sh)[s.ac], k = cellKey(s.ar, c), ct = td.querySelector('.ct');
   pushUndo(sh);
-  ui.fedit = { r: s.ar, vc: s.ac, k, quick: initial != null, orig: sh.cells[k] || '' };
+  ui.fedit = { r: s.ar, vc: s.ac, k, fid: f.id, sid: sh.id, quick: initial != null, orig: sh.cells[k] || '' };
   s.br = s.ar; s.bc = s.ac; paintSel(false);
   td.classList.add('editing');
   ct.contentEditable = 'plaintext-only';
   if (initial != null) { ct.textContent = initial; storeCell(sh, k, initial); flowEdited(); }
   setCaretEnd(ct);
 }
+// The sheet the open box belongs to. Switching sheets renders (and so saves the box) after ui.sheetId has already
+// moved on, so the current sheet is the wrong place to save it: that wrote the text over the same box on the other sheet.
+function editSheet(e = ui.fedit) {
+  const f = e && flows().find(x => x.id === e.fid), sh = f && f.sheets.find(x => x.id === e.sid);
+  return sh ? normSheet(sh) : null;
+}
 function storeCell(sh, k, t) {
-  if (t) sh.cells[k] = t; else { delete sh.cells[k]; delete sh.marks[k]; delete sh.star[k]; delete sh.ext[k]; delete sh.head[k]; }
+  if (t) sh.cells[k] = t; else { delete sh.cells[k]; delete sh.marks[k]; delete sh.star[k]; delete sh.ext[k]; delete sh.head[k]; if (sh.ans) delete sh.ans[k]; }
 }
 function commitEdit(silent) {
   const e = ui.fedit; if (!e) return;
   ui.fedit = null;
   const td = tdAt(e.r, e.vc), ct = td && td.querySelector('.ct');
-  if (ct) { const sh = curSheet(curFlow()), t = readCell(ct); storeCell(sh, e.k, t); if (t === e.orig) dropNoopUndo(sh); ct.contentEditable = 'false'; ct.removeAttribute('contenteditable'); td.classList.remove('editing'); flowEdited(); }
+  if (ct && editSheet(e)) { const sh = editSheet(e), t = readCell(ct); storeCell(sh, e.k, t); if (t === e.orig) dropNoopUndo(sh); ct.contentEditable = 'false'; ct.removeAttribute('contenteditable'); td.classList.remove('editing'); flowEdited(); }
   if (!silent) { refreshDrops(true); const g = $('#gridScroll'); g && g.focus({ preventScroll: true }); syncBar(); }
 }
 function cancelEdit() {
   const e = ui.fedit; if (!e) return;
-  const sh = curSheet(curFlow()), td = tdAt(e.r, e.vc);
-  storeCell(sh, e.k, e.orig); if (td) td.querySelector('.ct').textContent = e.orig;
+  const sh = editSheet(e), td = tdAt(e.r, e.vc);
+  if (sh) storeCell(sh, e.k, e.orig); if (td) td.querySelector('.ct').textContent = e.orig;
   commitEdit();
 }
 // Enter after writing: next line. If that line already has something in this column, open a new line under this one.
@@ -777,15 +804,35 @@ function enterDown(sh, s, wrote) {
   if (s.ar + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(); }
   select(s.ar + 1, s.ac);
 }
-// ⌘/Ctrl+Enter: another response to the same argument. Moves down a line in this column, and if the next line
-// already holds the next argument (in this column or one to its left), opens a fresh line first so the new
-// response stays beside the argument it answers.
-function anotherResponse(sh, s) {
-  const f = curFlow(), vis = visCols(f, sh), mine = vis.slice(0, s.ac + 1);
-  if (mine.some(c => cellText(sh, s.ar + 1, c).trim())) { pushUndo(sh); insertRows(sh, s.ar + 1, 1); flowEdited(); rerenderGrid(); }
-  else if (s.ar + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(); }
-  select(s.ar + 1, s.ac);
-  announce('Another response');
+// Moves down a line in this column, first opening a fresh one if that line already holds the next argument.
+function openBelow(sh, s) {
+  const mine = visCols(curFlow(), sh).slice(0, s.ac + 1), row = s.ar + 1;
+  if (mine.some(x => cellText(sh, row, x).trim())) insertRows(sh, row, 1);
+  else if (row >= sheetRows(sh)) sh.rows = sheetRows(sh) + 10;
+  return row;
+}
+// ⌘/Ctrl+Enter: a new line under this box. It groups nothing.
+function lineBelow(sh, s) {
+  pushUndo(sh); const row = openBelow(sh, s);
+  flowEdited(); rerenderGrid(); select(row, s.ac);
+}
+// ⌘/Ctrl+G: several responses to one argument, in any column and wherever the argument is. On a written box: it and the
+// next line you type. On an empty box: it joins the box above. On several selected boxes: groups those.
+function groupResponses(sh, s) {
+  const vis = visCols(curFlow(), sh), { r0, r1, c0, c1 } = fRange(), c = vis[s.ac], has = r => !!cellText(sh, r, c).trim();
+  const top = r => sh.ans[cellKey(r, c)] ? r - ansUp(sh.ans[cellKey(r, c)]) : r;
+  const link = (rows, src) => rows.forEach(r => { sh.ans[cellKey(r, c)] = 1 + r - src; });
+  if (r1 > r0 && c0 === c1) {
+    const rows = []; for (let r = r0; r <= r1; r++) if (has(r)) rows.push(r);
+    if (rows.length < 2) return toast('Select two or more written boxes to group them');
+    pushUndo(sh); link(rows, top(rows[0])); flowEdited(); rerenderGrid(); return announce('Grouped');
+  }
+  if (!has(s.ar) && !(s.ar && has(s.ar - 1))) return startEdit();
+  pushUndo(sh);
+  let row = s.ar;
+  if (has(row)) { const src = top(row); row = openBelow(sh, s); link([s.ar, row], src); }
+  else link([row - 1, row], top(row - 1));
+  flowEdited(); rerenderGrid(); select(row, s.ac); announce('Another response'); startEdit();
 }
 function shiftMaps(sh, fn) { for (const m of MAPS) { const out = {}; for (const [k, v] of Object.entries(sh[m])) { const [r, c] = k.split(':').map(Number), r2 = fn(r); if (r2 != null) out[cellKey(r2, c)] = v; } sh[m] = out; } }
 // An answer remembers how many lines up its argument is, so moving lines moves that count too.
@@ -912,7 +959,7 @@ function flowCtxMenu(x, y, given, pick) {
   const m = document.createElement('div'); m.id = 'fctx'; m.className = 'fctx'; m.setAttribute('role', 'menu');
   m.innerHTML = items.map(it => it ? `<button role="menuitem" data-fx="${it[0]}"><span>${esc(it[1])}</span><kbd>${esc(it[2])}</kbd></button>` : '<hr>').join('');
   document.body.appendChild(m);
-  const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.min(x, innerWidth - w - 8) + 'px'; m.style.top = Math.min(y, innerHeight - h - 8) + 'px';
+  placeFixed(m, x, y);
   m.querySelector('button').focus();
   const close = () => { m.remove(); removeEventListener('pointerdown', away, true); removeEventListener('keydown', esc_, true); };
   const away = e => { if (!m.contains(e.target)) close(); };
@@ -1064,11 +1111,12 @@ async function downloadXlsx() {
 }
 async function openFolderSettings(msg) {
   let info = {}; try { info = await api('GET', '/api/flows/folder'); } catch { }
-  openDrawer(`<div class="lbl">Saving flows</div><h2>Dropbox</h2>
+  openDrawer(`<div class="lbl">Saving flows</div><h2>Flows folder</h2>
     ${msg ? `<p class="err">${esc(msg)}.</p>` : ''}
-    <p class="note">Podium saves each round as an Excel file into your Dropbox folder, so it syncs like any other Dropbox file. This needs the Dropbox app on this computer (dropbox.com/install). Podium never sees your Dropbox password.</p>
-    <div><div class="lbl h">Saving to</div><p class="mono">${info.ok ? esc(info.dir) : 'No Dropbox folder found yet'}</p></div>
-    <label><span class="lbl">Use a different folder (paste its full path; leave empty to use Dropbox)</span><input id="flowFolderIn" value="${esc(S.settings.flowFolder || '')}" placeholder="${navigator.platform.startsWith('Win') ? 'C:\\Users\\you\\Dropbox\\Debate' : '/Users/you/Dropbox/Debate'}"></label>
+    <p class="note">Podium saves each round as an Excel file into the Flows folder of your Podium folder (Documents › Podium › Flows). Choose another folder to save them anywhere, like Dropbox or Google Drive, so they sync.</p>
+    <div><div class="lbl h">Saving to</div><p class="mono">${info.ok ? esc(info.dir) : 'That folder isn’t there any more'}</p></div>
+    <div class="actions"><button class="btn" data-a="pickfolder">Choose a folder…</button>${S.settings.flowFolder ? '<button class="btn" data-a="resetfolder">Use Podium’s Flows folder</button>' : ''}</div>
+    <label><span class="lbl">Or paste a folder’s full path</span><input id="flowFolderIn" value="${esc(S.settings.flowFolder || '')}" placeholder="${navigator.platform.startsWith('Win') ? 'C:\\Users\\you\\Dropbox\\Debate' : '/Users/you/Dropbox/Debate'}"></label>
     <label><span class="lbl">Save automatically while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], S.settings.flowAutoSave === false ? 'off' : 'on')}</label>
     <div class="actions"><button class="btn solid" data-a="savefolder">Save setting</button><button class="btn" data-a="retry">Save this round now</button></div>`, 'flowfolder');
   $('[data-seg=fauto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.settings.flowAutoSave = b.dataset.v === 'on'; save(); } });
@@ -1076,11 +1124,18 @@ async function openFolderSettings(msg) {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'savefolder') { S.settings.flowFolder = $('#flowFolderIn').value.trim(); await settle(); openFolderSettings(); toast('Saved'); }
     if (a === 'retry') { await settle(); closeDrawer(); saveFlowDropbox(); }
+    if (a === 'pickfolder') { const r = await api('POST', '/api/flows/pick').catch(() => ({})); if (r.dir) { S.settings.flowFolder = r.dir; await settle(); openFolderSettings(); toast('Flows save to ' + r.dir); } }
+    if (a === 'resetfolder') { S.settings.flowFolder = ''; await settle(); openFolderSettings(); toast('Flows save to Documents › Podium › Flows'); }
   };
 }
 
 /* ---------- rounds and sheets ---------- */
 const advInput = n => `<label class="advrow"><span class="advn">${n}</span><input name="adv${n}" placeholder="${n === 1 ? 'e.g. Economy' : n === 2 ? 'e.g. Pandemics' : 'Advantage ' + n}" aria-label="Advantage ${n}"></label>`;
+// Makes a round and opens it. Anything left out is blank; Round details can fill it in later.
+function addFlow(vals, advs = []) {
+  const nf = { id: uid(), created: Date.now(), format: S.settings.flowFormat || 'hs', layout: 2, cur: 0, prep: {}, tournament: '', round: '', opp: '', judge: '', side: 'A', date: today(), ...vals, sheets: (advs.length ? advs : ['Advantage 1']).map(n => newSheet(n, 'A')) };
+  flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
+}
 function openRoundForm(f, pre) {
   const isNew = !f;
   const d = f || { tournament: '', round: '', opp: '', side: 'A', format: S.settings.flowFormat || 'hs', judge: '', date: today(), ...(pre || {}) };
@@ -1097,15 +1152,14 @@ function openRoundForm(f, pre) {
         <button type="button" class="link" data-a="addadv">+ Another advantage</button></div>` : ''}
       <label><span class="lbl">Your side</span>${seg('side', [['A', 'Aff / Pro / Gov'], ['N', 'Neg / Con / Opp']], d.side)}</label>
       <label><span class="lbl">Event and speech times</span><select name="format">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === d.format ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-      <div class="actions"><button class="btn solid">${isNew ? 'Start flowing' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-a="delround">Delete round</button>'}</div>
+      <div class="actions"><button class="btn solid">${isNew ? 'Start flowing' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn danger" data-a="delround">Delete round</button>'}</div>
     </form>`, 'round');
   $('#roundForm').addEventListener('submit', e => {
     e.preventDefault(); const fm = e.target, side = segVal($('[data-seg=side]', fm));
     const vals = { tournament: fm.tournament.value.trim(), round: fm.round.value.trim(), opp: fm.opp.value.trim(), judge: fm.judge.value.trim(), date: fm.date.value, side };
     if (isNew) {
       const advs = $$('#advList input', fm).map(i => i.value.trim()).filter(Boolean);
-      const nf = { id: uid(), created: Date.now(), format: fm.format.value, layout: 2, cur: 0, prep: {}, ...vals, sheets: advs.length ? advs.map(n => newSheet(n, 'A')) : [newSheet('Advantage 1', 'A')] };
-      flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
+      addFlow({ format: fm.format.value, ...vals }, advs);
     } else { Object.assign(f, vals); if (fm.format.value !== f.format) changeFormat(f, fm.format.value); }
     save(); closeDrawer(); renderFlow();
     if (isNew) setTimeout(() => { select(0, 0); $('#gridScroll').focus(); }, 0);
@@ -1124,7 +1178,7 @@ function openSheetMenu() {
     <label><span class="lbl">Name</span><input id="shName" value="${esc(sh.name)}"></label>
     <label><span class="lbl">Starts in</span>${seg('start', [['A', fmt(f).cols[0][0] + ' (aff case)'], ['N', fmt(f).cols[1][0] + ' (neg off-case)']], sh.start)}</label>
     <p class="note">Drag a sheet’s tab left or right to move it.</p>
-    <div class="actions"><button class="btn" data-a="del">Delete sheet</button></div>
+    <div class="actions"><button class="btn danger" data-a="del">Delete sheet</button></div>
     ${f.share && f.split ? `<div class="lbl h">Split flow</div><p class="note">${sh.by ? `Flowed by <b>${esc(sh.by)}</b>.` : 'Nobody has claimed this sheet yet: either of you can edit it.'}</p>
       <div class="actions"><button class="btn" data-a="claim">I’ll flow this sheet</button>${sh.by ? '<button class="btn" data-a="unclaim">Let either of us edit it</button>' : ''}</div>` : ''}
     <div class="lbl h">Saved sheets</div>
@@ -1213,6 +1267,7 @@ const FLOW_KEYS = [
   ['newsheet', 'Add a sheet', 'Alt+Shift+N'],
   ['prevsheet', 'Previous sheet', 'Mod+['],
   ['nextsheet', 'Next sheet', 'Mod+]'],
+  ['group', 'Group several responses to one argument', 'Mod+G'],
   ['answer', 'Answer this argument (again adds another response; on a reply, jumps back)', 'Mod+Shift+G'],
   ['blocks', 'Suggest blocks from your Files for this argument', 'Mod+Shift+B'],
   ['speech', 'Send to your speech doc (CardMirror, or Docs’)', '~'],
@@ -1248,6 +1303,7 @@ function runFlowKey(id) {
     const i = f.sheets.findIndex(x => x.id === sh.id), n = f.sheets.length, to = f.sheets[(i + (id === 'nextsheet' ? 1 : -1) + n) % n];
     if (!to || to.id === sh.id) return; ui.sheetId = to.id; renderFlow(); gridEl() && gridEl().focus({ preventScroll: true }); return announce(to.name);
   }
+  if (id === 'group') return groupResponses(sh, s);
   if (id === 'answer') return answerArg(f, sh, s);
   if (id === 'blocks') return suggestBlocks();
   if (id === 'speech') return sendToSpeech();
@@ -1294,13 +1350,13 @@ function flowColorNow(k) {
   const m = v.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i); return m ? '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3] : '#000000';
 }
 // the Flow's style: yours if you picked one ('plain' = Classic), otherwise the one that matches the app's style
-const flowStyleNow = () => { const f = S.settings.flowStyle; if (f) return f === 'plain' ? '' : f; return ({ modern: 'modern', soft: 'modern', paper: 'paper', terminal: 'terminal' })[typeof uiPack === 'function' ? uiPack() : ''] || ''; };
+const flowStyleNow = () => { const f = S.settings.flowStyle; if (f) return f === 'plain' ? '' : f; return ({ modern: 'modern', soft: 'modern', future: 'modern', paper: 'paper', terminal: 'terminal' })[typeof uiPack === 'function' ? uiPack() : ''] || ''; };
 function applyFlowLook() {
-  document.documentElement.classList.toggle('ftopshow', !!S.settings.flowTopShow);
   const el = $('#v-flow'); if (!el) return;
   const c = S.settings.flowColors || {}, dark = document.documentElement.dataset.theme === 'dark';
   for (const [k] of FLOW_COLORS) { const v = c[k] && (c[k][dark ? 'dark' : 'light'] || c[k].light); if (v) el.style.setProperty('--' + k, v); else el.style.removeProperty('--' + k); }
   if (c.drop) el.style.setProperty('--drop-bg', `color-mix(in srgb,${(c.drop[dark ? 'dark' : 'light'] || c.drop.light)} ${dark ? 12 : 7}%,transparent)`); else el.style.removeProperty('--drop-bg');
+  el.classList.toggle('noheads', S.settings.flowHeads === false);
   const fst = flowStyleNow();
   for (const [k] of FLOW_STYLES) if (k) el.classList.toggle('fs-' + k, fst === k);
   const font = (FLOW_FONTS.find(x => x[0] === S.settings.flowFont) || FLOW_FONTS[0])[2];
@@ -1330,7 +1386,7 @@ function onGridKey(e) {
     if (kl === 'y') { handled(); return undoRedo(true); }
     if (kl === 'a') { handled(); Object.assign(s, { ar: 0, ac: 0, br: curRows() - 1, bc: curCols() - 1 }); return paintSel(false); }
     if (k === 'Enter' && e.shiftKey) { handled(); return tool('rowabove'); }
-    if (k === 'Enter') { handled(); return anotherResponse(curSheet(curFlow()), s); }
+    if (k === 'Enter') { handled(); return lineBelow(curSheet(curFlow()), s); }
     if ((k === 'Backspace' || k === 'Delete') && e.shiftKey) { handled(); return tool('rowdel'); }
     if (kl === 'c' || kl === 'x') {
       e.stopPropagation(); // let the browser copy from the hidden box
@@ -1365,7 +1421,7 @@ function onEditKey(e) {
   if ((k === 'Enter' || k === 'Tab') && !e.shiftKey) expandInBox(e.target);
   if (k === 'Enter' && (e.altKey || e.shiftKey) && !mod) { if (e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak') || document.execCommand('insertText', false, '\n'); } return; }
   if (k === 'Enter' && mod && e.shiftKey) { e.preventDefault(); commitEdit(); return tool('rowabove'); }
-  if (k === 'Enter' && mod) { e.preventDefault(); commitEdit(); return anotherResponse(sh, s); }
+  if (k === 'Enter' && mod) { e.preventDefault(); commitEdit(); return lineBelow(sh, s); }
   if (k === 'Enter') { e.preventDefault(); const wrote = !!readCell(e.target).trim(); commitEdit(); return enterDown(sh, s, wrote); }
   if (k === 'Tab') { e.preventDefault(); commitEdit(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
   if (k === 'Escape') { e.preventDefault(); return cancelEdit(); }
@@ -1463,7 +1519,10 @@ function bindGridPointer(v) {
     if (fa === 'new') return openRoundForm();
     if (fa === 'details') return openRoundForm(curFlow());
     if (fa === 'manage') return openManage('flows');
+    if (fa === 'clearflow') return clearFlow(curFlow());
+    if (fa === 'live' && typeof liveOpen === 'function') return liveOpen('flow', curFlow()?.id);
     if (fa === 'xlsx') return downloadXlsx();
+    if (fa === 'savefolder') return openFolderSettings();
     if (fa === 'dropbox') return saveFlowDropbox();
     if (fa === 'sheetmenu' || fa === 'savesheet' || fa === 'delsheet') {
       e.target.closest('details') && (e.target.closest('details').open = false);
@@ -1478,13 +1537,13 @@ function bindGridPointer(v) {
     if (fa === 'print') { e.target.closest('details') && (e.target.closest('details').open = false); return printFlow(); }
     if (fa === 'summary') { e.target.closest('details') && (e.target.closest('details').open = false); return openRoundSummary(curFlow()); }
     if (fa === 'upload') return openDocFlow();
+    if (fa === 'importxl') return openFlowImport();
     if (fa === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
     if (fa === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } ftPaint(); return; }
-    if (fa === 'sptog') { S.settings.flowSpShut = !S.settings.flowSpShut; save(); const bar = e.target.closest('.speechbar'), shut = S.settings.flowSpShut, b = bar.querySelector('.sptog'); bar.classList.toggle('spshut', shut); b.textContent = shut ? '▸' : '▾'; b.setAttribute('aria-expanded', String(!shut)); b.title = shut ? 'Show every speech' : 'Show only the current speech'; return; }
     if (fa === 'next') return setSpeech((curFlow().cur || 0) + 1);
     if (fa === 'prepA' || fa === 'prepN') { const k = fa.slice(4); return ui.ft && ui.ft.running && ui.ft.kind === k ? ftPause() : ftStart(k); }
     const ft = e.target.closest('[data-ft]'); if (ft) { tool(ft.dataset.ft); const g = gridEl(); g && g.focus({ preventScroll: true }); return; }
-    const sp = e.target.closest('[data-sp]'); if (sp) { const bar = sp.closest('.speechbar'); if (bar && bar.classList.contains('spshut') && sp.classList.contains('on')) return bar.querySelector('.sptog').click(); return setSpeech(+sp.dataset.sp); }
+    const sp = e.target.closest('[data-sp]'); if (sp) { const bar = sp.closest('.speechbar'); if (sp.classList.contains('on')) return void bar.classList.toggle('spshut'); return setSpeech(+sp.dataset.sp); }
     const ds = e.target.closest('[data-delsheet]'); if (ds) { const f = curFlow(); deleteSheet(f, f.sheets.find(x => x.id === ds.dataset.delsheet)); return; }
     if (e.target.closest('[data-shname]')) { if (Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; e.target.blur(); openSheetMenu(); } return; } // second click of a double-click that switched tabs
     const st = e.target.closest('[data-sheet]'); if (st) { if (st.dataset.sheet === ui.sheetId && Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; return openSheetMenu(); } if (ui.sheetId !== st.dataset.sheet) ui.tabSwitched = Date.now(); ui.sheetId = st.dataset.sheet; renderFlow(); return; }
@@ -1507,7 +1566,7 @@ function bindGridPointer(v) {
     if (sec || min) {
       if (sec) { const shut = S.settings.flowPanelShut = S.settings.flowPanelShut || {}; shut[sec.dataset.dpsec] = !shut[sec.dataset.dpsec]; }
       else S.settings.flowPanelMin = !S.settings.flowPanelMin;
-      save(); const p = $('#dropPanel'); p.innerHTML = dropPanelHtml(curFlow()); p.classList.toggle('min', !!S.settings.flowPanelMin);
+      save(); const p = $('#dropPanel'); paintPanel(curFlow()); p.classList.toggle('min', !!S.settings.flowPanelMin);
       const again = $(sec ? `[data-dpsec="${sec.dataset.dpsec}"]` : '[data-dpmin]', p); if (again) again.focus();
       paintSel(false); return;
     }
@@ -1518,7 +1577,6 @@ function bindGridPointer(v) {
   v.addEventListener('keydown', e => {
     if (e.target.id === 'gridScroll') return onGridKey(e);
     if (e.target.classList.contains('ct')) return onEditKey(e);
-    if (e.target.id === 'fInput') return onBarKey(e);
     if (e.target.matches('[data-shname]')) {
       if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); const g = gridEl(); g && g.focus({ preventScroll: true }); }
       if (e.key === 'Escape') { const sh = curSheet(curFlow()); e.target.value = sh.name; e.target.blur(); }
@@ -1535,25 +1593,14 @@ function bindGridPointer(v) {
     const el = e.target;
     if (el.matches('[data-shname]')) { el.size = Math.max(4, el.value.length); return; }
     if (el.classList.contains('ct') && ui.fedit) {
-      const sh = curSheet(curFlow()), t = readCell(el);
-      if (t) sh.cells[ui.fedit.k] = t; else delete sh.cells[ui.fedit.k];
-      const inp = $('#fInput'); if (inp) { inp.value = t; growBar(); }
+      const sh = editSheet(), t = readCell(el);
+      if (sh) { if (t) sh.cells[ui.fedit.k] = t; else delete sh.cells[ui.fedit.k]; }
       flowEdited();
     }
-    if (el.id === 'fInput') {
-      const f = curFlow(), sh = curSheet(f), s = fsel(), k = cellKey(s.ar, visCols(f, sh)[s.ac]);
-      if (el.value) sh.cells[k] = el.value; else delete sh.cells[k];
-      const td = tdAt(s.ar, s.ac); if (td) td.querySelector('.ct').textContent = el.value;
-      growBar(); flowEdited();
-    }
-  });
-  v.addEventListener('focusin', e => {
-    if (e.target.id === 'fInput') { if (ui.fedit) commitEdit(true); pushUndo(curSheet(curFlow())); const s = fsel(); s.br = s.ar; s.bc = s.ac; paintSel(false); ui.barOrig = e.target.value; }
   });
   v.addEventListener('focusout', e => {
     // clicking away from a box you're writing in saves it, like Sheets
     if (e.target.classList.contains('ct') && ui.fedit && !v.contains(e.relatedTarget)) setTimeout(() => { if (ui.fedit && !document.activeElement.closest('#v-flow')) commitEdit(true); }, 0);
-    if (e.target.id === 'fInput') { const sh = curSheet(curFlow()), s = fsel(), k = cellKey(s.ar, visCols(curFlow(), sh)[s.ac]); if (!sh.cells[k]) storeCell(sh, k, ''); if (e.target.value === (ui.barOrig || '')) dropNoopUndo(sh); refreshDrops(true); }
   });
   v.addEventListener('paste', e => {
     if (e.target.classList && e.target.classList.contains('ct')) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n')); }
@@ -1587,23 +1634,6 @@ function bindGridPointer(v) {
   v.addEventListener('dragend', () => { if (ui.tabDrag) { ui.tabDrag = null; } $$('.stab', v).forEach(x => x.classList.remove('dragging', 'dropl', 'dropr')); });
   bindGridPointer(v);
 })();
-
-function onBarKey(e) {
-  e.stopPropagation();
-  const s = fsel(), sh = curSheet(curFlow());
-  const mk = macroKey(e);
-  if (mk !== undefined) { e.preventDefault(); if (mk && mk.text) { e.target.setRangeText(mk.text, e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); } return; }
-  if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && expandInBar(e.target, ' ')) { e.preventDefault(); return; }
-  if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) expandInBar(e.target);
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey) { e.preventDefault(); gridEl().focus(); refreshDrops(true); return anotherResponse(sh, s); }
-  if (e.key === 'Enter' && !e.shiftKey && !e.altKey) { e.preventDefault(); const wrote = !!e.target.value.trim(); gridEl().focus(); refreshDrops(true); return enterDown(sh, s, wrote); }
-  if (e.key === 'Tab') { e.preventDefault(); gridEl().focus(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
-  if (e.key === 'Escape') {
-    e.preventDefault(); const k = cellKey(s.ar, visCols(curFlow(), sh)[s.ac]); storeCell(sh, k, ui.barOrig || '');
-    const td = tdAt(s.ar, s.ac); if (td) td.querySelector('.ct').textContent = ui.barOrig || '';
-    flowEdited(); gridEl().focus(); syncBar();
-  }
-}
 
 /* ---------- changing the event of a round ---------- */
 // Boxes follow their speech by name (1NC stays 1NC); speeches the new event doesn't have keep their place.
@@ -1715,99 +1745,215 @@ async function docParagraphs(file) {
   if (/\.(txt|md)$/i.test(file.name)) return (await file.text()).split(/\r?\n/).map(t => ({ text: t.trim(), level: 0, allBold: false, lead: '' }));
   const get = await readZip(await file.arrayBuffer()), xml = await get('word/document.xml');
   if (!xml) throw new Error('That file isn’t a Word .docx');
-  const P = new DOMParser(), names = {}, sx = await get('word/styles.xml');
+  const P = new DOMParser(), names = {}, boldStyles = new Set(), outline = {}, sx = await get('word/styles.xml');
   if (sx) for (const st of P.parseFromString(sx, 'application/xml').getElementsByTagNameNS(WNS, 'style')) {
     const nm = st.getElementsByTagNameNS(WNS, 'name')[0];
-    names[st.getAttributeNS(WNS, 'styleId')] = (nm ? nm.getAttributeNS(WNS, 'val') : st.getAttributeNS(WNS, 'styleId')).toLowerCase();
+    const sid = st.getAttributeNS(WNS, 'styleId'), b = st.getElementsByTagNameNS(WNS, 'b')[0], ol = st.getElementsByTagNameNS(WNS, 'outlineLvl')[0];
+    names[sid] = (nm ? nm.getAttributeNS(WNS, 'val') : sid).toLowerCase();
+    if (b && !/^(0|false)$/.test(b.getAttributeNS(WNS, 'val') || '')) boldStyles.add(sid);
+    if (ol) outline[sid] = +ol.getAttributeNS(WNS, 'val');
   }
   const out = [];
   for (const p of P.parseFromString(xml, 'application/xml').getElementsByTagNameNS(WNS, 'p')) {
     const ps = p.getElementsByTagNameNS(WNS, 'pStyle')[0], id = ps ? ps.getAttributeNS(WNS, 'val') : '', sn = (names[id] || id).toLowerCase();
-    const hm = sn.match(/heading\s*(\d)/), level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
-    let text = '', lead = '', leading = true, allBold = true;
+    const ol = p.getElementsByTagNameNS(WNS, 'outlineLvl')[0], deep = ol ? +ol.getAttributeNS(WNS, 'val') : outline[id];
+    const hm = sn.match(/heading\s*(\d)/), level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : deep < 4 ? deep + 1 : 0;
+    let text = '', lead = '', leading = true, allBold = true, cut = false;
     for (const r of p.getElementsByTagNameNS(WNS, 'r')) {
       let t = ''; for (const c of r.childNodes) t += c.localName === 't' ? c.textContent : (c.localName === 'tab' || c.localName === 'br') ? ' ' : '';
       if (!t) continue;
       const rp = r.getElementsByTagNameNS(WNS, 'rPr')[0], b = rp && rp.getElementsByTagNameNS(WNS, 'b')[0], rs = rp && rp.getElementsByTagNameNS(WNS, 'rStyle')[0];
-      const strong = (b && !/^(0|false)$/.test(b.getAttributeNS(WNS, 'val') || '')) || /cite|strong/.test(rs ? (names[rs.getAttributeNS(WNS, 'val')] || '') : '');
+      const strong = (b && !/^(0|false)$/.test(b.getAttributeNS(WNS, 'val') || '')) || (rs && (boldStyles.has(rs.getAttributeNS(WNS, 'val')) || /cite|strong/.test(names[rs.getAttributeNS(WNS, 'val')] || '')));
       if (!strong && t.trim()) { allBold = false; leading = false; }
       if (strong && leading) lead += t;
+      // card text is underlined, highlighted, boxed or shrunk; an analytic is none of these
+      if (rp && t.trim()) { const q = n => rp.getElementsByTagNameNS(WNS, n)[0], u = q('u'), sz = q('sz'); if ((u && u.getAttributeNS(WNS, 'val') !== 'none') || q('highlight') || (sz && +sz.getAttributeNS(WNS, 'val') <= 18) || /underline|emphasis/.test(rs ? (names[rs.getAttributeNS(WNS, 'val')] || '') : '')) cut = true; }
       text += t;
     }
-    out.push({ text: text.replace(/\s+/g, ' ').trim(), level, allBold: allBold && !!text.trim(), lead: lead.trim() });
+    out.push({ text: text.replace(/\s+/g, ' ').trim(), level, allBold: allBold && !!text.trim(), lead: lead.trim(), cut });
   }
   return out;
 }
-function docArgs(paras) {
-  const styled = paras.some(p => p.level === 4), items = []; let state = 'none', last = null;
-  for (const p of paras) {
-    if (!p.text) continue;
+// "<<CONDENSED, NONE OMITTED>>", "[Figure 4 omitted]", "PARAGRAPH BREAKS RESUME": notes about the card, never arguments.
+function docNote(t) {
+  if (/^<{2,}.*>{2,}$/.test(t)) return true;
+  const core = t.replace(/^[\s<\[({*=~_-]+|[\s>\])}*=~_.-]+$/g, '');
+  return core.length < 90 && (/^[<\[({*=~]/.test(t) || core === core.toUpperCase()) && /\b(condensed|omitted|paragraph (integrity|breaks?)|(word|line) breaks?|breaks? (resumes?|omitted)|card (ends|continues))\b|^marked$/i.test(core);
+}
+// a heading that only says which speech or which number: the position's name is elsewhere
+const DOC_LABEL = /^([12](nc|ac|nr|ar)|off([- ]?case)?( ?#?\d+)?|\d{1,2})$/i;
+// A position named in an ordinary line ("Politics DA", "T - Substantial", "Case", "2") with no heading style.
+function docNamed(t) {
+  if (t.length > 50 || /[.!?;,]$/.test(t) || t.split(/\s+/).some(w => w.length > 3 && /^[a-z]/.test(w))) return 0;
+  if (/^([12]nc|off([- ]?case)?( positions?)?|\d{1,2} ?off|on[- ]?case|case)$/i.test(t)) return 1;
+  return DOC_LABEL.test(t) || /^(t|topicality)\s*([-–—:]|$)|\b(da|disad(vantage)?|cp|counterplan|pic|k|kritik)$|^(adv(antage)?|contention)\b/i.test(t) ? 3 : 0;
+}
+function docArgs(all) {
+  const paras = all.map(p => ({ ...p, text: p.text.replace(/<<[^<>]*>>/g, ' ').replace(/\s+/g, ' ').trim() || '' })).filter(p => p.text && !docNote(p.text));
+  const tagLike = p => p && (p.level === 4 || p.allBold);
+  const styled = paras.some(p => p.level === 4), items = []; let state = 'none', last = null, sawCut = false;
+  const link = /https?:|www\./i;
+  for (let i = 0; i < paras.length; i++) {
+    const p = paras[i], next = paras[i + 1], prev = items[items.length - 1];
+    if (!p.level && !p.lead && !p.cut && !p.kind) {
+      const after = prev && prev.head >= 3 && DOC_LABEL.test(prev.text) && !/^off[- a-z]*$/i.test(prev.text) && !DOC_LABEL.test(p.text), level = docNamed(p.text);
+      // the line right under a "1NC" heading names the position
+      if (after && p.text.length <= 50 && !/[.!?]$/.test(p.text) && tagLike(next) && !p.allBold) { prev.text = p.text; continue; }
+      if (level && next && (tagLike(next) || next.level || docNamed(next.text))) { items.push({ head: level, text: p.text }); state = 'none'; continue; }
+    }
     if (p.level >= 1 && p.level <= 3) { items.push({ head: p.level, text: p.text }); state = 'none'; continue; }
-    if (p.level === 4 || (!styled && p.allBold && p.text.length < 400)) { last = { text: p.text }; items.push(last); state = 'tag'; continue; }
+    if (p.level === 4 || (!styled && p.allBold && p.text.length < 400)) { last = { text: p.text }; items.push(last); state = 'tag'; sawCut = false; continue; }
     if (p.kind === 'undertag') continue;
     if (p.kind === 'analytic') { items.push({ text: p.text, analytic: true }); state = 'card'; continue; } // CardMirror analytic (its explanation paragraphs are skipped like card text)
     if (p.kind === 'cite') { if (last && state !== 'none' && !last.cite && p.lead) last.cite = p.lead.slice(0, 80).replace(/[\s,.;:–—-]+$/, ''); state = 'card'; continue; }
     if (p.kind === 'body') { state = 'card'; continue; }
-    if (state === 'tag') { if (p.lead && p.lead.length < 80) last.cite = p.lead.replace(/[\s,.;:–—-]+$/, ''); state = 'card'; continue; }
-    if (state === 'card') continue; // card text
+    // a short plain line with nothing that looks like a cite, right under a tag, is an analytic of its own
+    const plain = !p.lead && !p.cut && !p.allBold && !link.test(p.text);
+    if (state === 'tag') {
+      if (plain && p.text.length < 200 && !/\d\d/.test(p.text)) { items.push({ text: p.text, analytic: true }); state = 'none'; continue; }
+      if (p.lead && p.lead.length < 80) last.cite = p.lead.replace(/[\s,.;:–—-]+$/, ''); state = 'card'; continue;
+    }
+    if (state === 'card') { // card text, unless the card was marked up and this line isn't
+      if (p.cut) sawCut = true;
+      else if (sawCut && plain && p.text.length < 300) items.push({ text: p.text, analytic: true });
+      continue;
+    }
     items.push({ text: p.text, analytic: true });
   }
   return items;
 }
+
+/* ---------- which sheet each part of a doc belongs on ---------- */
+// "1NC---OFF---Politics DA" → "Politics DA"
+function docTitle(t) {
+  let s = String(t).trim(), was;
+  do { was = s; s = s.replace(/^(?:[12](?:ac|nc|ar|nr)|off(?:[- ]?case)?|on[- ]?case|case|at|a2)\b\s*(?:[-–—:|]+\s*|$)/i, '').replace(/\s*[-–—|]+\s*(?:[12](?:ac|nc|ar|nr))\s*$/i, ''); } while (s !== was);
+  return s.trim();
+}
+const DOC_OFF = /\b(da|disad\w*|cp|counterplan|pic|k|kritik|topicality|theory)\b|^t\b/i, DOC_CASE = /\b(adv|advantage|solvency|inherency|harms|contention)\b/i;
+// Headings become sheets. "Off", "Case", "1NC" and a doc's title only group what's under them. In the first
+// speech the plan isn't flowed. Returns [{ name, kind: 'off' | 'case' | '', boxes }].
+function docPositions(items, first) {
+  const root = { title: '', level: 0, boxes: [], kids: [] }, stack = [root];
+  for (const x of items) {
+    if (!x.head) { stack[stack.length - 1].boxes.push(x); continue; }
+    while (stack[stack.length - 1].level >= x.head) stack.pop();
+    const n = { title: x.text, level: x.head, boxes: [], kids: [] };
+    stack[stack.length - 1].kids.push(n); stack.push(n);
+  }
+  const isPlan = t => first && /^(the )?(plan( text)?|advocacy( statement| text)?)$/i.test(docTitle(t));
+  const keep = b => !first || !/^(plan( text)?\s*:|the (united states( federal government)?|usfg) should\b|resolved\s*:)/i.test(b.text);
+  const collect = n => n.boxes.filter(keep).concat(...n.kids.filter(k => !isPlan(k.title)).map(k => { const inner = collect(k), name = docTitle(k.title); return inner.length && name ? [{ text: name, head: true }, ...inner] : inner; }));
+  const out = [];
+  const add = (name, kind, boxes) => { if (!boxes.some(b => !b.head)) return; const had = out.find(p => p.name.toLowerCase() === name.toLowerCase()); if (had) had.boxes.push(...boxes); else out.push({ name, kind, boxes }); };
+  // "1NC" over a lone tag: name the sheet after what the tag says
+  const unnamed = n => { const t = DOC_LABEL.test(n.title) ? (n.boxes.find(b => !b.head) || { text: '' }).text : ''; return /fail(s|ed|ure)? to specify/i.test(t) ? 'Spec' : t.split(/---|[.;:]/)[0].trim(); };
+  const walk = (n, ctx) => {
+    if (isPlan(n.title)) return;
+    const name = docTitle(n.title), raw = n.title.toLowerCase();
+    const group = !n.level || /^(|off([- ]?case)?( positions?)?|\d+ ?off|on[- ]?case|case( (neg|defense|answers|attacks))?|neg|negative|aff)$/i.test(name)
+      || (!n.boxes.length && n.kids.length && /\b(1nc|2nc|vs\.?)(?![a-z])/i.test(n.title))
+      || (n.level === 1 && !n.boxes.length && n.kids.length > 1 && !DOC_OFF.test(name) && !DOC_CASE.test(name));
+    if (group && (n.kids.length || !n.level)) {
+      const inside = /off/.test(raw) ? 'off' : /case/.test(raw) ? 'case' : ctx;
+      add(inside === 'off' ? 'Off' : inside === 'case' ? 'Case' : '', inside, n.boxes.filter(keep));
+      n.kids.forEach(k => walk(k, inside));
+    } else add((name && !DOC_LABEL.test(name) ? name : unnamed(n) || name || n.title).slice(0, 40), ctx || (DOC_OFF.test(name) ? 'off' : DOC_CASE.test(name) ? 'case' : ''), collect(n));
+  };
+  walk(root, '');
+  return out;
+}
+// The sheet already made for a position: "Spending DA" is "DA---Spending", "Adv 1: Water" is "Water".
+function sheetFor(f, name) {
+  const words = t => docTitle(t).toLowerCase().replace(/\badv\b/g, 'advantage').replace(/\bdisad(vantage)?\b/g, 'da').replace(/\bcounterplan\b/g, 'cp').replace(/\bkritik\b/g, 'k').match(/[a-z0-9]+/g) || [];
+  const type = w => w.find(x => ['da', 'cp', 'k', 't'].includes(x)), topic = w => w.filter(x => !['da', 'cp', 'k', 'advantage', 'case', 'the', 'of'].includes(x) && !/^\d+$/.test(x));
+  const want = words(name), exact = f.sheets.find(s => words(s.name).join(' ') === want.join(' '));
+  if (exact) return exact;
+  const t = topic(want); if (!t.length) return null;
+  return f.sheets.find(s => { const w = words(s.name), o = topic(w); return o.length && !(type(w) && type(want) && type(w) !== type(want)) && (t.every(x => o.includes(x)) || o.every(x => t.includes(x))); }) || null;
+}
+// Where each position goes: [{ ...position, sheet (one that exists, or null for a new one), side }]
+function docPlan(f, items, col) {
+  const list = docPositions(items, col === 0), aff = f.sheets.filter(s => s.start === 'A');
+  const cases = list.filter(p => p.kind === 'case').length, blank = f.sheets.find(s => /^advantage 1$/i.test(s.name) && !Object.keys(s.cells).length);
+  let blankUsed = false;
+  return list.map(p => {
+    if (!p.name) return { ...p, sheet: curSheet(f) };
+    let sheet = sheetFor(f, p.name) || (col > 0 && p.kind === 'case' && cases === 1 && aff.length === 1 ? aff[0] : null), rename = false;
+    if (!sheet && blank && !blankUsed && (col === 0 ? p.kind !== 'off' : p.kind === 'case')) { sheet = blank; rename = blankUsed = true; }
+    return { ...p, sheet, rename, side: col === 0 || p.kind === 'case' ? 'A' : 'N' };
+  });
+}
+// The speech a doc is for: its file name or a heading says ("1NC"), else the one being given (or just given, in CX).
+function docSpeechCol(f, name, items) {
+  const F = fmt(f), said = [name || '', ...(items || []).filter(x => x.head).map(x => x.text)];
+  for (const t of said) { const m = t.match(/(?:^|[^a-z0-9])([12](?:ac|nc|ar|nr))(?![a-z0-9])/i), c = m ? colOf(F, m[1].toUpperCase()) : -1; if (c > -1) return c; }
+  for (let i = Math.min(f.cur || 0, F.speeches.length - 1); i >= 0; i--) { const c = colOf(F, F.speeches[i][0]); if (c > -1) return c; }
+  return 0;
+}
 function openDocFlow(file) {
   const f = curFlow(); if (!f) return toast('Start a round first');
-  const F = fmt(f), curName = (F.speeches[f.cur || 0] || [])[0], ci = Math.max(0, colOf(F, curName));
+  const F = fmt(f);
   openDrawer(`<div class="lbl">Flow a doc</div><h2>Auto-flow a speech doc</h2>
-    <p class="note">Pick a Word file (.docx, Verbatim works) or a .txt. Each tag becomes one box with its author and year, analytics are kept as they are, and card text is skipped. Block headings can each get their own sheet.</p>
+    <p class="note">Pick a Word file (.docx, Verbatim works) or a .txt. Each off-case position and advantage gets its own sheet. Tags and analytics go in; card text and the aff plan don’t.</p>
     <label><span class="lbl">File</span><input type="file" id="docFile" accept=".docx,.txt,.md"></label>
-    <label><span class="lbl">Put it in this speech</span><select id="docCol">${F.cols.map((c, i) => `<option value="${i}" ${i === ci ? 'selected' : ''}>${esc(c[0])}</option>`).join('')}</select></label>
-    <label class="chk"><input type="checkbox" id="docSheets" checked> A sheet for each block heading, so each advantage or off-case position gets its own sheet (matches sheets with the same name)</label>
+    <label><span class="lbl">Put it in this speech</span><select id="docCol">${F.cols.map((c, i) => `<option value="${i}" ${i === docSpeechCol(f) ? 'selected' : ''}>${esc(c[0])}</option>`).join('')}</select></label>
+    <label class="chk"><input type="checkbox" id="docSheets" checked> A sheet for each position (uses the sheet you already have when the names match)</label>
     <label class="chk"><input type="checkbox" id="docCite" checked> Add the author and year after each tag</label>
     <div id="docPrev" class="note"></div>
     <div class="actions"><button class="btn solid" id="docGo" disabled>Flow it</button></div>`, 'docflow');
   let items = null;
+  const skip = new Set();
+  const paint = () => {
+    if (!items) return;
+    const col = +$('#docCol').value, split = $('#docSheets').checked;
+    const plan = split ? docPlan(f, items, col) : [{ name: '', sheet: curSheet(f), boxes: items.filter(x => !x.head) }];
+    const n = plan.reduce((a, p) => a + p.boxes.filter(b => !b.head).length, 0);
+    $('#docGo').disabled = !n;
+    $('#docPrev').innerHTML = !n ? 'Found no tags or analytics in that file.' : `<ul class="docprev">${plan.map((p, i) => `<li class="h"><label class="chk"><input type="checkbox" data-pos="${i}" ${skip.has(i) ? '' : 'checked'}> ${esc(p.sheet && !p.rename ? p.sheet.name : p.name)}${p.sheet && !p.rename ? '' : ' (new sheet)'} · ${p.boxes.filter(b => !b.head).length}</label></li>${p.boxes.slice(0, 40).map(b => `<li>${b.head ? `<b>${esc(b.text)}</b>` : esc(b.text.slice(0, 120))}${b.cite ? ` <i>— ${esc(b.cite)}</i>` : ''}</li>`).join('')}`).join('')}</ul>`;
+  };
   const load = async fl => {
-    $('#docPrev').textContent = 'Reading…'; $('#docGo').disabled = true;
+    $('#docPrev').textContent = 'Reading…'; $('#docGo').disabled = true; skip.clear();
     try { items = docArgs(await docParagraphs(fl)); } catch (err) { items = null; $('#docPrev').textContent = err.message; return; }
-    const args = items.filter(x => !x.head), heads = items.filter(x => x.head);
-    if (!args.length) { $('#docPrev').textContent = 'Found no tags or analytics in that file.'; return; }
-    $('#docPrev').innerHTML = `<b>${args.length}</b> boxes (${args.filter(a => a.cite).length} cards, ${args.filter(a => !a.cite).length} analytics)${heads.length ? `, <b>${heads.length}</b> headings` : ''}<ul class="docprev">${items.slice(0, 60).map(x => x.head ? `<li class="h">${esc(x.text)}</li>` : `<li>${esc(x.text.slice(0, 120))}${x.cite ? ` <i>— ${esc(x.cite)}</i>` : ''}</li>`).join('')}${items.length > 60 ? '<li>…</li>' : ''}</ul>`;
-    $('#docGo').disabled = false;
+    $('#docCol').value = docSpeechCol(f, fl.name, items); paint();
   };
   $('#docFile').addEventListener('change', e => e.target.files[0] && load(e.target.files[0]));
+  $('#docCol').addEventListener('change', () => { skip.clear(); paint(); });
+  $('#docSheets').addEventListener('change', () => { skip.clear(); paint(); });
+  $('#docPrev').addEventListener('change', e => { const i = e.target.dataset.pos; if (i != null) skip[e.target.checked ? 'delete' : 'add'](+i); });
   if (file) { const dt = new DataTransfer(); dt.items.add(file); $('#docFile').files = dt.files; load(file); }
   $('#docGo').addEventListener('click', () => {
     if (!items) return;
-    const n = flowDoc(f, items, +$('#docCol').value, $('#docSheets').checked, $('#docCite').checked);
+    const n = flowDoc(f, items, +$('#docCol').value, $('#docSheets').checked, $('#docCite').checked, skip);
     closeDrawer(); renderFlow(); toast(`Flowed ${n} boxes`);
   });
 }
-function flowDoc(f, items, col, split, withCite) {
-  const deepest = split ? Math.max(0, ...items.filter(x => x.head).map(x => x.head)) : 0;
-  const start = col === 0 ? 'A' : 'N', touched = new Set(), next = {};
-  let sh = curSheet(f), n = 0;
-  const target = name => {
-    let s = f.sheets.find(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
-    if (!s) { s = newSheet(name.slice(0, 40), start); f.sheets.push(s); }
-    return normSheet(s);
-  };
-  const put = (s, text, head) => {
-    if (!touched.has(s.id)) { pushUndo(s); touched.add(s.id); if (col === 0) s.start = 'A'; }
-    if (next[s.id] == null) { let last = -1; for (const k of Object.keys(s.cells)) { const [r, c] = k.split(':').map(Number); if (c === col && s.cells[k].trim() && r > last) last = r; } next[s.id] = last + 1; }
-    const r = next[s.id]++; s.cells[cellKey(r, col)] = text; if (head) s.head[cellKey(r, col)] = 1; s.rows = Math.max(sheetRows(s), r + 6); n++;
-  };
-  for (const x of items) {
-    if (x.head) { if (split && x.head === deepest) sh = target(x.text); else if (!split) put(sh, x.text, true); continue; }
-    put(sh, x.text + (withCite && x.cite ? ' — ' + x.cite : ''));
-  }
-  if (touched.size) { if (!touched.has(curSheet(f).id)) ui.sheetId = [...touched][0]; flowEdited(); }
+function flowDoc(f, items, col, split, withCite, skip) {
+  const here = curSheet(f), plan = split ? docPlan(f, items, col) : [{ name: '', sheet: here, boxes: items.map(x => x.head ? { text: x.text, head: true } : x) }];
+  let n = 0, firstSheet = null;
+  plan.forEach((p, i) => {
+    if (skip && skip.has(i)) return;
+    let s = p.sheet;
+    if (!s) { s = newSheet(p.name, p.side); f.sheets.push(s); } else if (p.rename) s.name = p.name;
+    normSheet(s); pushUndo(s); firstSheet = firstSheet || s;
+    if (col === 0) s.start = 'A';
+    let r = 0; for (const k of Object.keys(s.cells)) { const [row, c] = k.split(':').map(Number); if (c === col && s.cells[k].trim()) r = Math.max(r, row + 1); }
+    for (const x of p.boxes) {
+      if (x.head && S.settings.flowHeads === false) continue;
+      s.cells[cellKey(r, col)] = x.text + (withCite && x.cite ? ' — ' + x.cite : '');
+      if (x.head) s.head[cellKey(r, col)] = 1; else n++;
+      r++;
+    }
+    s.rows = Math.max(sheetRows(s), r + 5);
+  });
+  if (firstSheet) { ui.sheetId = firstSheet.id; flowEdited(); }
   return n;
 }
 (function bindDocDrop() {
   const v = $('#v-flow');
   v.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); v.classList.add('dropping'); } });
   v.addEventListener('dragleave', e => { if (!v.contains(e.relatedTarget)) v.classList.remove('dropping'); });
-  v.addEventListener('drop', e => { const fl = e.dataTransfer.files[0]; v.classList.remove('dropping'); if (!fl) return; e.preventDefault(); if (/\.(docx|txt|md)$/i.test(fl.name)) openDocFlow(fl); else toast('Drop a .docx or .txt file'); });
+  v.addEventListener('drop', e => { const fl = e.dataTransfer.files[0]; v.classList.remove('dropping'); if (!fl) return; e.preventDefault(); if (/\.xls[xm]?$/i.test(fl.name)) openFlowImport([...e.dataTransfer.files]); else if (/\.(docx|txt|md)$/i.test(fl.name)) openDocFlow(fl); else toast('Drop a .docx, .txt or Excel file'); });
 })();
 
 /* ---------- ~ : flow what you copied in Verbatim or CardMirror ---------- */
@@ -1865,7 +2011,9 @@ async function pasteFromDoc() {
 // Puts boxes in the selected column from the selected line down (adding lines if those are taken).
 function insertItems(items, from) {
   const f = curFlow(), sh = curSheet(f); if (!sh) return;
+  if (S.settings.flowHeads === false) items = items.filter(x => !x.head);
   const s = fsel(), vis = visCols(f, sh), col = vis[Math.min(s.ac, vis.length - 1)], r0 = s.ar, n = items.length;
+  if (!n) return;
   pushUndo(sh);
   let free = true; for (let r = r0; r < r0 + n; r++) if (cellText(sh, r, col).trim()) free = false;
   if (!free) insertRows(sh, r0, n);
@@ -1881,44 +2029,49 @@ function insertItems(items, from) {
 
 
 /* ---------- flow settings ---------- */
-async function openFlowSettings() {
+// They're the Flow tab of Settings (app.js); the Flow page's own menu opens it there.
+function openFlowSettings() { ui.setTab = 'flow'; openAppSettings(); }
+function flowSetHTML() {
   const st = S.settings;
-  openDrawer(`<div class="lbl">Flow</div><h2>Flow settings</h2>
+  return `<div data-st="flow"><div class="lbl h">Rounds</div>
     <label><span class="lbl">Default event for new rounds</span><select id="setFmt">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === (st.flowFormat || 'hs') ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
     <label><span class="lbl">Columns</span>${seg('fcols', [['fit', 'Fit every speech on screen'], ['fixed', 'Fixed width']], st.flowColMode === 'fixed' ? 'fixed' : 'fit')}</label>
     <label><span class="lbl">Column width (fixed): <b id="fcwV">${st.flowColW || 210}px</b></span><input type="range" id="fcw" min="110" max="420" step="10" value="${st.flowColW || 210}"></label>
     <label><span class="lbl">Flow text size: <b id="ffsV">${st.flowFs || 13}px</b></span><input type="range" id="ffs" min="10" max="20" step="1" value="${st.flowFs || 13}"></label>
-    <label><span class="lbl">Number arguments (1, 2, 3; responses to one argument 1a, 1b)</span>${seg('fnum', [['off', 'Off'], ['on', 'On']], st.flowNumber ? 'on' : 'off')}</label>
-    <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'Show'], ['off', 'Hide (more room)']], st.flowPanel === false ? 'off' : 'on')}</label>
+    <label><span class="lbl">Number arguments</span><small class="sethint">1, 2, 3, and 1a, 1b for responses to one argument.</small>${seg('fnum', [['on', 'On'], ['off', 'Off']], st.flowNumber ? 'on' : 'off')}</label>
+    <label><span class="lbl">Header boxes</span><small class="sethint">The bold headings from docs and blocks. Off hides them and stops adding them.</small>${seg('fheads', [['on', 'On'], ['off', 'Off']], st.flowHeads === false ? 'off' : 'on')}</label>
+    <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'On'], ['off', 'Off']], st.flowPanel === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
-    <label><span class="lbl">Round bar at the top (round, + Round, Share, Save, More)</span>${seg('ftopshow', [['hover', 'Show when I point at it'], ['always', 'Always show']], st.flowTopShow ? 'always' : 'hover')}</label>
-    <label><span class="lbl">Cross-ex notes (a notes box during each CX, saved with the round)</span>${seg('fcx', [['off', 'Off'], ['on', 'On']], st.flowCx ? 'on' : 'off')}</label>
+    <label><span class="lbl">Cross-ex notes</span><small class="sethint">A notes box during each CX, saved with the round.</small>${seg('fcx', [['on', 'On'], ['off', 'Off']], st.flowCx ? 'on' : 'off')}</label>
     <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
-    <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div>
-    <div><div class="lbl h">Look</div>
+    <p class="note">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p>
+      <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div></div>
+    <div data-st="flow"><div class="lbl h">Look</div>
       <div class="lbl">Style</div><div class="fstyles">${FLOW_STYLES.map(([k, n]) => `<button type="button" class="fstyle ${k === flowStyleNow() ? 'on' : ''}" data-fstyle="${k}"><span class="fsprev fsp-${k || 'default'}"><i></i><i></i><i></i></span>${esc(n)}</button>`).join('')}</div>
       <label><span class="lbl">Flow font</span><select id="fFont">${FLOW_FONTS.map(([k, n]) => `<option value="${k}" ${k === (st.flowFont || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <div class="fcolors">${FLOW_COLORS.map(([k, n]) => `<label class="fcol"><input type="color" data-fcol="${k}" value="${flowColorNow(k)}"><span>${n}</span></label>`).join('')}</div>
       <p class="note">Colors are kept separately for light and dark mode. <button class="link" id="fLookReset">Back to Podium’s colors and font</button></p></div>
-    <div><div class="lbl h">Keys</div>
+    <div data-st="flow"><div class="lbl h">Keys</div>
       <p class="note">Click a key, then press the keys you want (Esc cancels, Delete turns it off).</p>
       <div class="fkeys">${FLOW_KEYS.map(([id, n]) => `<div class="fkrow"><span>${esc(n)}</span><button class="btn fkbtn" data-fkey="${id}">${esc(keyLabel(flowKeyMap()[id]))}</button></div>`).join('')}</div>
       <p class="note"><button class="link" id="fKeysReset">Put every key back</button></p></div>
-    <p class="note">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p>
-    <div><div class="lbl h">~ sends to your CardMirror speech doc</div>
+    <div data-st="flow"><div class="lbl h">~ sends to your CardMirror speech doc</div>
       <p class="note">Select boxes on the flow and press <b>~</b>: the sheet’s name goes into CardMirror’s speech doc as a block heading, with each box under it as an analytic (header boxes come in as tags). CardMirror must be open with a speech doc marked. The first time, CardMirror asks whether to allow Podium: pick <b>Always Allow</b>.</p>
-      <label><span class="lbl">Send the sheet name as a heading</span>${seg('fcmhead', [['on', 'On'], ['off', 'Off']], st.cmHeading === false ? 'off' : 'on')}</label>
-      <p class="note">To flow what you copied in Verbatim or CardMirror instead, press <b>${MOD}⇧V</b> on the flow.</p></div>`, 'flowsettings');
+      <label><span class="lbl">Send a heading</span><small class="sethint">Sheet---Speech #1</small>${seg('fcmhead', [['on', 'On'], ['off', 'Off']], st.cmHeading === false ? 'off' : 'on')}</label>
+      <p class="note">To flow what you copied in Verbatim or CardMirror instead, press <b>${MOD}⇧V</b> on the flow.</p></div>`;
+}
+function bindFlowSet() {
+  const st = S.settings;
   const reflow = () => { save(); if (ui.view === 'flow') renderFlow(); };
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); reflow(); });
   segSet('fcols', v => { st.flowColMode = v; });
   segSet('fpanel', v => { st.flowPanel = v === 'on'; });
+  segSet('fheads', v => { st.flowHeads = v === 'on'; applyFlowLook(); });
   segSet('fnum', v => { st.flowNumber = v === 'on'; if (ui.view === 'flow' && $('#gridScroll')) { rerenderGrid(); const b = $('[data-ft=number]'); if (b) { b.classList.toggle('on', st.flowNumber); b.setAttribute('aria-pressed', st.flowNumber); } } });
   segSet('fextc', v => { st.extendCopy = v === 'on'; });
   segSet('fsound', v => { st.flowSound = v === 'on'; });
   segSet('fcx', v => { st.flowCx = v === 'on'; });
-  segSet('ftopshow', v => { st.flowTopShow = v === 'always'; document.documentElement.classList.toggle('ftopshow', st.flowTopShow); });
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
   segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
   $('#fsMacros').addEventListener('click', openMacros);
@@ -1952,13 +2105,30 @@ async function openFlowSettings() {
   $('#ffs').addEventListener('input', e => { st.flowFs = +e.target.value; $('#ffsV').textContent = e.target.value + 'px'; reflow(); });
 }
 
+/* ---------- More → Clear flow: empty every box (sheets and names stay), asks once, Undo in the toast ---------- */
+async function clearFlow(f) {
+  if (!f || !f.sheets.some(sh => Object.keys(sh.cells || {}).length)) return toast('This flow is already empty');
+  if (!await pdAsk(`Clear every box in “${flowTitle(f)}”?`, { body: 'The sheets stay. You can undo right after.', ok: 'Clear flow', danger: true })) return;
+  const KEYS = ['cells', 'marks', 'star', 'ext', 'head', 'ans', 'cmN'], before = f.sheets.map(sh => JSON.stringify(KEYS.map(k => sh[k])));
+  f.sheets.forEach(sh => { KEYS.forEach(k => { sh[k] = {}; }); delete sh.cmN; });
+  flowEdited(); renderFlow();
+  toast('Flow cleared', 8000, () => { f.sheets.forEach((sh, i) => { if (before[i]) JSON.parse(before[i]).forEach((v, j) => { if (v !== undefined && v !== null) sh[KEYS[j]] = v; }); }); flowEdited(); renderFlow(); toast('Flow is back'); });
+}
+
 /* ---------- ~ : send the selected boxes to CardMirror's speech doc ---------- */
 async function sendToSpeech() {
   const f = curFlow(), sh = curSheet(f); if (!sh) return;
   const keys = rangeKeys(true).map(k => k.split(':').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   if (!keys.length) return toast('Select the boxes to send, then press ~');
   const items = [];
-  if (S.settings.cmHeading !== false && (sh.name || '').trim()) items.push({ role: 'block', text: sh.name.trim() });
+  // Heading: "Sheet---Speech #n", n counting each send from this sheet in that speech
+  let head = '', sp = '';
+  if (S.settings.cmHeading !== false && (sh.name || '').trim()) {
+    sp = colName(f, keys[keys.length - 1][1]);
+    sh.cmN = sh.cmN || {};
+    head = `${sh.name.trim()}---${sp} #${(sh.cmN[sp] || 0) + 1}`;
+    items.push({ role: 'block', text: head });
+  }
   for (const [r, c] of keys) {
     const k = cellKey(r, c), t = (sh.cells[k] || '').replace(/\s*\n\s*/g, ' ').trim();
     if (!t) continue;
@@ -1968,9 +2138,11 @@ async function sendToSpeech() {
     items.push({ role: sh.head && sh.head[k] ? 'tag' : 'analytic', text: src ? `AT: ${src.slice(0, 80)} — ${t}` : t });
   }
   let res; try { res = await api('POST', '/api/cardmirror/speech', { items }); } catch { res = { ok: false, error: 'podium' }; }
+  const bump = () => { if (head) { sh.cmN[sp] = (sh.cmN[sp] || 0) + 1; flowEdited(); } };
+  if (res && res.ok && !res.pending) bump();
   const n = keys.length, what = `${n} ${n === 1 ? 'box' : 'boxes'}`;
   // CardMirror isn't open: Docs' speech doc takes them instead, if you have one
-  if (res && !res.ok && res.error === 'not-running' && typeof cutSpeechItems === 'function') { const nm = cutSpeechItems(items); if (nm) { announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to “${nm}” in Docs`); } }
+  if (res && !res.ok && res.error === 'not-running' && typeof cutSpeechItems === 'function') { const nm = cutSpeechItems(items); if (nm) { bump(); announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to “${nm}” in Docs`); } }
   if (res && res.ok && res.pending) { announce('Waiting for approval in CardMirror'); return toast('CardMirror is asking whether to allow Podium. Pick Always Allow and it goes in'); }
   if (res && res.ok) { announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to ${res.title ? '“' + res.title + '”' : 'your speech doc'}`); }
   const msg = {

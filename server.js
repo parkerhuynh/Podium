@@ -25,8 +25,12 @@ const SELFTEST = !!process.env.PODIUM_SELFTEST;
 const DESKTOP = process.env.PODIUM_SHELL === 'electron';
 const BACKUPS = path.join(DATA, 'backups');
 const STATE_FILE = path.join(DATA, 'state.json');
+const WS_DIR = path.join(DATA, 'ws');
 const TOKEN_FILE = path.join(DATA, 'google-token.json');
-const CRED_FILE = path.join(ROOT, 'google-credentials.json');
+// The installed app has no folder you can drop files into, so the credentials live in the data folder
+// (Calendar → Set up → Choose the file). The old spot next to server.js still works for source installs.
+const CRED_FILE = path.join(DATA, 'google-credentials.json');
+const CRED_OLD = path.join(ROOT, 'google-credentials.json');
 const REDIRECT = `${ORIGIN}/oauth/callback`;
 const SCOPE = 'https://www.googleapis.com/auth/calendar';
 const CAL = process.env.GOOGLE_API_BASE || 'https://www.googleapis.com/calendar/v3';
@@ -49,6 +53,21 @@ function noteCrash(kind, err) {
   console.error(line.trim());
   try { const st = fs.statSync(CRASH_LOG); if (st.size > 1e6) fs.renameSync(CRASH_LOG, CRASH_LOG + '.old'); } catch { }
   try { fs.appendFileSync(CRASH_LOG, line, { mode: 0o600 }); } catch { }
+}
+// What the page's problem report is made from (public/errors.js): the events in crash.log and the desktop app's app.log,
+// and the line Node prints when it runs out of memory (it has no time, so only from the last few starts). This only goes to Podium's own page, which takes private things out.
+const CRASH_SEEN = path.join(DATA, 'crash-seen.json'); // up to when you've already been asked
+function crashEvents() {
+  const seen = readJSONSync(CRASH_SEEN);
+  const tail = f => { let fd; try { fd = fs.openSync(f, 'r'); const n = fs.fstatSync(fd).size, b = Buffer.alloc(Math.min(n, 100000)); fs.readSync(fd, b, 0, b.length, n - b.length); return b.toString('utf8'); } catch { return ''; } finally { if (fd !== undefined) fs.closeSync(fd); } };
+  const events = [CRASH_LOG, ...(DESKTOP ? [path.join(ROOT, '..', 'app.log')] : [])].flatMap(f => tail(f).split(/^(?=\d{4}-\d\d-\d\dT[\d:.]+Z )/m)
+    .map(l => /^(\S+Z) ([\s\S]+)$/.exec(l)).filter(Boolean).map(m => ({ at: Date.parse(m[1]), text: m[2].trim().slice(0, 4000) }))).filter(e => e.at >= (seen.since || 0)).sort((a, b) => a.at - b.at).slice(-60);
+  const starts = [{}]; // each start in server.log: its version and the line it died with
+  if (DESKTOP) for (const l of tail(path.join(ROOT, '..', 'server.log')).split('\n')) { const m = /Podium ([\d.]+) is running → /.exec(l); if (m) starts.push({ v: m[1] }); else if (/^FATAL ERROR:/.test(l)) starts[starts.length - 1].fatal = l; }
+  const fatal = (starts.slice(-3).filter(s => s.v === PKG.version && s.fatal).pop() || {}).fatal || '';
+  const mb = f => { try { return Math.ceil(fs.statSync(f).size / 1e6); } catch { return 0; } };
+  return { events, fatal, seen: { at: +seen.at || 0, titles: Array.isArray(seen.titles) ? seen.titles : [] },
+    info: { version: PKG.version, os: `${process.platform} ${process.arch} ${os.release()}`, memory: Math.round(os.totalmem() / 2 ** 30), data: mb(STATE_FILE), index: mb(path.join(DATA, 'search-index-3.json')) } };
 }
 process.on('uncaughtException', err => {
   noteCrash('uncaught error', err);
@@ -91,6 +110,9 @@ const PKG = readJSONSync(path.join(ROOT, 'package.json'));
 const REPO = ((PKG.repository && PKG.repository.url) || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+// Reports cover the version that's running: crashes from before an update aren't offered again as new ones. Going back a
+// version keeps the newer one's crashes, because they're why.
+if (!SEARCH_THREAD) { const s = readJSONSync(CRASH_SEEN); if (!s.v || newer(PKG.version, s.v)) try { fs.writeFileSync(CRASH_SEEN, JSON.stringify({ ...s, v: PKG.version, since: Date.now() })); } catch { } }
 
 /* ---------------- updates from GitHub ---------------- */
 // How an update reaches you:
@@ -197,22 +219,25 @@ function swapIn(dir, from, to) {
 let updating = false;
 // Download the newest released code, try it, and swap it in. Your data/ folder and google-credentials.json are never touched.
 async function applyUpdate() {
-  if (updating) throw new Error('Already updating');
+  const as = upd => e => { throw Object.assign(e, { upd }); }; // which step failed, for the message's code ('' = nothing went wrong)
+  if (updating) throw Object.assign(new Error('Already updating'), { upd: '' });
   updating = true;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'debate-desk-'));
   try {
-    const want = await latestVersion();
-    if (!want || !newer(want, PKG.version)) throw new Error(pendingVersion ? `Podium ${pendingVersion} is still being built. Try again in a few minutes.` : 'Already up to date');
-    const r = await fetch(ZIP_URL.replace('{v}', want), { signal: AbortSignal.timeout(60000) });
-    if (!r.ok) throw new Error('Download failed (' + r.status + ')');
+    const want = await latestVersion().catch(as('UPD-1'));
+    if (!want || !newer(want, PKG.version)) throw Object.assign(new Error(pendingVersion ? `Podium ${pendingVersion} is still being built. Try again in a few minutes.` : 'Already up to date'), { upd: '' });
+    const r = await fetch(ZIP_URL.replace('{v}', want), { signal: AbortSignal.timeout(60000) }).catch(as('UPD-1'));
+    if (!r.ok) throw Object.assign(new Error('Download failed (' + r.status + ')'), { upd: 'UPD-2' });
     const zip = path.join(tmp, 'dd.zip');
-    fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+    fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer().catch(as('UPD-2'))));
     const out = path.join(tmp, 'x'); fs.mkdirSync(out);
-    if (process.platform === 'win32') execFileSync('tar', ['-xf', zip, '-C', out]);
-    else execFileSync('unzip', ['-q', zip, '-d', out]);
+    try {
+      if (process.platform === 'win32') execFileSync('tar', ['-xf', zip, '-C', out]);
+      else execFileSync('unzip', ['-q', zip, '-d', out]);
+    } catch (e) { as('UPD-2')(e); }
     const dirs = fs.readdirSync(out).map(d => path.join(out, d)).filter(d => fs.statSync(d).isDirectory());
     const src = dirs.find(d => fs.existsSync(path.join(d, 'server.js')) && fs.existsSync(path.join(d, 'package.json')));
-    if (!src) throw new Error('The download doesn’t look like Podium');
+    if (!src) throw Object.assign(new Error('The download doesn’t look like Podium'), { upd: 'UPD-2' });
     const v = readJSONSync(path.join(src, 'package.json')).version;
     if (!v || !newer(v, PKG.version)) throw new Error('Already up to date');
     if (v !== want && !process.env.UPDATE_ZIP_URL) throw new Error(`The download is ${v}, not ${want}`);
@@ -220,8 +245,8 @@ async function applyUpdate() {
     fs.rmSync(STAGE_DIR, { recursive: true, force: true });
     fs.cpSync(src, STAGE_DIR, { recursive: true, filter: f => !KEEP.has(path.relative(src, f).split(path.sep)[0]) });
     for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(STAGE_DIR, f), 0o755); } catch { }
-    await verifyStaged(STAGE_DIR, v);
-    swapIn(STAGE_DIR, PKG.version, v);
+    await verifyStaged(STAGE_DIR, v).catch(as('UPD-3'));
+    try { swapIn(STAGE_DIR, PKG.version, v); } catch (e) { as('UPD-4')(e); }
     if (process.platform === 'darwin' && hasMacApp() && !DESKTOP) try { installMacApp(); } catch { }
     return v;
   } finally {
@@ -246,9 +271,13 @@ function rollBack() {
 function relaunch(open) {
   try { fs.mkdirSync(DATA, { recursive: true, mode: 0o700 }); } catch { }
   const log = fs.openSync(path.join(DATA, 'server.log'), 'a');
+  let going = false;
   const go = () => {
-    spawn(process.execPath, [path.join(ROOT, 'server.js'), '--restarted', ...(open ? ['--open'] : [])], { cwd: ROOT, detached: true, stdio: ['ignore', log, log] }).unref();
-    process.exit(0);
+    if (going) return; going = true;
+    stateMem.chain.finally(() => { // saves on their way finish first
+      spawn(process.execPath, [path.join(ROOT, 'server.js'), '--restarted', ...(open ? ['--open'] : [])], { cwd: ROOT, detached: true, stdio: ['ignore', log, log] }).unref();
+      process.exit(0);
+    });
   };
   if (server.listening) { server.close(go); server.closeAllConnections && server.closeAllConnections(); setTimeout(go, 3000); } else go();
 }
@@ -368,8 +397,8 @@ function dropboxDirs() {
 function flowFolder() {
   const st = readJSONSync(STATE_FILE), custom = st.settings && st.settings.flowFolder;
   if (custom) return { dir: custom, base: custom, custom: true, ok: (() => { try { return fs.statSync(custom).isDirectory(); } catch { return false; } })() };
-  const db = dropboxDirs()[0];
-  return db ? { dir: path.join(db, 'Debate Desk', 'Flows'), base: db, custom: false, ok: true } : { dir: '', base: '', custom: false, ok: false };
+  const dir = path.join(PODIUM_HOME(), 'Flows'); // Documents/Podium/Flows
+  return { dir, base: PODIUM_HOME(), custom: false, ok: true };
 }
 
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -431,7 +460,7 @@ const safeFileName = n => (String(n || 'Flow').replace(/[\\\/:*?"<>|\u0000-\u001
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml',
-  '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 
 const readJSON = (f, fb) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fb; } };
@@ -440,7 +469,7 @@ function lockDown() {
   if (process.platform === 'win32') return;
   try { fs.mkdirSync(DATA, { recursive: true, mode: 0o700 }); fs.chmodSync(DATA, 0o700); } catch { }
   try { for (const n of fs.readdirSync(DATA)) { const f = path.join(DATA, n); try { if (fs.lstatSync(f).isFile()) fs.chmodSync(f, 0o600); } catch { } } } catch { }
-  try { if (fs.existsSync(CRED_FILE)) fs.chmodSync(CRED_FILE, 0o600); } catch { }
+  try { if (fs.existsSync(CRED_OLD)) fs.chmodSync(CRED_OLD, 0o600); } catch { }
 }
 // Write to a temporary file, flush it to the disk, then rename it over the old one: a crash or a power cut
 // mid-save leaves either the old file or the new one, never half of one.
@@ -450,6 +479,22 @@ function writeJSON(f, v) {
   const fd = fs.openSync(tmp, 'w', 0o600); // only you can read your data and sign-in tokens
   try { fs.writeSync(fd, JSON.stringify(v, null, 2)); try { fs.fsyncSync(fd); } catch { } } finally { fs.closeSync(fd); }
   try { fs.renameSync(tmp, f); } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { } throw e; }
+}
+const wsRevs = new Map(); // each team workspace file's revision, once read
+// Run jobs with the same key one after another (two saves of one file mustn't interleave).
+const locks = new Map();
+function oneAtATime(key, fn) {
+  const run = (locks.get(key) || Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => { }); locks.set(key, tail);
+  tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
+  return run;
+}
+// The same, without holding up other requests while the disk works.
+async function writeFileAtomic(f, str) {
+  const tmp = `${f}.${process.pid}.${++tmpN}.tmp`;
+  const fh = await fs.promises.open(tmp, 'w', 0o600);
+  try { await fh.writeFile(str); try { await fh.sync(); } catch { } } finally { await fh.close(); }
+  try { await fs.promises.rename(tmp, f); } catch (e) { fs.promises.rm(tmp, { force: true }).catch(() => { }); throw e; }
 }
 
 // Other websites may not show Podium inside a frame (click-tricking), guess file types, or see where links came from.
@@ -477,6 +522,7 @@ function readBody(req) {
 // instead of starting empty, because an empty start would then be saved over everything.
 const STATE_GOOD = STATE_FILE + '.bak'; // the copy before the last save
 function loadState() {
+  if (stateMem.data) return stateMem.data;
   if (!fs.existsSync(STATE_FILE)) return {};
   const tries = [STATE_FILE, STATE_GOOD];
   try { tries.push(...fs.readdirSync(BACKUPS).filter(f => /^state-.*\.json$/.test(f)).sort().reverse().map(f => path.join(BACKUPS, f))); } catch { }
@@ -488,7 +534,7 @@ function loadState() {
           noteCrash('state.json unreadable', 'using ' + path.basename(f) + ' instead');
           try { fs.copyFileSync(STATE_FILE, STATE_FILE + '.broken-' + Date.now()); } catch { }
         }
-        return v;
+        return (stateMem.data = v);
       }
     } catch { }
   }
@@ -497,14 +543,27 @@ function loadState() {
 // The newest saved data, kept in memory: its settings (read often) and its revision number. Each save names the
 // revision it started from; a save from a window that hasn't seen the newest one is refused (see /api/state), so two
 // windows can't overwrite each other.
-const stateMem = { settings: undefined, rev: undefined };
+// The newest data itself is kept in memory too, so reading it doesn't mean reading the file again, and saves go to
+// disk one after another, off the main path: a big state.json no longer stops other requests while it's written.
+const stateMem = { settings: undefined, rev: undefined, data: undefined, chain: Promise.resolve(), latest: '', whole: null };
 function stateRev() { if (stateMem.rev === undefined) { const r = readJSONSync(STATE_FILE)._rev; stateMem.rev = Number.isFinite(r) ? r : 0; } return stateMem.rev; }
+const stateSettings = () => stateMem.settings !== undefined ? stateMem.settings : (stateMem.settings = loadState().settings || {});
 function saveState(state) {
-  state._rev = stateRev() + 1; stateMem.rev = state._rev; stateMem.settings = state.settings || {};
-  try { if (fs.existsSync(STATE_FILE)) { JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); fs.copyFileSync(STATE_FILE, STATE_GOOD); } } catch { } // keep the old copy only if it was whole
+  state._rev = stateRev() + 1; stateMem.rev = state._rev; stateMem.settings = state.settings || {}; stateMem.data = state;
+  const json = stateMem.latest = JSON.stringify(state, null, 2);
+  const job = stateMem.chain.then(() => writeState(json));
+  stateMem.chain = job.catch(e => noteCrash('state save failed', e && e.message));
+  return job;
+}
+async function writeState(json) {
+  if (json !== stateMem.latest) return; // a newer save is queued behind this one and holds everything this one had
+  // keep the old copy only if it was whole: checked once, then known, because every write after is ours and atomic
+  if (stateMem.whole === null) { try { JSON.parse(await fs.promises.readFile(STATE_FILE, 'utf8')); stateMem.whole = true; } catch { stateMem.whole = false; } }
+  if (stateMem.whole) await fs.promises.copyFile(STATE_FILE, STATE_GOOD).catch(() => { });
   // Once a day, the data as it was before today's first change is kept in data/backups (the last 30 days).
   backupState('daily');
-  writeJSON(STATE_FILE, state);
+  await writeFileAtomic(STATE_FILE, json);
+  stateMem.whole = true;
   backupState('daily'); // the very first save of a new install has nothing before it: keep that one
 }
 /* ---------------- backups: one a day, kept 30 days; restore any of them in one click ---------------- */
@@ -538,20 +597,20 @@ function listBackups() {
     return { name: f, day: m[1], kind: m[2] || 'daily', at: m[3] ? +m[3] : st.mtimeMs, size: st.size, sum };
   }).sort((a, b) => b.at - a.at);
 }
-function restoreBackup(name) {
+async function restoreBackup(name) {
   if (!BACKUP_RE.test(String(name || ''))) return { error: 'Not a backup' };
   const f = path.join(BACKUPS, name);
   let data; try { data = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return { error: 'That backup can’t be read' }; }
+  await stateMem.chain; // saves already on their way go first, so the restore isn't written over
   const before = backupState('before-restore'); // so a restore can be undone
-  data._rev = stateRev() + 1; stateMem.rev = data._rev; stateMem.settings = data.settings || {};
-  writeJSON(STATE_FILE, data);
+  await saveState(data);
   return { ok: true, before };
 }
 
 /* ---------------- google ---------------- */
 function creds() {
   if (process.env.GOOGLE_CLIENT_ID) return { client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET || '' };
-  const j = readJSON(CRED_FILE, null);
+  const j = readJSON(CRED_FILE, null) || readJSON(CRED_OLD, null);
   if (!j) return null;
   const c = j.installed || j.web || j;
   return c && c.client_id ? c : null;
@@ -654,7 +713,7 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/engine/usage' && m === 'GET') return send(res, 200, readJSON(USAGE_FILE, {}));
-  if (p === '/api/engine/status' && m === 'GET') return send(res, 200, engineStatus(readJSON(STATE_FILE, {})));
+  if (p === '/api/engine/status' && m === 'GET') return send(res, 200, await engineStatus({ settings: stateSettings() }));
   if (p === '/api/engine/send' && m === 'POST') return engineSend(req, res);
   if (p === '/api/engine/setup' && m === 'POST') { const { step } = await readBody(req); try { return send(res, 200, engineSetup(String(step || ''))); } catch (e) { return send(res, 200, { error: e.message }); } }
   if (p === '/api/engine/stop' && m === 'POST') {
@@ -673,7 +732,8 @@ async function handleApi(req, res, u) {
   if (p === '/api/search/status' && m === 'GET') return send(res, 200, searchStats());
   if (p === '/api/search/scan' && m === 'POST') { runSearchScan(); return send(res, 200, { ok: true }); }
   if (p === '/api/search' && m === 'GET') return send(res, 200, runSearch(u.searchParams.get('q'), u.searchParams.get('pos') || '', u.searchParams.get('kind') || 'all', u.searchParams.get('folder') || ''));
-  if (p === '/api/search/card' && m === 'GET') { const c = searchCard(u.searchParams.get('file') || '', +u.searchParams.get('ci')); return c ? send(res, 200, c) : send(res, 404, { error: 'That card isn’t in the index any more. Rescan.' }); }
+  if (p === '/api/search/library' && m === 'GET') return send(res, 200, cardLibrary(Object.fromEntries(u.searchParams)));
+  if (p === '/api/search/card' && m === 'GET') { const c = await openCard(u.searchParams.get('file') || '', +u.searchParams.get('ci')); return c ? send(res, 200, c) : send(res, 404, { error: 'That card isn’t in the index any more. Rescan.' }); }
   if (p === '/api/search/open' && m === 'POST') {
     const { file, reveal } = await readBody(req), f = String(file || '');
     // Only documents the search found (never a program), and no shell in between, so odd file names can't run anything.
@@ -704,17 +764,19 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/rounds' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRounds(b.link)); }
   if (p === '/api/tabroom/round' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRound(b.tourn, b.round)); }
   if (p === '/api/tabroom/results' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabResults(b.tourn, b.round)); }
+  if (p === '/api/tabroom/events' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabEvents(b.link)); }
   if (p === '/api/tabroom/entries' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabEntries(b.tourn, b.event)); }
+  if (p === '/api/tabroom/paradigm' && m === 'GET') return send(res, 200, await tabParadigm(u.searchParams.get('first'), u.searchParams.get('last'), u.searchParams.get('url')));
   if (p === '/api/tabroom/upcoming' && m === 'GET') return send(res, 200, await tabUpcoming(u.searchParams.get('state'), u.searchParams.get('circuit')));
   if (p === '/api/tabroom/status' && m === 'GET') return send(res, 200, tabStatus());
   if (p === '/api/tabroom/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabSignIn(b.user, b.pass)); }
   if (p === '/api/tabroom/signout' && m === 'POST') return send(res, 200, tabSignOut());
   if (p.startsWith('/api/rec/')) return recApi(req, res, u, p, m);
   if (p.startsWith('/api/stt/')) return sttApi(req, res, p, m);
-  if (p === '/api/drill/doc' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, drillDoc(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
+  if (p === '/api/drill/doc' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, await drillDoc(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
-  if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
+  if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, await cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/notes/import' && m === 'POST') { const b = await readBody(req); return send(res, 200, await notesImport(b)); }
   if (p === '/api/notes/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, notesDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
   if (p === '/api/cut/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, cutDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
@@ -734,17 +796,38 @@ async function handleApi(req, res, u) {
 
   // tests only (trial starts and the test suite): an error outside any request, which must be noted, not fatal
   if (SELFTEST && p === '/api/selftest/throw' && m === 'POST') { setTimeout(() => { throw new Error('selftest: an error outside a request'); }); return send(res, 200, { ok: true }); }
+  // A team workspace (workspaces.js) keeps its own data in data/ws/<id>.json; your settings stay in state.json for all of them.
+  const wsId = p === '/api/state' ? u.searchParams.get('ws') || '' : '';
+  if (wsId) {
+    if (!/^[a-z0-9]{6,40}$/.test(wsId)) return send(res, 400, { error: 'Bad workspace' });
+    const f = path.join(WS_DIR, wsId + '.json');
+    if (m === 'GET') { const st = readJSON(f, {}) || {}; st.settings = stateSettings(); st._rev = st._rev || 0; return send(res, 200, st); }
+    if (m === 'DELETE') { try { fs.unlinkSync(f); } catch { } wsRevs.delete(wsId); return send(res, 200, { ok: true }); }
+    let b = await readBody(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
+    return oneAtATime('ws:' + wsId, async () => {
+    const cur = () => readJSON(f, {}) || {}, rev = wsRevs.has(wsId) ? wsRevs.get(wsId) : (cur()._rev || 0);
+    if (u.searchParams.has('patch')) { delete b._rev; b = Object.assign(cur(), b); } // a closing window's last changes, part by part
+    else if (Number.isFinite(b._rev) && b._rev !== rev && !u.searchParams.has('force')) { const c = cur(); c.settings = stateSettings(); c._rev = rev; return send(res, 409, { error: 'conflict', rev, state: c }); }
+    if (b.settings && JSON.stringify(stateSettings()) !== JSON.stringify(b.settings)) { const st = loadState(); st.settings = b.settings; await saveState(st); }
+    delete b.settings; b._rev = rev + 1;
+    await fs.promises.mkdir(WS_DIR, { recursive: true }); await fs.promises.copyFile(f, f + '.bak').catch(() => { });
+    await writeFileAtomic(f, JSON.stringify(b)); wsRevs.set(wsId, b._rev); return send(res, 200, { ok: true, rev: b._rev });
+    });
+  }
   if (p === '/api/state' && m === 'GET') { const st = loadState(); st._rev = stateRev(); return send(res, 200, st); }
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) {
     const b = await readBody(req);
     if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Not a saved state' });
     // A window saving over a newer save from another window gets the newest data back to merge with, instead.
+    // A closing window sends only the parts it changed, put over the newest data, never its whole (maybe old) copy.
+    if (u.searchParams.has('patch')) { delete b._rev; const st = { ...loadState(), ...b }; await saveState(st); return send(res, 200, { ok: true, rev: st._rev }); }
     if (Number.isFinite(b._rev) && b._rev !== stateRev() && !u.searchParams.has('force')) { const st = loadState(); st._rev = stateRev(); return send(res, 409, { error: 'conflict', rev: stateRev(), state: st }); }
-    saveState(b); return send(res, 200, { ok: true, rev: b._rev });
+    await saveState(b); return send(res, 200, { ok: true, rev: b._rev });
   }
   if (p === '/api/backups' && m === 'GET') return send(res, 200, { dir: BACKUPS, items: listBackups() });
   if (p === '/api/backups/now' && m === 'POST') { const name = backupState('manual'); return send(res, 200, name ? { ok: true, name } : { error: 'Nothing to back up yet' }); }
-  if (p === '/api/backups/restore' && m === 'POST') { const b = await readBody(req); return send(res, 200, restoreBackup(b.name)); }
+  if (p === '/api/backups/restore' && m === 'POST') { const b = await readBody(req); return send(res, 200, await restoreBackup(b.name)); }
   if (p === '/api/backups/file' && m === 'GET') {
     const n = u.searchParams.get('name') || ''; if (!BACKUP_RE.test(n) || !fs.existsSync(path.join(BACKUPS, n))) return send(res, 404, { error: 'Not found' });
     return send(res, 200, fs.readFileSync(path.join(BACKUPS, n)), 'application/json', { 'Content-Disposition': `attachment; filename="Podium backup ${n.replace(/^state-|\.json$/g, '')}.json"` });
@@ -770,6 +853,13 @@ async function handleApi(req, res, u) {
   }
   if (p.startsWith('/api/caselist/')) { const r = await clRoute(p, m, u, req, res); if (r !== false) return r; }
 
+  if (p === '/api/crash' && m === 'GET') return send(res, 200, crashEvents());
+  if (p === '/api/crash' && m === 'POST') { const b = await readBody(req); noteCrash(b && b.kind === 'page error' ? 'page error' : 'page promise', String((b && b.text) || '').slice(0, 4000)); return send(res, 200, { ok: true }); }
+  if (p === '/api/crash/seen' && m === 'POST') {
+    const b = await readBody(req) || {};
+    fs.writeFileSync(CRASH_SEEN, JSON.stringify({ ...readJSONSync(CRASH_SEEN), at: +b.at || 0, titles: (Array.isArray(b.titles) ? b.titles : []).slice(-100).map(t => String(t).slice(0, 200)) })); return send(res, 200, { ok: true });
+  }
+
   if (p === '/api/update-check') {
     const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && (DESKTOP || hasMacApp()), pwa: process.platform === 'darwin' && !!macShim(), shell: DESKTOP ? 'electron' : 'browser' };
     if (u.searchParams.get('local')) return send(res, 200, out); // just "are you there, which version" (the desktop app's health check, trial starts)
@@ -793,7 +883,7 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/update' && m === 'POST') {
     let v;
-    try { v = await applyUpdate(); } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    try { v = await applyUpdate(); } catch (e) { if (e.upd !== '') noteCrash('update failed', e.message); return send(res, 200, { ok: false, error: e.message, code: e.code === 'ENOSPC' ? 'UPD-5' : e.upd !== undefined ? e.upd : 'UPD-6' }); }
     send(res, 200, { ok: true, version: v });
     setTimeout(() => relaunch(false), 200);
     return;
@@ -809,7 +899,7 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/quit' && m === 'POST') {
     send(res, 200, { ok: true });
-    setTimeout(() => process.exit(0), 200);
+    stateMem.chain.finally(() => setTimeout(() => process.exit(0), 200)); // saves on their way finish first
     return;
   }
 
@@ -833,6 +923,10 @@ async function handleApi(req, res, u) {
     return send(res, 200, { ok: true, shim, dock });
   }
 
+  if (p === '/api/flows/pick' && m === 'POST') { // Choose… for the flows folder: saved as settings.flowFolder by the page
+    const d = await pickFolder('Choose a folder for your saved flows');
+    return send(res, 200, d ? { dir: path.resolve(d) } : { cancelled: true });
+  }
   if (p === '/api/flows/folder') {
     const f = flowFolder();
     return send(res, 200, { ...f, detected: dropboxDirs() });
@@ -852,14 +946,21 @@ async function handleApi(req, res, u) {
     const file = path.join(dir, safeFileName(flow.name));
     if (path.dirname(file) !== dir) return send(res, 400, { error: 'Bad file name' });
     fs.writeFileSync(file, buf);
-    return send(res, 200, { ok: true, path: file, where: f.custom ? f.dir : path.join('Dropbox', 'Debate Desk', 'Flows') });
+    return send(res, 200, { ok: true, path: file, where: f.custom ? f.dir : path.join('Documents', 'Podium', 'Flows') });
   }
 
+  if (p === '/api/google/credentials' && m === 'POST') { // the OAuth client JSON Google gave you, picked in the setup drawer
+    const j = (await readBody(req)).json, c = j && (j.installed || j.web);
+    if (!c || typeof c.client_id !== 'string' || !/\.apps\.googleusercontent\.com$/.test(c.client_id)) return send(res, 400, { error: 'That isn’t the OAuth client file from Google Cloud (it has no client_id)' });
+    writeJSON(CRED_FILE, { installed: { client_id: c.client_id, client_secret: String(c.client_secret || '') } });
+    try { if (process.platform !== 'win32') fs.chmodSync(CRED_FILE, 0o600); } catch { }
+    return send(res, 200, { ok: true });
+  }
   if (p === '/api/google/status') return send(res, 200, { configured: !!creds(), connected: !!readJSON(TOKEN_FILE, null), redirect: REDIRECT });
 
   if (p === '/auth/google') {
     const c = creds();
-    if (!c) return send(res, 400, 'Missing google-credentials.json — see README.md', 'text/plain');
+    if (!c) return send(res, 400, 'Google Calendar isn’t set up yet: Calendar → Connect Google → choose your OAuth client file', 'text/plain');
     const oauthState = crypto.randomBytes(16).toString('hex');
     oauthStates.add(oauthState); setTimeout(() => oauthStates.delete(oauthState), 15 * 60_000);
     const q = new URLSearchParams({ client_id: c.client_id, redirect_uri: REDIRECT, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', state: oauthState });
@@ -892,6 +993,21 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/google/upsert' && m === 'POST') return send(res, 200, await upsert(await readBody(req)));
+  // A scheduled practice round: an event on your Google Calendar with the invitees as guests, so Google emails each one
+  // an invite. The event's link opens the room in Podium (practice.js makes the text; this only passes it on).
+  if (p === '/api/google/invite' && m === 'POST') {
+    const b = await readBody(req), EM = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,190}\.[^\s@<>",;]{2,}$/;
+    const emails = [...new Set((Array.isArray(b.emails) ? b.emails : []).map(x => String(x).trim().toLowerCase()).filter(x => EM.test(x)))].slice(0, 50);
+    const start = new Date(b.start), end = new Date(b.end);
+    if (isNaN(start) || isNaN(end) || end <= start) return send(res, 400, { error: 'Pick a start and end time' });
+    const tz = typeof b.timeZone === 'string' && /^[\w/+-]{1,64}$/.test(b.timeZone) ? b.timeZone : undefined;
+    const ev = await gapi('POST', '/calendars/primary/events?sendUpdates=all', {
+      summary: String(b.summary || 'Practice round').slice(0, 200), description: String(b.description || '').slice(0, 4000), location: String(b.location || '').slice(0, 500),
+      start: { dateTime: start.toISOString(), ...(tz ? { timeZone: tz } : {}) }, end: { dateTime: end.toISOString(), ...(tz ? { timeZone: tz } : {}) },
+      attendees: emails.map(email => ({ email })), source: b.location && /^https:\/\//.test(b.location) ? { title: 'Join in Podium', url: String(b.location).slice(0, 500) } : undefined,
+    });
+    return send(res, 200, { ok: true, id: ev.id, link: ev.htmlLink, invited: emails.length });
+  }
 
   if (p === '/api/google/delete' && m === 'POST') {
     const { calendarId = 'primary', eventId } = await readBody(req);
@@ -969,7 +1085,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/stt/')) return await sttServe(req, res, u);
     serveStatic(req, res, u);
   } catch (e) {
-    if (!res.headersSent) send(res, e.status || 500, { error: e.message });
+    if (!res.headersSent) send(res, e.status || 500, { error: e.message, code: e.code });
   }
 });
 
@@ -1318,6 +1434,97 @@ async function clLive(q, shard) {
   if (!r.ok || !Array.isArray(j)) return { error: (j && j.message) || 'openCaselist answered ' + r.status };
   return { results: j.slice(0, 200).map(x => ({ type: x.type || '', title: x.title || x.team_display_name || '', caselist: x.caselist_display_name || x.caselist || '', school: x.school_display_name || x.school || '', team: x.team_display_name || x.team || '', path: x.path || '', download: x.download_path || '', year: x.year || '', snippet: String(x.snippet || '').slice(0, 2000) })) };
 }
+// Scouting → Teams: one team's wiki on a caselist, read through the same sign-in as Card search.
+// Schools and teams are cached for an hour, a team's rounds and cites for 5 minutes (openCaselist limits requests).
+const clWikiCache = new Map();
+const clName = s => /^[A-Za-z0-9_.' -]{1,80}$/.test(String(s || '')); // openCaselist school and team names
+async function clWikiGet(route, ttl) {
+  const hit = clWikiCache.get(route); if (hit && Date.now() - hit.t < ttl) return hit.v;
+  let r; try { r = await clApi(route); } catch { return { error: 'Couldn’t reach openCaselist. Check your internet connection.' }; }
+  if (r.status === 401) return { signedOut: true };
+  if (r.status === 404) return { error: 'openCaselist has no page for that.' };
+  if (r.status === 429) return { error: 'openCaselist allows only a few requests a minute. Wait a moment and try again.' };
+  if (!r.ok) return { error: 'openCaselist answered ' + r.status };
+  const j = await r.json().catch(() => null);
+  const v = { items: Array.isArray(j) ? j : [] };
+  if (clWikiCache.size > 300) clWikiCache.clear();
+  clWikiCache.set(route, { t: Date.now(), v });
+  return v;
+}
+async function clSchools(list) {
+  if (!clSafe(list)) return { error: 'Pick a caselist' };
+  const r = await clWikiGet(`/caselists/${encodeURIComponent(list)}/schools`, 3600_000); if (!r.items) return r;
+  return { schools: r.items.map(x => ({ name: String(x.name || ''), display: String(x.display_name || x.name || ''), state: String(x.state || '') })).filter(x => x.name) };
+}
+async function clTeams(list, school) {
+  if (!clSafe(list) || !clName(school)) return { error: 'Pick a school' };
+  const r = await clWikiGet(`/caselists/${encodeURIComponent(list)}/schools/${encodeURIComponent(school)}/teams`, 3600_000); if (!r.items) return r;
+  const who = (x, i) => [x[`debater${i}_first`], x[`debater${i}_last`]].filter(Boolean).join(' ').trim();
+  return { teams: r.items.map(x => ({ name: String(x.name || ''), display: String(x.display_name || x.name || ''), debaters: [1, 2, 3, 4].map(i => who(x, i)).filter(Boolean), notes: String(x.notes || '').slice(0, 4000) })).filter(x => x.name) };
+}
+async function clTeam(list, school, team) {
+  if (!clSafe(list) || !clName(school) || !clName(team)) return { error: 'Pick a team' };
+  const base = `/caselists/${encodeURIComponent(list)}/schools/${encodeURIComponent(school)}/teams/${encodeURIComponent(team)}`;
+  const [rr, cr] = await Promise.all([clWikiGet(base + '/rounds', 300_000), clWikiGet(base + '/cites', 300_000)]);
+  if (rr.signedOut || cr.signedOut) return { signedOut: true };
+  if (!rr.items) return rr;
+  return {
+    rounds: rr.items.slice(0, 500).map(x => ({ id: x.round_id, side: String(x.side || ''), tournament: String(x.tournament || ''), round: String(x.round || ''), opponent: String(x.opponent || ''), judge: String(x.judge || ''), report: String(x.report || '').slice(0, 6000), file: String(x.opensource || ''), video: /^https?:\/\//.test(String(x.video || '')) ? String(x.video) : '' })),
+    cites: (cr.items || []).slice(0, 1000).map(x => ({ id: x.cite_id, round: x.round_id, title: String(x.title || ''), cites: String(x.cites || '').slice(0, 20000) })),
+  };
+}
+// Scouting → Teams → Top teams: the season's Elo leaderboard from Extinction.GG, which welcomes reuse with credit and a
+// link (extinction.gg/about). Its page lists the top 60 as plain HTML; read every 6 hours at most.
+const XGG_FMT = { HSPolicy: 'Policy (HS)', HSLD: 'LD (HS)', HSPF: 'PF (HS)', CollegePolicy: 'Policy (college)' };
+const xggCache = new Map();
+const xggSeason = (d = new Date()) => { const y = d.getFullYear() % 100 - (d.getMonth() < 6 ? 1 : 0); return String(y).padStart(2, '0') + String((y + 1) % 100).padStart(2, '0'); };
+function xggParse(html) {
+  const out = [], tx = s => String(s || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+  const re = /<a href="([^"]*\/match_history\/[^"]*)"[^>]*\belo-row\b[^>]*>([\s\S]*?)<\/a>/g;
+  let m; while ((m = re.exec(String(html || ''))) && out.length < 200) {
+    const f = k => tx((m[2].match(new RegExp(`class="${k}[ "][^>]*>([\\s\\S]*?)</(?:span|div)>`)) || [])[1]);
+    const rank = parseInt(f('rank'), 10), code = f('code'); if (!rank || !code) continue;
+    out.push({ rank, code, team: code.split(':')[0].trim(), names: f('names'), state: f('state'), bids: parseInt(f('bids'), 10) || 0, elo: parseInt(f('elo'), 10) || 0, url: /^https:\/\/extinction\.gg\//.test(m[1]) ? m[1] : '' });
+  }
+  return out;
+}
+// One team's season on Extinction.GG (its match history page): each round's side and whether they won.
+function xggRecParse(html, self) {
+  const tx = x => String(x || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').trim(), me = tx(self).toLowerCase();
+  const rounds = [];
+  for (const c of String(html || '').split('class="round-anchor').slice(1)) {
+    const title = tx((c.match(/card-title">([\s\S]*?)<\/h5>/) || [])[1]), sub = (c.match(/card-subtitle">([\s\S]*?)<\/h6>/) || [])[1] || '';
+    const sides = [...sub.matchAll(/>([^<]*)<\/a>\s*\((aff|neg)\)/g)].map(m => [tx(m[1]).toLowerCase(), m[2]]);
+    const mine = sides.find(x => x[0] === me) || null, won = (c.match(/Winner:\s*(Aff|Neg)/i) || [])[1];
+    if (!mine || !won) continue; // byes and rounds without a decision
+    const opp = sides.find(x => x !== mine), name = (sub.match(new RegExp('>([^<]*)</a>\\s*\\(' + (mine[1] === 'aff' ? 'neg' : 'aff') + '\\)')) || [])[1];
+    rounds.push({ title, side: mine[1], win: won.toLowerCase() === mine[1], elim: !/Round \d+$/.test(title), opp: tx(name || (opp && opp[0]) || '') });
+  }
+  const rec = f => { const r = rounds.filter(f), w = r.filter(x => x.win).length; return [w, r.length - w]; };
+  return { rounds, all: rec(() => true), aff: rec(x => x.side === 'aff'), neg: rec(x => x.side === 'neg'), elims: rec(x => x.elim) };
+}
+const xggRecCache = new Map();
+async function xggRecord(url) {
+  const m = String(url || '').match(/^https:\/\/extinction\.gg(\/[A-Za-z]+\d{4}\/match_history\/[^?#]+)$/); if (!m) return { error: 'Not an Extinction.GG team page' };
+  const hit = xggRecCache.get(m[1]); if (hit && Date.now() - hit.t < 6 * 3600_000) return hit.v;
+  let r; try { r = await fetch((process.env.XGG_BASE || 'https://extinction.gg') + m[1], { headers: { 'User-Agent': 'Podium (debate app)', Accept: 'text/html' }, signal: AbortSignal.timeout(20000) }); }
+  catch { return { error: 'Couldn’t reach Extinction.GG.' }; }
+  if (!r.ok) return { error: `Extinction.GG answered ${r.status}` };
+  const v = { ...xggRecParse(await r.text(), decodeURIComponent(m[1].split('/').pop())), source: url };
+  xggRecCache.set(m[1], { t: Date.now(), v }); return v;
+}
+async function xggTop(fmt) {
+  if (!XGG_FMT[fmt]) return { error: 'Pick a format' };
+  const key = fmt + xggSeason(), hit = xggCache.get(key); if (hit && Date.now() - hit.t < 6 * 3600_000) return hit.v;
+  const url = `${process.env.XGG_BASE || 'https://extinction.gg'}/${key}/leaderboard`;
+  let r; try { r = await fetch(url, { headers: { 'User-Agent': 'Podium (debate app)', Accept: 'text/html' }, signal: AbortSignal.timeout(20000) }); }
+  catch { return { error: 'Couldn’t reach Extinction.GG. Check your internet connection.' }; }
+  if (!r.ok) return { error: `Extinction.GG answered ${r.status}` };
+  const teams = xggParse(await r.text());
+  if (!teams.length) return { error: 'Extinction.GG’s leaderboard looked different than expected, so Podium couldn’t read it.' };
+  const v = { fmt, season: key.slice(-4), teams, source: url.replace(/^https?:\/\/[^/]+/, 'https://extinction.gg'), at: Date.now() };
+  xggCache.set(key, { t: Date.now(), v }); return v;
+}
 // Save an open-source file from a search result in Downloads/Podium caselist and show it.
 async function clDownloadFile(p) {
   p = String(p || '');
@@ -1364,6 +1571,11 @@ async function clRoute(p, m, u, req, res) {
   if (p === '/api/caselist/lists' && m === 'GET') { try { return send(res, 200, await clLiveLists()); } catch { return send(res, 200, { error: 'Couldn’t reach openCaselist.' }); } }
   if (p === '/api/caselist/recent' && m === 'GET') return send(res, 200, await clRecent(u.searchParams.get('list')));
   if (p === '/api/caselist/live' && m === 'GET') return send(res, 200, await clLive(u.searchParams.get('q'), u.searchParams.get('shard')));
+  if (p === '/api/caselist/record' && m === 'GET') return send(res, 200, await xggRecord(u.searchParams.get('url')));
+  if (p === '/api/caselist/top' && m === 'GET') return send(res, 200, await xggTop(u.searchParams.get('fmt') || 'HSPolicy'));
+  if (p === '/api/caselist/schools' && m === 'GET') return send(res, 200, await clSchools(u.searchParams.get('list')));
+  if (p === '/api/caselist/teams' && m === 'GET') return send(res, 200, await clTeams(u.searchParams.get('list'), u.searchParams.get('school')));
+  if (p === '/api/caselist/team' && m === 'GET') return send(res, 200, await clTeam(u.searchParams.get('list'), u.searchParams.get('school'), u.searchParams.get('team')));
   if (p === '/api/caselist/file' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clDownloadFile(b.path)); }
   return false;
 }
@@ -1494,11 +1706,15 @@ function extractArticle(html, url) {
 function textParas(text) {
   return String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/-\n(?=[a-z])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()).filter(p => p.length > 1);
 }
-function pdfParas(buf) {
-  const tmp = path.join(os.tmpdir(), 'podium-cut-' + crypto.randomBytes(6).toString('hex') + '.pdf');
-  try { fs.writeFileSync(tmp, buf); return textParas(execFileSync('pdftotext', ['-q', '-l', '80', tmp, '-'], { encoding: 'utf8', timeout: 30000, maxBuffer: 40e6, stdio: ['ignore', 'pipe', 'ignore'] })); }
-  catch { return null; } finally { try { fs.rmSync(tmp, { force: true }); } catch { } }
+// pdftotext runs beside the server, never in its way: a big PDF used to freeze every other request for up to 30 seconds.
+function pdfToText(buf, args, ms = 30000) {
+  const tmp = path.join(os.tmpdir(), 'podium-pdf-' + crypto.randomBytes(6).toString('hex') + '.pdf');
+  return new Promise(ok => fs.writeFile(tmp, buf, err => {
+    if (err) return ok(null);
+    execFile('pdftotext', [...args, tmp, '-'], { encoding: 'utf8', timeout: ms, maxBuffer: 40e6, windowsHide: true }, (e, out) => { fs.rm(tmp, { force: true }, () => { }); ok(e ? null : String(out || '')); });
+  }));
 }
+async function pdfParas(buf) { const t = await pdfToText(buf, ['-q', '-l', '80']); return t === null ? null : textParas(t); }
 const privateHost = h => /^(localhost|.*\.local|.*\.internal|0\.0\.0\.0|\[?::1?\]?)$/i.test(h) || /^(127|10|0)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^\[?(fc|fd|fe80)/i.test(h);
 async function cutFetch(url) {
   let u; try { u = new URL(String(url || '').trim()); } catch { return { error: 'That isn’t a web address.' }; }
@@ -1521,7 +1737,7 @@ async function cutFetch(url) {
     const type = r.headers.get('content-type') || '';
     const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 30e6) return { error: 'That file is too big.' };
     if (/pdf/i.test(type) || buf.slice(0, 5).toString() === '%PDF-') {
-      const paras = pdfParas(buf);
+      const paras = await pdfParas(buf);
       if (!paras) return { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or copy the PDF’s text and paste it here.' };
       return { authors: [], date: '', title: decodeURIComponent(path.basename(u.pathname)).replace(/\.pdf$/i, ''), site: u.hostname.replace(/^www\./, ''), url: final, paras, pdf: true };
     }
@@ -1550,10 +1766,9 @@ async function prefsImport(b) {
   if (b && b.data) {
     const buf = Buffer.from(String(b.data), 'base64'), name = String(b.name || ''), base = path.basename(name).replace(/\.[^.]+$/, '');
     if (/\.pdf$/i.test(name) || buf.slice(0, 5).toString() === '%PDF-') {
-      const tmp = path.join(os.tmpdir(), 'podium-prefs-' + crypto.randomBytes(6).toString('hex') + '.pdf');
-      try { fs.writeFileSync(tmp, buf); return { name: base, text: execFileSync('pdftotext', ['-q', '-layout', '-l', '60', tmp, '-'], { encoding: 'utf8', timeout: 30000, maxBuffer: 40e6, stdio: ['ignore', 'pipe', 'ignore'] }) }; }
-      catch { return { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or open the PDF, select the judge table, copy it and paste it here.' }; }
-      finally { try { fs.rmSync(tmp, { force: true }); } catch { } }
+      const text = await pdfToText(buf, ['-q', '-layout', '-l', '60']);
+      if (text === null) return { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or open the PDF, select the judge table, copy it and paste it here.' };
+      return { name: base, text };
     }
     if (/\.xlsx?$/i.test(name)) return { error: 'Save the spreadsheet as CSV first (File → Save As or Download → CSV), then add that file.' };
     return { name: base, text: buf.toString('utf8').replace(/^\uFEFF/, '') };
@@ -1576,16 +1791,16 @@ async function prefsImport(b) {
   } catch (e) { return { error: e.name === 'AbortError' ? 'Google Sheets took too long to answer.' : 'Couldn’t reach Google Sheets.' }; }
   finally { clearTimeout(t); }
 }
-function cutFile(name, b64) {
+async function cutFile(name, b64) {
   const buf = Buffer.from(String(b64 || ''), 'base64'), ext = path.extname(String(name || '')).toLowerCase(), base = path.basename(String(name || ''), ext);
-  if (ext === '.pdf') { const paras = pdfParas(buf); return paras ? { title: base, paras } : { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or copy the PDF’s text and paste it here.' }; }
+  if (ext === '.pdf') { const paras = await pdfParas(buf); return paras ? { title: base, paras } : { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or copy the PDF’s text and paste it here.' }; }
   if (ext === '.docx') { const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' }; return { title: base, paras: ps.filter(p => !p.level && p.text).map(p => p.text), runs: ps.filter(p => !p.level && p.text).map(p => p.runs) }; }
   if (ext === '.html' || ext === '.htm') return extractArticle(buf.toString('utf8'), '');
   return { title: base, paras: textParas(buf.toString('utf8')) };
 }
 
 // Drills: a file as text to read aloud. A Word file comes in read mode: tags, then only the highlighted words.
-function drillDoc(name, b64) {
+async function drillDoc(name, b64) {
   const buf = Buffer.from(String(b64 || ''), 'base64'), ext = path.extname(String(name || '')).toLowerCase(), title = path.basename(String(name || ''), ext);
   if (ext === '.docx') {
     const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' };
@@ -1601,7 +1816,7 @@ function drillDoc(name, b64) {
     const items = (anyHl ? read : all).slice(0, 5000);
     return { title, items, mode: anyHl ? 'read mode' : 'every word (nothing was highlighted)' };
   }
-  const c = cutFile(name, b64); if (c.error) return c;
+  const c = await cutFile(name, b64); if (c.error) return c;
   return { title: c.title || title, items: (c.paras || []).map(t => ({ k: 'read', t: String(t) })).filter(x => x.t.trim()).slice(0, 5000), mode: '' };
 }
 
@@ -1705,7 +1920,7 @@ async function notesImport(b) {
   for (const m of nx.matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) absFmt[m[1]] = (m[2].match(/<w:numFmt w:val="([^"]+)"/) || [])[1] || 'bullet';
   for (const m of nx.matchAll(/<w:num\b[^>]*w:numId="(\d+)"[^>]*>([\s\S]*?)<\/w:num>/g)) numAbs[m[1]] = (m[2].match(/<w:abstractNumId w:val="(\d+)"/) || [])[1];
   const kind = n => !n ? '' : /decimal|roman|letter/i.test(absFmt[numAbs[n]] || '') ? 'ol' : 'ul';
-  return { title, paras: ps.slice(0, 20000).map(p => ({ level: p.level, list: kind(p.list), runs: p.runs })) };
+  return { title, paras: ps.slice(0, 20000).map(p => ({ level: p.level, an: p.an || undefined, list: kind(p.list), runs: p.runs })) };
 }
 const NOTE_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>` +
   [['Title', 'Title', 52, 0], ['Heading1', 'heading 1', 40, 0], ['Heading2', 'heading 2', 32, 1], ['Heading3', 'heading 3', 26, 2]].map(([id, nm, sz, lvl]) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${nm}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="${sz * 6}" w:after="120"/>${id === 'Title' ? '' : `<w:outlineLvl w:val="${lvl}"/>`}</w:pPr><w:rPr><w:b/><w:sz w:val="${sz}"/></w:rPr></w:style>`).join('') +
@@ -1730,18 +1945,58 @@ function notesDocx(b) {
 // flags 1 underline, 2 bold (underlined too: emphasis, boxed), 4 highlight, 8 cite (bold, 13pt), 16 shrunk (8pt)
 function cutDocx(b) {
   const hl = ['yellow', 'cyan', 'green', 'magenta', 'lightGray'].includes(b.hl) ? b.hl : { aqua: 'cyan', lime: 'green', fuchsia: 'magenta', silver: 'lightGray' }[b.hl] || 'cyan';
-  const rpr = f => (f & 2 || f & 8 ? '<w:b/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '')
-    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? `<w:highlight w:val="${hl}"/>` : '');
+  const FC = ['', 'C00000', '0070C0', '00B050', 'ED7D31', '7030A0', '7F7F7F', '008080']; // font colors, as the Docs ribbon has them
+  // run properties in the order Word's schema wants them
+  const rpr = f => (f & 2 || f & 8 ? '<w:b/>' : '') + (f & 64 ? '<w:strike/>' : '') + ((f >> 9) & 7 ? `<w:color w:val="${FC[(f >> 9) & 7]}"/>` : '')
+    + `<w:sz w:val="${f & 8 ? 26 : f & 16 ? 16 : 22}"/>` + (f & 4 ? `<w:highlight w:val="${hl}"/>` : f & 32 ? '<w:highlight w:val="lightGray"/>' : '')
+    + (f & 1 ? '<w:u w:val="single"/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '')
+    + (f & 128 ? '<w:vertAlign w:val="superscript"/>' : f & 256 ? '<w:vertAlign w:val="subscript"/>' : '');
+  const comments = [], media = [];
   let body = '';
   for (const p of Array.isArray(b.paras) ? b.paras.slice(0, 50000) : []) {
+    if (p && Array.isArray(p.table)) { // a table: every cell one paragraph of plain text
+      const rows = p.table.slice(0, 200).map(r => (Array.isArray(r) ? r : []).slice(0, 30)), cols = Math.max(1, ...rows.map(r => r.length)), cw = Math.floor(9360 / cols);
+      const bd = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`).join('');
+      body += `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${bd}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${cw}"/>`.repeat(cols)}</w:tblGrid>`
+        + rows.map(r => `<w:tr>${Array.from({ length: cols }, (_, k) => `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/></w:tcPr>${String(r[k] == null ? '' : r[k]).split('\n').map(line => `<w:p>${line ? wrun(line, '<w:sz w:val="22"/>') : ''}</w:p>`).join('')}</w:tc>`).join('')}</w:tr>`).join('') + '</w:tbl><w:p/>';
+      continue;
+    }
+    if (p && typeof p.img === 'string') { // a picture from the doc (a data URL), at most 6.5 inches wide
+      const m = p.img.match(/^data:image\/(png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=]+)$/); if (!m || media.length >= 200) continue;
+      const ext = m[1] === 'jpeg' ? 'jpg' : m[1], n = media.length + 1, w = Math.max(1, +p.w || 400), h = Math.max(1, +p.h || 300), k = Math.min(1, 6.5 * 96 / w);
+      const cx = Math.round(w * k * 9525), cy = Math.round(h * k * 9525);
+      media.push({ name: `image${n}.${ext}`, ext, data: Buffer.from(m[2], 'base64') });
+      body += `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Picture ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.${ext}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+      continue;
+    }
     const lv = Math.max(0, Math.min(5, +p.level || 0)), runs = (Array.isArray(p.runs) ? p.runs : []).filter(r => Array.isArray(r) && r[1]);
-    if (lv === 5) { body += `<w:p>${wrun(runs.map(r => String(r[1])).join(''), '<w:sz w:val="24"/>')}</w:p>`; continue; } // undertag: 12pt
-    if (lv) { body += `<w:p><w:pPr><w:pStyle w:val="Heading${lv}"/></w:pPr>${wrun(runs.map(r => String(r[1])).join(''), p.an ? '<w:i/>' : '')}</w:p>`; continue; }
-    body += `<w:p>${runs.map(([f, t]) => wrun(String(t), rpr(+f || 0))).join('')}</w:p>`;
+    const cid = p.cm ? comments.push(String(p.cm).slice(0, 5000)) - 1 : -1, cref = cid < 0 ? '' : `<w:r><w:commentReference w:id="${cid}"/></w:r>`;
+    const wrapAll = x => cid < 0 ? x : `<w:commentRangeStart w:id="${cid}"/>${x}<w:commentRangeEnd w:id="${cid}"/>${cref}`;
+    if (lv === 5) { body += `<w:p>${wrapAll(wrun(runs.map(r => String(r[1])).join(''), '<w:sz w:val="24"/>'))}</w:p>`; continue; } // undertag: 12pt
+    if (lv) { body += `<w:p><w:pPr><w:pStyle w:val="Heading${lv}"/></w:pPr>${wrapAll(wrun(runs.map(r => String(r[1])).join(''), p.an ? '<w:i/>' : ''))}</w:p>`; continue; }
+    const list = typeof p.prefix === 'string' && p.prefix ? `<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${xesc(p.prefix.replace(/\t$/, ''))}</w:t><w:tab/></w:r>` : '';
+    let inner = '';
+    if (cid < 0) inner = runs.map(([f, t]) => wrun(String(t), rpr(+f || 0))).join('');
+    else { // the comment covers the commented words (flag 4096), or the whole paragraph when none are marked
+      const marked = runs.map(r => (+r[0] || 0) & 4096), a = marked.indexOf(4096), z = marked.lastIndexOf(4096);
+      inner = runs.map(([f, t], k) => (k === (a < 0 ? 0 : a) ? `<w:commentRangeStart w:id="${cid}"/>` : '') + wrun(String(t), rpr(+f || 0)) + (k === (a < 0 ? runs.length - 1 : z) ? `<w:commentRangeEnd w:id="${cid}"/>${cref}` : '')).join('');
+    }
+    body += `<w:p>${list ? '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>' : ''}${list}${inner}</w:p>`;
   }
-  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const styles = NEW_STYLES.replace(/Times New Roman/g, 'Calibri');
-  return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(styles) : d]));
+  const entries = zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(styles) : d]);
+  if (comments.length || media.length) {
+    const put = (nm, f) => { const e = entries.find(x => x[0] === nm); e[1] = Buffer.from(f(e[1].toString('utf8'))); };
+    const types = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+    put('[Content_Types].xml', x => x.replace('</Types>', [...new Set(media.map(m => m.ext))].map(e => `<Default Extension="${e}" ContentType="${types[e]}"/>`).join('')
+      + (comments.length ? '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>' : '') + '</Types>'));
+    put('word/_rels/document.xml.rels', x => x.replace('</Relationships>', media.map((m, k) => `<Relationship Id="rIdImg${k + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')
+      + (comments.length ? '<Relationship Id="rIdCm" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>' : '') + '</Relationships>'));
+    if (comments.length) entries.push(['word/comments.xml', Buffer.from(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${comments.map((c, k) => `<w:comment w:id="${k}" w:author="Podium" w:initials="P">${c.split('\n').map(l => `<w:p>${wrun(l)}</w:p>`).join('')}</w:comment>`).join('')}</w:comments>`)]);
+    for (const m of media) entries.push(['word/media/' + m.name, m.data]);
+  }
+  return zipWrite(entries);
 }
 // Adds a card to the end of a Word file (before its section settings), using the file's own tag style.
 function appendDocx(buf, card) {
@@ -1778,7 +2033,7 @@ function cutSave(b) {
 }
 // The file you just saved a card into shows up in Files search right away.
 function reindexOne(f) {
-  try { const st = fs.statSync(f), idx = loadSearchIdx(), e = indexDocx(f, fs.readFileSync(f), st); if (e) { idx.files[f] = e; fs.writeFileSync(SEARCH_INDEX, JSON.stringify(idx)); } } catch { }
+  try { const st = fs.statSync(f), idx = loadSearchIdx(), e = indexDocx(f, fs.readFileSync(f), st); if (e) { idx.files[f] = slimEntry(e); searchSaveSoon(); } } catch { }
 }
 // Word files you can save cards into: those in the Files index, newest first.
 function cutFiles() {
@@ -1852,6 +2107,31 @@ async function tabGet(p, opt = {}) {
   } catch (e) { return { error: e.name === 'AbortError' ? 'Tabroom took too long to answer.' : 'Couldn’t reach Tabroom.' }; }
   finally { clearTimeout(t); }
 }
+// A judge's paradigm as text, from Tabroom's public paradigm page (no sign-in), so it can be read on a phone between rounds.
+// The paradigm sits in a block whose class mentions "paradigm"; failing that, the text after a "Paradigm" heading up to
+// the judging record.
+function paradigmText(h) {
+  h = String(h || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ');
+  let body = '';
+  const m = h.match(/<div[^>]*class="[^"]*paradigm[^"]*"[^>]*>([\s\S]*)/i);
+  if (m) body = m[1].split(/<h\d[^>]*>\s*(?:Full\s+)?Judging Record|<div[^>]*class="[^"]*(?:judgingrecord|record)[^"]*"|<table/i)[0];
+  if (!body.replace(/<[^>]+>/g, '').trim()) { const i = h.search(/Paradigm Statement|<h\d[^>]*>\s*Paradigm/i); if (i >= 0) body = h.slice(i, i + 80000).split(/(?:Full\s+)?Judging Record|<table/i)[0].replace(/^[^>]*>/, ''); }
+  return decodeEnt(body.replace(/<br\s*\/?>|<\/p>|<\/li>|<\/h\d>|<\/div>/gi, '\n').replace(/<li[^>]*>/gi, '• ').replace(/<[^>]+>/g, ''))
+    .replace(/^\s*Paradigm Statement\s*/i, '').replace(/[ \t ]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 20000);
+}
+async function tabParadigm(first, last, link) {
+  const own = /^https:\/\/(www\.)?tabroom\.com\/index\/paradigm\.html\?judge_person_id=\d+$/.test(String(link || ''));
+  if (!own && !String(last || '').trim()) return { error: 'Add the judge’s name first.' };
+  let r = await tabGet(own ? link : `/index/paradigm.html?search_first=${encodeURIComponent(first || '')}&search_last=${encodeURIComponent(last || '')}`, { jar: {} });
+  if (r.error) return r;
+  let text = paradigmText(r.html);
+  if (!own) {
+    const ids = [...new Set([...r.html.matchAll(/paradigm\.html\?judge_person_id=(\d+)/g)].map(x => x[1]))];
+    if (ids.length > 1 && !/judge_person_id=\d+/.test(r.url)) return { error: `Tabroom has ${ids.length} judges by that name. Open the paradigm on Tabroom and paste its link into the judge’s paradigm link (Judge prefs).`, many: ids.length };
+    if (ids.length === 1 && !/judge_person_id=\d+/.test(r.url)) { r = await tabGet('/index/paradigm.html?judge_person_id=' + ids[0], { jar: {} }); if (r.error) return r; text = paradigmText(r.html); }
+  }
+  return text ? { text, url: r.url } : { error: 'Tabroom has no paradigm written for that judge.', url: r.url };
+}
 // Sign in with the same form tabroom.com uses. The password goes to Tabroom and nowhere else.
 async function tabSignIn(user, pass) {
   user = String(user || '').trim(); pass = String(pass || '');
@@ -1882,24 +2162,33 @@ const tabId = s => { const m = String(s || '').match(/tourn_id=(\d+)/) || String
 async function tabRounds(link) {
   const id = tabId(link); if (!id) return { error: 'Paste the tournament’s Tabroom link (it has tourn_id= in it).' };
   const g = await tabGet(`/index/tourn/postings/index.mhtml?tourn_id=${id}`); if (g.error) return g;
-  const h = g.html, seen = new Set(), rounds = [];
+  const { name, rounds, eventIds } = tabRoundsParse(g.html);
+  if (!rounds.length) return { error: 'No rounds are posted on Tabroom for that tournament yet.', id, name };
+  return { id, name, rounds, events: [...new Set(rounds.map(r => r.event))], eventIds, signedIn: tabSignedIn() };
+}
+// The postings page's rounds and event ids. Podium Cloud (cloud/tabroom.js) has a copy for phone alerts: keep them the same.
+function tabRoundsParse(h) {
+  const seen = new Set(), rounds = [];
   for (const m of h.matchAll(/<a\b[^>]*round_id=(\d+)[^>]*>([\s\S]*?)<\/a>/g)) {
     const label = stripTags(m[2]); if (!label || seen.has(m[1])) continue; seen.add(m[1]);
     rounds.push({ id: m[1], label, event: label.split(' ')[0] });
   }
   const name = stripTags((h.match(/<h2[^>]*>([\s\S]*?)<\/h2>/) || [])[1]) || '';
-  if (!rounds.length) return { error: 'No rounds are posted on Tabroom for that tournament yet.', id, name };
   // Each event's links sit in a block whose id is the event's id: entries pages need it.
   const eventIds = {};
   for (const m of h.matchAll(/<div\b[^>]*\beventListing\b[^>]*\bid="(\d+)"[^>]*>([\s\S]*?)<\/div>/g)) {
     const r = m[2].match(/round_id=\d+[^>]*>([\s\S]*?)<\/a>/); if (r) eventIds[stripTags(r[1]).split(' ')[0]] = m[1];
   }
-  return { id, name, rounds, events: [...new Set(rounds.map(r => r.event))], eventIds, signedIn: tabSignedIn() };
+  return { name, rounds, eventIds };
 }
 async function tabRound(tid, rid) {
   if (!/^\d+$/.test(String(tid)) || !/^\d+$/.test(String(rid))) return { error: 'Bad round.' };
   const g = await tabGet(`/index/tourn/postings/round.mhtml?tourn_id=${tid}&round_id=${rid}`); if (g.error) return g;
-  const h = g.html, tb = (h.match(/<table\b[\s\S]*?<\/table>/) || [''])[0];
+  return tabRoundParse(g.html);
+}
+// One round's pairings page. Podium Cloud (cloud/tabroom.js) has a copy for phone alerts: keep them the same.
+function tabRoundParse(h) {
+  const tb = (h.match(/<table\b[\s\S]*?<\/table>/) || [''])[0];
   const head = [...tb.matchAll(/<th\b[\s\S]*?<\/th>/g)].map(m => stripTags(m[0]).toLowerCase());
   const col = re => head.findIndex(c => re.test(c));
   let ai = col(/^(aff|pro|gov|prop)/), ni = col(/^(neg|con|opp)/); const ri = col(/^room/), ji = col(/judg/);
@@ -1918,10 +2207,12 @@ async function tabRound(tid, rid) {
 }
 // "Rounds Start … Sat 12:45 PM" at the top of a round's pairings: the weekday and 24-hour time ("Sat", "12:45"), for round reminders.
 function tabStartTime(h) {
-  const m = String(h || '').match(/Rounds?\s+Start[\s\S]{0,600}?\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\.?\s+(\d{1,2}):(\d{2})\s*([AP])\.?M/i);
+  // Tabroom writes the tournament's own time zone after the time ("12:45 PM CST"); keep it so an online
+  // tournament in another zone lands at the right local time (tAtFrom in tourn.js)
+  const m = String(h || '').match(/Rounds?\s+Start[\s\S]{0,600}?\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\.?\s+(\d{1,2}):(\d{2})\s*([AP])\.?M\.?(?:\s+(AK[SD]T|H[SD]T|[ECMP][SD]T))?/i);
   if (!m) return null;
   let hh = +m[2] % 12; if (m[4].toUpperCase() === 'P') hh += 12;
-  return { dow: m[1].slice(0, 1).toUpperCase() + m[1].slice(1, 3).toLowerCase(), time: String(hh).padStart(2, '0') + ':' + m[3] };
+  return { dow: m[1].slice(0, 1).toUpperCase() + m[1].slice(1, 3).toLowerCase(), time: String(hh).padStart(2, '0') + ':' + m[3], tz: m[5] ? m[5].toUpperCase() : '' };
 }
 // Upcoming tournaments: Tabroom's public front page, by state or circuit. Kept for an hour per filter.
 const tabUpCache = new Map();
@@ -2018,9 +2309,24 @@ async function tabEntries(tid, eid) {
   if (!tabSignedIn()) return { error: 'Sign in to Tabroom to get entries.', login: true };
   const g = await tabGet(`/index/tourn/fields.mhtml?tourn_id=${tid}&event_id=${eid}`); if (g.error) return g;
   const { head, rows } = tabTable(g.html, hd => hd.some(c => /school|institution/.test(c)));
-  const si = head.findIndex(c => /school|institution/.test(c)), ci = [/^code$/, /code/, /^entry$/].map(re => head.findIndex(c => re.test(c))).find(i => i >= 0) ?? -1, ni = head.findIndex(c => /^name|entry name|competitors?/.test(c));
+  const si = head.findIndex(c => /school|institution/.test(c)), ci = [/^code$/, /code/, /^entry$/].map(re => head.findIndex(c => re.test(c))).find(i => i >= 0) ?? -1;
+  const ni = head.findIndex((c, i) => i !== ci && /^(name|names|entry|entry name|competitors?)$/.test(c)); // Tabroom calls the debaters' names "Entry"
+
   const entries = rows.map(td => { const c = i => i >= 0 && td[i] != null ? stripTags(td[i]) : ''; return { code: c(ci >= 0 ? ci : ni), name: c(ni), school: c(si) }; }).filter(e => e.code);
   return { entries };
+}
+
+// A tournament's events (public, before any round is posted): Scouting picks one, then reads its entries.
+async function tabEvents(link) {
+  const id = tabId(link); if (!id) return { error: 'Paste the tournament’s Tabroom link (it has tourn_id= in it).' };
+  const g = await tabGet(`/index/tourn/events.mhtml?tourn_id=${id}`); if (g.error) return g;
+  const seen = new Set(), events = [];
+  for (const m of g.html.matchAll(/<a\b[^>]*href="[^"]*events\.mhtml\?event_id=(\d+)[^"]*"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const name = stripTags(m[2]); if (!name || seen.has(m[1])) continue; seen.add(m[1]); events.push({ id: m[1], name });
+  }
+  const name = stripTags((g.html.match(/<h2[^>]*>([\s\S]*?)<\/h2>/) || [])[1]) || '';
+  if (!events.length) return { error: 'Tabroom lists no events for that tournament.', id, name };
+  return { id, name, events, signedIn: tabSignedIn() };
 }
 
 /* ---------------- Engine: talk to Claude Code with the debate-engine skill ---------------- */
@@ -2103,39 +2409,41 @@ function listNewFiles(dir, since) {
   walk(dir, 2);
   return out.slice(0, 30);
 }
-function engineStatus(st) {
+async function engineStatus(st) {
   const s = (st && st.settings) || {};
   const claude = findClaude(), eng = findEngine(s.enginePath || '');
   let dir = null; try { dir = engineDir(s.engineDir || ''); } catch { }
-  return { claude: !!claude, claudePath: claude, engine: eng, dir, python: hasPython(), signedIn: claude ? signedIn(claude) : false, platform: process.platform, git: hasGit(), setup: setupState() };
+  return { claude: !!claude, claudePath: claude, engine: eng, dir, python: await hasPython(), signedIn: claude ? await signedIn(claude) : false, platform: process.platform, git: await hasGit(), setup: setupState() };
 }
 // Whether Claude Code is signed in (true / false), or null if this version of Claude Code can't say.
 let signedCache = null;
-function signedIn(claude) {
+// These checks run other programs: they wait beside the server instead of holding up every other request.
+const runOk = (cmd, args, ms) => new Promise(ok => execFile(cmd, args, { encoding: 'utf8', timeout: ms, windowsHide: true }, (e, out) => ok({ ok: !e, out: String(out || '') })));
+async function signedIn(claude) {
   if (signedCache && Date.now() - signedCache.t < 20000) return signedCache.v;
   let v = null;
-  try { const j = JSON.parse(execFileSync(claude, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 10000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })); if (typeof j.loggedIn === 'boolean') v = j.loggedIn; }
-  catch (e) { try { const j = JSON.parse(String(e.stdout || '')); if (typeof j.loggedIn === 'boolean') v = j.loggedIn; } catch { } }
+  const r = await runOk(claude, ['auth', 'status', '--json'], 10000);
+  try { const j = JSON.parse(r.out); if (typeof j.loggedIn === 'boolean') v = j.loggedIn; } catch { }
   signedCache = { t: Date.now(), v }; return v;
 }
-function hasGit() {
-  try {
-    if (process.platform === 'darwin') execFileSync('xcode-select', ['-p'], { stdio: 'ignore', timeout: 5000 }); // without the Command Line Tools, git only opens Apple's installer
-    execFileSync('git', ['--version'], { stdio: 'ignore', timeout: 8000, windowsHide: true }); return true;
-  } catch { return false; }
+async function hasGit() {
+  if (process.platform === 'darwin' && !(await runOk('xcode-select', ['-p'], 5000)).ok) return false; // without the Command Line Tools, git only opens Apple's installer
+  return (await runOk('git', ['--version'], 8000)).ok;
 }
 
 /* ---------------- Files: search your own folders for files and cards ---------------- */
-// You add folders (Dropbox, a backfile folder, Documents...). Podium reads them into data/search-index.json:
+// You add folders (Dropbox, a backfile folder, Documents...). Podium reads them into data/search-index-3.json:
 // every file's name, and the text of Word, text and Markdown files (and PDFs when pdftotext is installed).
 // Word files are split into cards: tag, cite, the card text with its highlighting, and the pocket, hat and
 // block headings above it. Nothing leaves your computer.
-const SEARCH_INDEX = path.join(DATA, 'search-index.json');
+const SEARCH_INDEX = path.join(DATA, 'search-index-3.json'); // its own name, so an older version's (maybe huge) index is never read
+// The index is kept in memory, so it has a limit (in characters). Past it, the oldest files are found by name only.
+const SEARCH_MAX = +process.env.PODIUM_SEARCH_MAX || 300e6;
 const SEARCH_EXT = new Set(['.docx', '.doc', '.pdf', '.txt', '.md', '.rtf', '.xlsx', '.pptx', '.odt', '.html', '.htm', '.csv']);
 const SEARCH_SKIP_DIR = /^(\.|node_modules$|__pycache__$|Library$|AppData$|\$RECYCLE\.BIN$|System Volume Information$)/;
 let searchIdx = null, searchScan = { running: false, done: 0, total: 0, error: null, started: 0 };
 function searchFolders() { const s = (stateMem.settings !== undefined ? stateMem.settings : (stateMem.settings = readJSONSync(STATE_FILE).settings || {})) || {}; return (Array.isArray(s.searchFolders) ? s.searchFolders : []).map(tilde).filter(Boolean); }
-const SEARCH_IDX_V = 2; // 2: cards keep their underlining, bold and highlighting
+const SEARCH_IDX_V = 3; // 3: a card's formatting is read from its file when it's opened, not kept here
 function loadSearchIdx() { if (!searchIdx) searchIdx = readJSONSync(SEARCH_INDEX); if (!searchIdx || !searchIdx.files || searchIdx.v !== SEARCH_IDX_V) searchIdx = { v: SEARCH_IDX_V, files: {}, at: 0 }; return searchIdx; }
 
 // a small reader for .docx files (they're zip files)
@@ -2164,6 +2472,13 @@ function runFlags(rpr, styleName) {
   if (/<w:u\s+w:val="(?!none|0|false)[^"]+"/.test(rpr) || /underline|emphasis/.test(styleName)) f |= 1;
   if (/<w:b(?:\s+w:val="(?!0|false)[^"]*")?\s*\/>/.test(rpr) || /emphasis|strong|cite|bold/.test(styleName)) f |= 2;
   if (/<w:highlight w:val="(?!none)[^"]+"/.test(rpr) || /<w:shd [^>]*w:fill="(?!auto|FFFFFF)[0-9A-F]{6}"/i.test(rpr)) f |= 4;
+  if (/<w:strike(?:\s+w:val="(?!0|false)[^"]*")?\s*\/>/.test(rpr)) f |= 64;
+  if (/<w:vertAlign w:val="superscript"/.test(rpr)) f |= 128; else if (/<w:vertAlign w:val="subscript"/.test(rpr)) f |= 256;
+  const cm = rpr.match(/<w:color w:val="([0-9A-Fa-f]{6})"/); // a font color: the nearest of the Docs ribbon's seven (black and near-black stay plain)
+  if (cm) {
+    const rgb = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), c = rgb(cm[1]);
+    if (Math.max(...c) > 60) { let best = 0, bd = Infinity; ['C00000', '0070C0', '00B050', 'ED7D31', '7030A0', '7F7F7F', '008080'].forEach((h, k) => { const d = rgb(h).reduce((s, v, i) => s + (v - c[i]) ** 2, 0); if (d < bd) { bd = d; best = k + 1; } }); f |= best << 9; }
+  }
   return f;
 }
 function docxParas(buf) {
@@ -2178,7 +2493,8 @@ function docxParas(buf) {
   for (const pm of xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
     const px = pm[1], ps = px.match(/<w:pStyle w:val="([^"]+)"/), sn = ps ? (names[ps[1]] || ps[1]).toLowerCase() : '';
     const hm = sn.match(/heading\s*(\d)/);
-    const level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
+    // Verbatim's and CardMirror's styles: Pocket, Hat, Block, Tag (Analytic is a tag that isn't a card), Undertag under a tag
+    const level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /undertag/.test(sn) ? 5 : /\btag\b|analytic/.test(sn) ? 4 : hm ? (+hm[1] <= 5 ? +hm[1] : 0) : 0;
     let text = '', marked = '', lead = '', leading = true; const runs = [];
     for (const rm of px.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)) {
       const rx = rm[1];
@@ -2198,7 +2514,7 @@ function docxParas(buf) {
       const last = runs[runs.length - 1]; if (last && last[0] === fl) last[1] += t; else runs.push([fl, t]);
     }
     const num = px.match(/<w:numPr>[\s\S]*?<w:numId w:val="(\d+)"/);
-    out.push({ list: num && num[1] !== '0' ? num[1] : '', level, text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim(), runs });
+    out.push({ list: num && num[1] !== '0' ? num[1] : '', level, an: level === 4 && /analytic/.test(sn), text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim(), runs });
   }
   return out;
 }
@@ -2227,6 +2543,7 @@ function indexDocx(file, buf, stat) {
     if (!p.text) return;
     text += p.text + '\n';
     if (p.level >= 1 && p.level <= 3) { push(); heads[p.level] = p.text; for (let l = p.level + 1; l <= 3; l++) heads[l] = ''; return; }
+    if (p.level === 5) return; // an undertag: not the card's cite
     if (p.level === 4) { push(); card = { tag: p.text.slice(0, 600), cite: '', author: '', text: '', pocket: heads[1], hat: heads[2], block: heads[3], i, citeRuns: [], runs: [], rlen: 0 }; return; }
     if (!card) return;
     if (!card.cite && !card.text) { card.cite = p.text.slice(0, 600); card.author = p.lead.slice(0, 120).replace(/[\s,.;:–—-]+$/, ''); card.citeRuns = p.runs; return; }
@@ -2248,11 +2565,26 @@ async function plainText(file, ext) {
   } catch { }
   return '';
 }
+// What the index keeps of a file. Going through JSON matters: text cut out of a Word file otherwise holds the whole
+// unzipped file in memory for as long as Podium runs.
+function slimEntry(e) {
+  const json = JSON.stringify(e, (k, v) => k === 'runs' || k === 'citeRuns' ? undefined : v);
+  return { ...JSON.parse(json), sz: json.length };
+}
+const nameOnly = (f, ext, st) => ({ name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [], lite: true });
+const searchUsed = idx => Object.values(idx.files).reduce((n, e) => n + (e.sz || 0), 0);
+// One file's index entry: a Word file's cards, or any other file's text.
+async function indexFile(f, ext, st) {
+  try {
+    const entry = ext === '.docx' && st.size < 60e6 ? indexDocx(f, await fs.promises.readFile(f), st) : null;
+    return slimEntry(entry || { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? await plainText(f, ext) : '', cards: [] });
+  } catch { return { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [] }; }
+}
 // Walks the folders and reads new or changed files. Files that haven't changed keep their entry.
 let searchAgain = false;
 // The folder walk and file reading, given an index to bring up to date. Returns what changed.
 async function scanFolders(idx, roots, progress) {
-  const seen = new Set(), todo = [], changed = {};
+  const seen = new Set(), todo = [], lite = [], changed = {};
   {
     let n = 0;
     const walk = async (dir, depth) => {
@@ -2268,19 +2600,19 @@ async function scanFolders(idx, roots, progress) {
         let st; try { st = fs.statSync(f); } catch { continue; }
         const old = idx.files[f];
         if (!old || old.mtime !== st.mtimeMs || old.size !== st.size) todo.push([f, ext, st]);
+        else if (old.lite) lite.push([f, ext, st]);
       }
     };
     for (const r of roots) await walk(r, 0);
     const removedList = []; for (const f of Object.keys(idx.files)) if (!seen.has(f)) { delete idx.files[f]; removedList.push(f); }
+    let used = searchUsed(idx), done = 0;
+    if (used < SEARCH_MAX * 0.8) todo.push(...lite); // there's room again for files kept by name only
+    todo.sort((a, b) => b[2].mtimeMs - a[2].mtimeMs); // newest first, so a full index leaves out the oldest
     progress(0, todo.length);
-    let done = 0;
     for (const [f, ext, st] of todo) {
-      let entry = null;
-      try {
-        if (ext === '.docx' && st.size < 60e6) entry = indexDocx(f, await fs.promises.readFile(f), st);
-        if (!entry) entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? await plainText(f, ext) : '', cards: [] };
-      } catch { entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [] }; }
-      idx.files[f] = changed[f] = entry;
+      used -= (idx.files[f] && idx.files[f].sz) || 0;
+      idx.files[f] = changed[f] = used < SEARCH_MAX ? await indexFile(f, ext, st) : nameOnly(f, ext, st);
+      used += changed[f].sz || 0;
       progress(++done, todo.length); await new Promise(r => setImmediate(r));
     }
     idx.at = Date.now();
@@ -2310,7 +2642,7 @@ async function runSearchScan() {
     let r = null;
     try {
       r = await new Promise((ok, fail) => {
-        const w = new WT.Worker(__filename, { workerData: { podiumSearch: true, roots }, argv: [], env: { ...process.env, DD_NO_AUTOUPDATE: '1' } });
+        const w = new WT.Worker(__filename, { workerData: { podiumSearch: true, roots }, argv: [], env: { ...process.env, DD_NO_AUTOUPDATE: '1' }, resourceLimits: { maxOldGenerationSizeMb: +process.env.PODIUM_SEARCH_HEAP || 2048 } });
         let got = false;
         w.on('message', m => { if (m.progress) progress(...m.progress); else if (m.result) { got = true; ok(m.result); w.terminate(); } else if (m.error) { got = true; fail(new Error(m.error)); w.terminate(); } });
         w.on('error', e => { if (!got) { got = true; fail(Object.assign(e, { thread: true })); } });
@@ -2318,11 +2650,13 @@ async function runSearchScan() {
       });
       if (searchIdx) { for (const [f, e] of Object.entries(r.changed)) searchIdx.files[f] = e; for (const f of r.removed) delete searchIdx.files[f]; searchIdx.at = r.at; }
     } catch (e) {
+      // out of memory there means out of memory here too, and here it would take all of Podium down with it
+      if (e.code === 'ERR_WORKER_OUT_OF_MEMORY') { noteCrash('files', 'the folder check ran out of memory'); throw Object.assign(new Error('Your folders are too big for Podium to read. Choose a smaller folder.'), { scan: 'FILES-1' }); }
       if (!e.thread) throw e;
       noteCrash('files', 'background folder check failed, checking in the app instead: ' + e.message);
       await scanFolders(loadSearchIdx(), roots, progress);
     }
-  } catch (e) { searchScan.error = e.message; }
+  } catch (e) { searchScan.error = e.message; searchScan.code = e.scan || 'FILES-2'; }
   searchScan.running = false;
   if (searchAgain) { searchAgain = false; searchSoon(1000); } // something changed while it was checking
 }
@@ -2330,24 +2664,56 @@ let pdfT = null; // checked once
 const hasPdftotext = () => pdfT ?? (pdfT = (() => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', ['pdftotext'], { stdio: 'ignore', timeout: 4000 }); return true; } catch { return false; } })());
 // Files keeps its index ready on its own: loaded when Podium starts, checked for new or changed files then and every
 // 10 minutes, and soon after something changes in a folder you added. Opening Files never waits for a scan.
-let searchWatchers = [], searchWatchKey = '', searchKick = 0;
+let searchWatchers = [], searchWatchKey = '', searchKick = 0, searchTouched = new Set(), searchTouchT = 0, searchWriteT = 0;
+// The connected folder stays up to date without walking it again: when a file changes, only that file is read.
+// A folder that moved or lots of changes at once (a Dropbox sync) fall back to one quick check of the whole folder.
+async function searchApplyTouched() {
+  const list = [...searchTouched]; searchTouched.clear();
+  if (!list.length) return;
+  if (searchScan.running || list.length > 150) return searchSoon(1000);
+  const idx = loadSearchIdx(); let n = 0;
+  for (const f of list) {
+    let st = null; try { st = await fs.promises.stat(f); } catch { }
+    if (!st) { // gone: the file, or every file of a folder that was deleted or moved away
+      if (idx.files[f]) { delete idx.files[f]; n++; continue; }
+      const pre = f + path.sep; for (const k of Object.keys(idx.files)) if (k.startsWith(pre)) { delete idx.files[k]; n++; }
+      continue;
+    }
+    if (st.isDirectory()) { searchSoon(1000); continue; } // a folder moved in: check it all once
+    const ext = path.extname(f).toLowerCase(), old = idx.files[f];
+    if (!st.isFile() || !SEARCH_EXT.has(ext) || (old && old.mtime === st.mtimeMs && old.size === st.size)) continue;
+    idx.files[f] = searchUsed(idx) < SEARCH_MAX ? await indexFile(f, ext, st) : nameOnly(f, ext, st); n++;
+  }
+  if (n) { idx.at = Date.now(); searchSaveSoon(); }
+}
+function searchSaveSoon() {
+  clearTimeout(searchWriteT);
+  searchWriteT = setTimeout(async () => { try { fs.mkdirSync(DATA, { recursive: true }); await fs.promises.writeFile(SEARCH_INDEX + '.tmp', JSON.stringify(loadSearchIdx())); await fs.promises.rename(SEARCH_INDEX + '.tmp', SEARCH_INDEX); } catch { } }, 1500);
+}
 function searchSoon(ms) { clearTimeout(searchKick); searchKick = setTimeout(() => runSearchScan().then(searchWatch), ms); }
 function searchWatch() {
   const roots = searchFolders(), key = roots.join('\n'); if (key === searchWatchKey) return;
   searchWatchers.forEach(w => { try { w.close(); } catch { } }); searchWatchers = []; searchWatchKey = key;
   if (process.platform !== 'darwin' && process.platform !== 'win32') return; // recursive watching: Mac and Windows
   for (const r of roots) try {
-    const w = fs.watch(r, { recursive: true }, (ev, name) => { const nm = String(name || ''); if (SEARCH_EXT.has(path.extname(nm).toLowerCase()) && !path.basename(nm).startsWith('~$')) searchSoon(4000); });
+    const w = fs.watch(r, { recursive: true }, (ev, name) => {
+      const nm = String(name || ''), ext = path.extname(nm).toLowerCase();
+      if (!nm || path.basename(nm).startsWith('~$') || path.basename(nm).startsWith('.')) return;
+      if (ext && !SEARCH_EXT.has(ext)) return; // no extension: maybe a folder that moved
+      searchTouched.add(path.join(r, nm)); clearTimeout(searchTouchT); searchTouchT = setTimeout(searchApplyTouched, 2500);
+    });
     w.on('error', () => { }); searchWatchers.push(w);
   } catch { }
 }
 if (!SEARCH_THREAD) {
+  fs.rm(path.join(DATA, 'search-index.json'), { force: true }, () => { }); // from before 4.5.0
   setTimeout(() => { try { loadSearchIdx(); } catch { } if (searchFolders().length) searchSoon(0); }, 3000);
-  setInterval(() => { if (searchFolders().length) searchSoon(0); }, 10 * 60000).unref();
+  // where folders are watched (Mac, Windows) changes come in as they happen, so the whole-folder check is only a safety net
+  setInterval(() => { if (searchFolders().length) searchSoon(0); }, (searchWatchers.length ? 120 : 10) * 60000).unref();
 }
 function searchStats() {
   const idx = loadSearchIdx(), files = Object.values(idx.files);
-  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext() };
+  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: hasPdftotext(), watching: searchWatchers.length > 0, nameOnly: files.filter(f => f.lite).length };
 }
 // Every word of the search has to appear. Tags count most, then cites and headings, then the text.
 function runSearch(q, pos, kind, folder) {
@@ -2370,10 +2736,10 @@ function runSearch(q, pos, kind, folder) {
           if (!s) { score = -1; break; } score += s;
         }
         if (score < 0 || (!terms.length && !pos)) return;
-        out.push({ type: 'card', score: score + (f.mtime / 1e13), file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, snippet: snippet(c.text.replace(/[\u0001\u0002]/g, ''), terms.find(t => has(c.text, t))) });
+        out.push({ type: 'card', score: score + (f.mtime / 1e13), file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, read: cardRead(c.text).slice(0, 600), snippet: snippet(c.text.replace(/[\u0001\u0002]/g, ''), terms.find(t => has(c.text, t))) });
       });
     }
-    { // whole files: in the results for Files and All, and always in their own list on top
+    if (kind !== 'cards') { // whole files: in the results for Files and All (Cards shows only cards)
       if (pos && f.pos !== pos) continue;
       let score = 0;
       for (const t of terms) { const s = (has(f.name, t) ? 8 : 0) + (has(file, t) ? 2 : 0) + (has(f.text, t) ? 1 : 0); if (!s) { score = -1; break; } score += s; }
@@ -2384,11 +2750,51 @@ function runSearch(q, pos, kind, folder) {
   out.sort((a, b) => b.score - a.score);
   const files = out.filter(x => x.type === 'file'), rest = kind === 'cards' ? out.filter(x => x.type === 'card') : kind === 'files' ? files : out.filter(x => x.type === 'card');
   if (kind === 'files') return { results: files.slice(0, 150), total: files.length };
+  if (kind === 'cards') return { results: rest.slice(0, 150), total: rest.length };
   return { results: rest.slice(0, 150), total: rest.length, files: files.slice(0, 40), fileTotal: files.length };
 }
 function searchCard(file, ci) {
   const f = loadSearchIdx().files[file]; if (!f || !f.cards) return null;
   return f.cards[ci] || null;
+}
+// A card to open: the index has its words, its file has the underlining and bold. If the file can't be read right now
+// (Dropbox keeps it online only, say), it opens with its highlighting.
+async function openCard(file, ci) {
+  const c = searchCard(file, ci); if (!c) return null;
+  try {
+    const cards = indexDocx(file, await fs.promises.readFile(file), await fs.promises.stat(file)).cards, same = x => x && x.tag === c.tag && x.cite === c.cite;
+    const full = same(cards[ci]) ? cards[ci] : cards.find(same); if (full) return full;
+  } catch { }
+  return { ...c, citeRuns: [[0, c.cite]], runs: c.text.split(/(\u0001[^\u0002]*\u0002)/).filter(Boolean).map(s => s[0] === '\u0001' ? [5, s.slice(1, -1)] : [0, s]) };
+}
+// The words a card's highlighting reads (the index keeps highlighted parts between \u0001 and \u0002).
+function cardRead(t) { return (String(t || '').match(/\u0001[^\u0002]*\u0002/g) || []).map(s => s.slice(1, -1)).join(' ').replace(/\s+/g, ' ').trim(); }
+// Card library (experimental): every card in the connected folder, sorted by side, kind of argument, year, author
+// and argument name, worked out from its headings, file name and cite. Each filter narrows the counts of the others.
+function cardLibrary(o) {
+  const idx = loadSearchIdx(), want = { side: o.side || '', kind: o.kind || '', year: o.year || '', author: o.author || '', arg: o.arg || '' };
+  const q = String(o.q || '').toLowerCase().trim(), page = Math.max(0, +o.page || 0);
+  const NEG = new Set(['da', 'cp', 'k', 't', 'theory', 'case']);
+  const facets = { side: {}, kind: {}, year: {}, author: {}, arg: {} }, out = [];
+  for (const [file, f] of Object.entries(idx.files)) {
+    if (!f.cards || !f.cards.length) continue;
+    f.cards.forEach((c, ci) => {
+      const heads = [c.pocket, c.hat, c.block, f.name].join('  ');
+      const side = /(^|[^a-z])(aff|1ac|2ac|1ar|2ar)([^a-z]|$)/i.test(heads) ? 'aff' : /(^|[^a-z])(neg|1nc|2nc|1nr|2nr)([^a-z]|$)/i.test(heads) ? 'neg' : c.pos === 'aff' ? 'aff' : NEG.has(c.pos) ? 'neg' : 'unsure';
+      const ym = String(c.cite || '').match(/[’'‘](\d{2})(?!\d)/), y4 = String(c.cite || '').match(/\b(19[5-9]\d|20[0-4]\d)\b/);
+      const year = ym ? String(+ym[1] > 50 ? 1900 + +ym[1] : 2000 + +ym[1]) : y4 ? y4[1] : 'no year';
+      const author = String(c.author || '').replace(/\s*[’'‘]?\d{2,4}\b.*$/, '').replace(/[\s,.;:]+$/, '').trim().slice(0, 60) || 'no author';
+      const arg = String(c.block || c.hat || f.name.replace(/\.\w+$/, '')).trim().slice(0, 80);
+      const v = { side, kind: c.pos || 'other', year, author, arg };
+      if (q && ![c.tag, c.cite, arg].some(s => String(s || '').toLowerCase().includes(q))) return;
+      // a card counts toward a facet's numbers if it passes every other facet's filter
+      for (const k of Object.keys(facets)) if (Object.keys(want).every(j => j === k || !want[j] || want[j] === v[j])) facets[k][v[k]] = (facets[k][v[k]] || 0) + 1;
+      if (Object.keys(want).every(j => !want[j] || want[j] === v[j])) out.push({ type: 'card', file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, side, year, read: cardRead(c.text).slice(0, 600), mtime: f.mtime });
+    });
+  }
+  const top = (m, n, byKey) => Object.entries(m).sort((a, b) => byKey ? String(b[0]).localeCompare(String(a[0])) : b[1] - a[1]).slice(0, n);
+  out.sort((a, b) => b.mtime - a.mtime);
+  return { facets: { side: top(facets.side, 3), kind: top(facets.kind, 12), year: top(facets.year, 40, true), author: top(facets.author, 60), arg: top(facets.arg, 80) }, total: out.length, results: out.slice(page * 60, page * 60 + 60), page };
 }
 const inSearchFolders = f => searchFolders().some(r => insideDir(r, f));
 // A folder picker from the system, so you don't have to type a path.
@@ -2484,18 +2890,39 @@ async function sttApi(req, res, p, m) {
 const REC_CONF = path.join(DATA, 'recorder.json');
 const REC_EXT = ['.mp4', '.webm', '.m4a', '.ogg', '.mov'];
 const REC_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.mov': 'video/quicktime' };
-const recDefault = () => homeP(process.platform === 'darwin' ? 'Movies' : 'Videos', 'Podium Recordings');
+// Podium's own folder, Documents/Podium, with Drills (Drills → Record), Recordings (practice rounds) and Flows. Each page
+// can point its part somewhere else.
+const PODIUM_HOME = () => homeP('Documents', 'Podium');
+const recDefault = () => path.join(PODIUM_HOME(), 'Drills');
+const roundDefault = () => path.join(PODIUM_HOME(), 'Recordings');
+const OLD_REC = () => homeP(process.platform === 'darwin' ? 'Movies' : 'Videos', 'Podium Recordings');
+// Once: drill recordings from before the Podium folder move into Documents/Podium/Drills (same names, so notes and marks
+// stay attached). If they can't be moved, Drills keeps using the old folder.
+function recMigrate() {
+  const conf = readJSON(REC_CONF, {}) || {};
+  if (conf.moved || conf.dir) return;
+  conf.moved = 1;
+  try {
+    const old = OLD_REC(), files = fs.existsSync(old) ? fs.readdirSync(old).filter(n => !n.startsWith('.') && REC_EXT.includes(path.extname(n).toLowerCase())) : [];
+    if (files.length) { fs.mkdirSync(recDefault(), { recursive: true }); for (const n of files) if (!fs.existsSync(path.join(recDefault(), n))) fs.renameSync(path.join(old, n), path.join(recDefault(), n)); }
+  } catch { conf.dir = OLD_REC(); }
+  writeJSON(REC_CONF, conf);
+}
 const recDir = () => { const d = (readJSON(REC_CONF, {}) || {}).dir; return d && path.isAbsolute(d) ? d : recDefault(); };
+const roundDir = () => { const d = (readJSON(REC_CONF, {}) || {}).roundDir; return d && path.isAbsolute(d) ? d : roundDefault(); };
+const recDirFor = kind => kind === 'round' ? roundDir() : recDir();
 const recSafe = n => path.basename(String(n || '')).replace(/[^\w .,()'\-]+/g, '_').replace(/^\.+/, '').slice(0, 140).trim();
 // The team folder: a folder you and your partner share through Dropbox, Google Drive or OneDrive. Recordings you
 // share are copied into it; your cloud app moves the file, team sync (team.js) tells your partner what it is.
 const recTeamDir = () => { const d = (readJSON(REC_CONF, {}) || {}).teamDir; return d && path.isAbsolute(d) ? d : ''; };
 function recFile(name, team) {
-  const dir = team ? recTeamDir() : recDir(), n = recSafe(name);
-  if (!dir) return null;
+  const n = recSafe(name);
   if (!n || !REC_EXT.includes(path.extname(n).toLowerCase())) return null;
-  const f = path.join(dir, n);
-  return path.dirname(f) === dir ? f : null;
+  // a recording lives in the Drills folder or the practice round Recordings folder
+  const dirs = team ? [recTeamDir()] : [recDir(), roundDir()];
+  for (const dir of dirs.filter(Boolean)) { const f = path.join(dir, n); if (path.dirname(f) === dir && fs.existsSync(f)) return f; }
+  const f = dirs[0] && path.join(dirs[0], n);
+  return f && path.dirname(f) === dirs[0] ? f : null;
 }
 function recList(team) {
   const dir = team ? recTeamDir() : recDir(); let items = [];
@@ -2514,12 +2941,13 @@ function recList(team) {
   } catch { }
   // deleted recordings wait a day in .deleted (for Undo), then go for good
   try { const bin = path.join(dir, '.deleted'); for (const n of fs.readdirSync(bin)) { const f = path.join(bin, n); if (Date.now() - fs.statSync(f).mtimeMs > 864e5) fs.rmSync(f, { force: true }); } } catch { }
-  try {
-    items = fs.readdirSync(dir).filter(n => REC_EXT.includes(path.extname(n).toLowerCase()) && !n.startsWith('.'))
-      .map(n => { try { const st = fs.statSync(path.join(dir, n)); return st.isFile() ? { name: n, size: st.size, at: st.mtimeMs, audio: /\.(m4a|ogg)$/i.test(n) } : null; } catch { return null; } })
-      .filter(Boolean).sort((a, b) => b.at - a.at);
-  } catch { }
-  return team ? { dir, same: path.resolve(dir) === path.resolve(recDir()), items } : { dir, custom: dir !== recDefault(), items };
+  const read = (d, round) => { try { return fs.readdirSync(d).filter(n => REC_EXT.includes(path.extname(n).toLowerCase()) && !n.startsWith('.'))
+      .map(n => { try { const st = fs.statSync(path.join(d, n)); return st.isFile() ? { name: n, size: st.size, at: st.mtimeMs, audio: /\.(m4a|ogg)$/i.test(n), ...(round ? { round: true } : {}) } : null; } catch { return null; } })
+      .filter(Boolean); } catch { return []; } };
+  items = read(dir, false);
+  if (!team && path.resolve(roundDir()) !== path.resolve(dir)) { const have = new Set(items.map(x => x.name)); items.push(...read(roundDir(), true).filter(x => !have.has(x.name))); }
+  items.sort((a, b) => b.at - a.at);
+  return team ? { dir, same: path.resolve(dir) === path.resolve(recDir()), items } : { dir, custom: dir !== recDefault(), roundDir: roundDir(), roundCustom: roundDir() !== roundDefault(), home: PODIUM_HOME(), items };
 }
 function recReveal(f, isDir) {
   if (process.platform === 'darwin') execFile('open', isDir ? [f] : ['-R', f]);
@@ -2527,6 +2955,7 @@ function recReveal(f, isDir) {
   else execFile('xdg-open', [isDir ? f : path.dirname(f)]);
 }
 async function recApi(req, res, u, p, m) {
+  recMigrate();
   if (p === '/api/rec/list' && m === 'GET') return send(res, 200, recList());
   if (p === '/api/rec/team' && m === 'GET') return send(res, 200, recList(true));
   if (p === '/api/rec/team-folder' && m === 'POST') {
@@ -2585,7 +3014,7 @@ async function recApi(req, res, u, p, m) {
   if (p === '/api/rec/part' && m === 'POST') {
     const id = String(u.searchParams.get('id') || ''), ext = String(u.searchParams.get('ext') || '').toLowerCase();
     if (!/^[a-z0-9]{8,32}$/.test(id) || !REC_EXT.includes('.' + ext)) return send(res, 400, { error: 'Bad recording' });
-    const dir = recDir(); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
+    const dir = recDirFor(u.searchParams.get('kind')); try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
     const f = path.join(dir, `.rec-${id}.${ext}.part`);
     try { const st = fs.existsSync(f) && fs.statSync(f); if (st && st.size > 4e9) return send(res, 200, { error: 'That recording is over 4 GB' }); } catch { }
     return new Promise(done => {
@@ -2598,7 +3027,7 @@ async function recApi(req, res, u, p, m) {
     });
   }
   if (p === '/api/rec/finish' && m === 'POST') {
-    const b = await readBody(req), id = String(b.id || ''), ext = String(b.ext || '').toLowerCase(), dir = recDir();
+    const b = await readBody(req), id = String(b.id || ''), ext = String(b.ext || '').toLowerCase(), dir = recDirFor(b.kind);
     if (!/^[a-z0-9]{8,32}$/.test(id) || !REC_EXT.includes('.' + ext)) return send(res, 400, { error: 'Bad recording' });
     const part = path.join(dir, `.rec-${id}.${ext}.part`);
     let size = 0; try { size = fs.statSync(part).size; } catch { return send(res, 200, { error: 'The recording’s file isn’t there' }); }
@@ -2611,7 +3040,7 @@ async function recApi(req, res, u, p, m) {
   }
   if (p === '/api/rec/save' && m === 'POST') {
     // the body is the recording itself, streamed to disk
-    const dir = recDir(); let n = recSafe(u.searchParams.get('name'));
+    const dir = recDirFor(u.searchParams.get('kind')); let n = recSafe(u.searchParams.get('name'));
     if (!n || !REC_EXT.includes(path.extname(n).toLowerCase())) return send(res, 400, { error: 'Bad file name' });
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
     const ext = path.extname(n), base = n.slice(0, -ext.length);
@@ -2638,13 +3067,14 @@ async function recApi(req, res, u, p, m) {
     // into a hidden .deleted folder first, so the page can offer Undo
     const f = recFile((await readBody(req)).name);
     if (!f || !fs.existsSync(f)) return send(res, 200, { error: 'That recording isn’t there any more' });
-    const bin = path.join(recDir(), '.deleted');
+    const bin = path.join(path.dirname(f), '.deleted');
     try { fs.mkdirSync(bin, { recursive: true }); const to = path.join(bin, path.basename(f)); fs.rmSync(to, { force: true }); fs.renameSync(f, to); const t = new Date(); fs.utimesSync(to, t, t); } catch (e) { return send(res, 200, { error: e.message }); }
     return send(res, 200, { ok: true });
   }
   if (p === '/api/rec/undelete' && m === 'POST') {
-    const f = recFile((await readBody(req)).name), from = f && path.join(recDir(), '.deleted', path.basename(f));
-    if (!from || !fs.existsSync(from) || fs.existsSync(f)) return send(res, 200, { error: 'Couldn’t put it back' });
+    const n = recSafe((await readBody(req)).name), dir = [recDir(), roundDir()].find(d => n && fs.existsSync(path.join(d, '.deleted', n)));
+    const f = dir && path.join(dir, n), from = dir && path.join(dir, '.deleted', n);
+    if (!from || path.dirname(f) !== dir || fs.existsSync(f)) return send(res, 200, { error: 'Couldn’t put it back' });
     try { fs.renameSync(from, f); } catch (e) { return send(res, 200, { error: e.message }); }
     return send(res, 200, { ok: true });
   }
@@ -2675,10 +3105,11 @@ async function recApi(req, res, u, p, m) {
   if (p === '/api/rec/folder' && m === 'POST') {
     const b = await readBody(req);
     const conf = readJSON(REC_CONF, {}) || {};
-    if (b.reset) { delete conf.dir; writeJSON(REC_CONF, conf); return send(res, 200, recList()); }
-    const d = await pickFolder('Choose a folder for your speech recordings');
+    const key = b.kind === 'round' ? 'roundDir' : 'dir';
+    if (b.reset) { delete conf[key]; writeJSON(REC_CONF, conf); return send(res, 200, recList()); }
+    const d = await pickFolder(b.kind === 'round' ? 'Choose a folder for your practice round recordings' : 'Choose a folder for your speech recordings');
     if (!d) return send(res, 200, { cancelled: true });
-    writeJSON(REC_CONF, { ...conf, dir: path.resolve(d) });
+    writeJSON(REC_CONF, { ...conf, [key]: path.resolve(d) });
     return send(res, 200, recList());
   }
   return send(res, 404, { error: 'Not found' });
@@ -2822,13 +3253,10 @@ function engineSetup(step) {
 }
 // The engine builds Word files with Python. On a Mac that comes with Apple's Command Line Tools.
 let pythonOk = null;
-function hasPython() {
+async function hasPython() {
   if (pythonOk) return true;
-  try {
-    if (process.platform === 'darwin') execFileSync('xcode-select', ['-p'], { stdio: 'ignore', timeout: 5000 });
-    else execFileSync(process.platform === 'win32' ? 'where' : 'which', [process.platform === 'win32' ? 'python' : 'python3'], { stdio: 'ignore', timeout: 5000 });
-    return (pythonOk = true);
-  } catch { return false; }
+  const r = process.platform === 'darwin' ? await runOk('xcode-select', ['-p'], 5000) : await runOk(process.platform === 'win32' ? 'where' : 'which', [process.platform === 'win32' ? 'python' : 'python3'], 5000);
+  return r.ok ? (pythonOk = true) : false;
 }
 async function engineSend(req, res) {
   const b = await readBody(req);

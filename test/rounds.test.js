@@ -61,7 +61,7 @@ test('openCaselist sign-in from the browser: the hand-off page signs Podium in',
 });
 
 async function openApp() {
-  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-12', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test' } });
+  await P.req('PUT', '/api/state', { settings: { termsAccepted: '2026-12-16', betaSeen: true, booted: true, tourDone: true, nameAsked: true, userName: 'Test' } });
   const errs = [];
   const ctx = await browser.newContext({ viewport: { width: 1360, height: 860 } });
   await ctx.route(url => !url.href.startsWith(P.base), r => r.abort());
@@ -105,7 +105,7 @@ test('finishing a flow saves its round recap into RFDs, once, and the PDF prints
   assert.equal(await page.evaluate(() => S.rfds.length), 1);
   assert.equal(await page.evaluate(() => S.rfds[0].rfd), 'Voted aff on the link turn', 'what you typed stays');
   // the RFDs page shows the recap, and the PDF has the RFD, the recap and the flow
-  await page.evaluate(() => { closeDrawer(); go('rfds'); });
+  await page.evaluate(() => { closeDrawer(); ru.tab = 'rounds'; go('rfds'); });
   await page.waitForTimeout(300);
   assert.equal(await page.locator('#v-rfds .rcbox').count(), 1);
   await page.evaluate(() => { window.__printed = 0; });
@@ -143,7 +143,9 @@ test('focus timer: full screen, runs the round’s timer, Esc leaves; a plain co
   assert.equal(await page.evaluate(() => $('#focusT').dataset.mode), 'solo');
   await page.click('[data-fclen="3"]');
   assert.equal(await page.textContent('#fcClock'), '3:00');
-  await page.keyboard.press('Space'); await page.waitForTimeout(1200);
+  await page.keyboard.press('Space');
+  // the clock ticks once a second; on a busy CI machine the first tick can land after 1.2 s, so wait for it
+  await page.waitForFunction(() => $('#fcClock').textContent !== '3:00', null, { timeout: 5000 });
   assert.equal(await page.textContent('#fcClock'), '2:59');
   await page.keyboard.press('Escape');
   await ctx.close();
@@ -189,7 +191,8 @@ test('round reminders: 15 minutes before a round, once', { skip }, async () => {
   if (await box.count()) {
     await box.fill('2030-01-01T09:00'); await box.dispatchEvent('change');
     assert.equal(await page.evaluate(() => S.tourns[0].rounds[0].at), '2030-01-01T09:00');
-    await page.locator('#v-tourn [data-trrem]').uncheck();
+    await page.locator('#v-tourn [data-tn=edit]').last().click();
+    await page.locator('#drawer [data-trrem]').uncheck();
     assert.equal(await page.evaluate(() => S.settings.roundRemind), false);
   } else assert.fail('no Starts box on the rounds tab');
   await ctx.close();

@@ -50,14 +50,17 @@
   };
 
   /* ---------- page changes: the old page fades out while the new one slides in from the side you're heading ---------- */
-  const order = v => { if (v === 'home') return -1; const i = [...document.querySelectorAll('.nav .v[data-view]')].findIndex(b => b.dataset.view === v); return i < 0 ? 99 : i; };
+  // (two tabs of one page, like Files' Search and Card library, just switch)
+  const order = v => { v = navOf(v); if (v === 'home') return -1; const i = [...document.querySelectorAll('.nav .v[data-view]')].findIndex(b => b.dataset.view === v); return i < 0 ? 99 : i; };
   AFTER_GO.push((from, fromEl) => {
     const to = ui.view;
-    if (from !== to && fromEl && !reduced()) {
+    const tab = navOf(from) === navOf(to);
+    if (from !== to) H.classList.toggle('navtab', tab);
+    if (from !== to && fromEl && !tab && !reduced()) {
       H.dataset.navdir = order(to) >= order(from) ? 'fwd' : 'back';
       $$('.view.leaving').forEach(x => x.classList.remove('leaving'));
       fromEl.classList.add('leaving');
-      clearTimeout(go.t); go.t = setTimeout(() => $$('.view.leaving').forEach(x => x.classList.remove('leaving')), 200);
+      clearTimeout(go.t); go.t = setTimeout(() => $$('.view.leaving').forEach(x => x.classList.remove('leaving')), 260);
     }
     if (to !== from) seenPage(to);
   });
@@ -141,6 +144,35 @@
     const r = $('#tsRange'), o = $('#tsOut'); if (r) r.value = pct; if (o) o.textContent = pct + '%';
     if (!quiet) toast(`Text size ${pct}%`, 1400);
   };
+  /* ---------- Settings search: type and every matching setting shows, from all tabs at once ---------- */
+  function setFind() {
+    const tabs = $('.settabs', drawer); if (!tabs || $('#setFind', drawer)) return;
+    tabs.insertAdjacentHTML('afterbegin', '<input type="search" id="setFind" class="setfind" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false">');
+    tabs.insertAdjacentHTML('afterend', '<p class="note setnone" hidden>No settings match that. Try another word.</p>');
+    const inp = $('#setFind', drawer), none = $('.setnone', drawer), seg = $('[data-seg=settab]', drawer);
+    const hit = (el, words) => { const t = (el.textContent + ' ' + $$('[title],[aria-label],[placeholder]', el).map(x => x.title + ' ' + (x.getAttribute('aria-label') || '') + ' ' + (x.placeholder || '')).join(' ')).toLowerCase(); return words.every(w => t.includes(w)); };
+    const run = () => {
+      const words = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      $$('[data-sfh]', drawer).forEach(el => { el.hidden = false; el.removeAttribute('data-sfh'); });
+      seg.classList.toggle('dim', !!words.length);
+      let any = false;
+      for (const blk of $$('[data-st]', drawer)) {
+        if (!words.length) { blk.hidden = blk.dataset.st !== (ui.setTab || 'look'); continue; }
+        const head = $(':scope > .lbl.h', blk);
+        let show = hit(blk, words);
+        if (show && head && !hit(head, words)) {
+          // only the rows inside this section that match; the section heading stays for context
+          show = false;
+          for (const row of [...blk.children].filter(c => c !== head)) { if (hit(row, words)) show = true; else { row.hidden = true; row.setAttribute('data-sfh', ''); } }
+        }
+        blk.hidden = !show; any = any || show;
+      }
+      none.hidden = !words.length || any;
+    };
+    inp.addEventListener('input', run);
+    inp.addEventListener('keydown', e => { if (e.key === 'Escape' && inp.value) { e.stopPropagation(); inp.value = ''; run(); } });
+    seg.addEventListener('click', e => { if (e.target.closest('button') && inp.value) { inp.value = ''; run(); } });
+  }
   const openSettings0 = openAppSettings;
   openAppSettings = function () {
     const r = openSettings0.apply(this, arguments);
@@ -168,6 +200,7 @@
         <div class="pinpick">${all.map(b => `<button type="button" class="chip ${isPinned(b.dataset.view) ? 'on' : ''}" data-pinv="${b.dataset.view}" aria-pressed="${isPinned(b.dataset.view)}"${b.hidden ? ' disabled title="This page is turned off"' : ''}>${esc($('span', b)?.textContent || '')}</button>`).join('')}</div>`);
       $('.pinpick', pg).addEventListener('click', e => { const b = e.target.closest('[data-pinv]'); if (!b) return; togglePin(b.dataset.pinv, true); b.classList.toggle('on', isPinned(b.dataset.pinv)); b.setAttribute('aria-pressed', isPinned(b.dataset.pinv)); });
     }
+    setFind();
     return r;
   };
   // ⌘K: pin the page you're on, and change the text size
@@ -226,10 +259,10 @@
   const kb = t => `<kbd>${esc(t)}</kbd>`;
   function pageKeys(v) {
     if (v === 'flow' && typeof FLOW_KEYS !== 'undefined') {
-      return ['Flow', [['Type', 'Write in the box'], ['Enter', 'Next line'], ['Tab / ⇧Tab', 'Next / previous speech'], ['Esc', 'Undo the box you’re typing in'], [MODK + 'Enter', 'Another response to the same argument'], [MODK + 'Z', 'Undo']]
+      return ['Flow', [['Type', 'Write in the box'], ['Enter', 'Next line'], ['Tab / ⇧Tab', 'Next / previous speech'], ['Esc', 'Undo the box you’re typing in'], [MODK + 'Z', 'Undo']]
         .concat(FLOW_KEYS.map(([id, label]) => [fkey(id), label]).filter(x => x[0]))];
     }
-    if (v === 'cut') return ['Docs', [['F2', 'Paste plain text'], ['F3', 'Condense paragraphs'], ['F4–F7', 'Pocket, Hat, Block, Tag'], ['F8', 'Cite'], ['F9', 'Underline'], ['F10', 'Emphasis'], ['F11', 'Highlight'], ['F12', 'Clear formatting'], [MODK + '8', 'Shrink what isn’t underlined'], ['`', 'Send the card to your speech doc']]];
+    if (v === 'cut') return ['Docs', [['F4 F5 F6 F7', 'Block, Hat, Pocket, Tag'], ['F1', 'Cite'], ['F8 F9 F10', 'Highlight, underline, emphasis'], ['F12', 'Clear formatting'], ['F2 / F3', 'Paste plain / condense'], [MODK + '/', 'Shrink what isn’t underlined'], ['`', 'Send the card to your speech doc'], [MODK + 'H', 'Find and replace'], [MODK + '⇧M', 'Comment'], ['Alt R', 'Read mode (Tab marks where you stopped)'], [MODK + 'C X V', 'Copy, cut, paste a picked heading']]];
     if (v === 'prefs') return ['Judge prefs', [['1–9', 'Put the judge in that tier'], ['S', 'Strike'], ['0', 'Take out of their tier'], ['↑ ↓', 'Judge above or below'], ['Alt ↑ ↓', 'Move the judge'], ['Enter', 'Open the judge']]];
     if (v === 'drills') return ['Drills', [['Space', 'Start or stop'], ['← →', 'Back or ahead'], ['↑ ↓', 'Faster or slower'], ['Esc', 'Leave focus mode']]];
     if (v === 'tasks' || v === 'home') return ['Tasks', [['N', 'New task'], ['Enter', 'Add the task you typed']]];
@@ -284,4 +317,86 @@
 
   // the first page and Home's checklist, once the data is in
   if (typeof S !== 'undefined' && S.settings) { try { applyA11y(); } catch { } }
+
+  // Zoom bubble, like a browser's: when the window is zoomed (⌘− / ⌘=), show the level with −, + and Reset.
+  // Newer installers change the window zoom (podium:zoom); older ones fall back to CSS zoom on the page.
+  (() => {
+    const A = window.podiumApp; if (!A) return;
+    const LV = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+    const mac = /Mac/.test(navigator.platform), key = k => (mac ? '⌘' : 'Ctrl+') + k;
+    const near = r => LV.reduce((a, b) => Math.abs(b - r) < Math.abs(a - r) ? b : a);
+    const win = () => near(outerWidth / innerWidth); // the window's own zoom, guessed from its size
+    // Installers without the zoom bridge (3.1.7 and older): the buttons zoom the page with CSS on top of the
+    // window's zoom, so Reset still lands at 100%. Kept only while the window zoom it was made for holds.
+    // shortcut: CSS zoom, not the real window zoom; drop it once every install has the podium:zoom bridge.
+    const CK = 'pz-css', H = document.documentElement;
+    let css = 1;
+    if (!A.zoom) { try { const v = JSON.parse(localStorage.getItem(CK) || 'null'); if (v && Math.abs(v.w - win()) < 0.005) css = v.css; } catch { } }
+    const applyCss = c => { css = c; H.style.zoom = Math.abs(c - 1) < 0.005 ? '' : String(c); try { if (H.style.zoom) localStorage.setItem(CK, JSON.stringify({ css: c, w: win() })); else localStorage.removeItem(CK); } catch { } };
+    if (css !== 1) applyCss(css);
+    const get = async () => { if (A.zoom) { try { return await A.zoom.get(); } catch { } } return near(win() * css); };
+    let box, hideT, last = null;
+    const set = async f => { if (A.zoom) return A.zoom.set(f); applyCss(f / win()); show(f); };
+    const step = d => async () => { const f = await get(), i = LV.reduce((b, x, j) => Math.abs(x - f) < Math.abs(LV[b] - f) ? j : b, 0); await set(LV[Math.max(0, Math.min(LV.length - 1, i + d))]); };
+    function show(f, stay) {
+      if (!box) {
+        box = document.createElement('div'); box.id = 'zoomBub'; box.setAttribute('role', 'status');
+        box.addEventListener('mouseenter', () => clearTimeout(hideT)); box.addEventListener('mouseleave', () => { hideT = setTimeout(fade, 2500); });
+        document.body.appendChild(box);
+      }
+      const off = Math.abs(f - 1) > 0.005;
+      box.innerHTML = `<button class="zbpct" title="Zoom">${Math.round(f * 100)}%</button><button data-z="-" title="Zoom out">−</button><button data-z="+" title="Zoom in">+</button><button class="zbreset" data-z="0" ${off ? '' : 'disabled'} title="Back to 100% (${key('0')})">Reset</button>`;
+      box.querySelector('[data-z="0"]').onclick = () => set(1);
+      box.querySelector('[data-z="-"]')?.addEventListener('click', step(-1)); box.querySelector('[data-z="+"]')?.addEventListener('click', step(1));
+      box.querySelector('.zbpct').onclick = () => box.classList.remove('small');
+      box.hidden = !off && !!stay; box.classList.toggle('small', !!stay && off); box.classList.remove('fade');
+      clearTimeout(hideT); hideT = setTimeout(fade, 3000); // fades away; ⌘− / ⌘= / ⌘0 bring it back
+    }
+    function fade() {
+      box.classList.add('fade'); hideT = setTimeout(() => { box.hidden = true; box.classList.remove('fade'); }, 600);
+    }
+    let lastW = win();
+    addEventListener('resize', async () => {
+      if (!A.zoom) { const w = win(); if (Math.abs(w - lastW) > 0.001 && css !== 1) applyCss(1); lastW = w; } // ⌘0/⌘−/⌘= take over again
+      const f = await get(); if (last !== null && Math.abs(f - last) > 0.001) show(f); last = f;
+    });
+    get().then(f => { last = f; if (Math.abs(f - 1) > 0.005) show(f, true); });
+  })();
+})();
+
+/* Segmented pills slide: pick another option and the highlight glides over from the old one (Aff → Judge, Bars → Circle…).
+   Works with pills that redraw on click too: it finds the new highlighted button where you clicked. Off with Calm or
+   reduced motion. */
+(() => {
+  const calm = () => document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // drawn frame by frame, finding the pill again each time (by its data-seg name, else under the click), so it
+  // survives the pill being redrawn or moved
+  const slide = (from, key, x, y) => {
+    const g = document.createElement('span'), t0 = performance.now(), D = 260;
+    g.className = 'segghost'; let s = null;
+    const step = now => {
+      const ns = key ? document.querySelector(`.seg[data-seg="${CSS.escape(key)}"]`) : document.elementFromPoint(x, y)?.closest('.seg');
+      const nb = ns && ns.querySelector(':scope > button.on'), k = Math.min(1, (now - t0) / D);
+      if (nb) {
+        if (ns !== s) {
+          if (s) s.classList.remove('segslide');
+          s = ns; const cs = getComputedStyle(nb);
+          Object.assign(g.style, { background: cs.backgroundColor, borderRadius: cs.borderRadius, boxShadow: cs.boxShadow });
+          if (getComputedStyle(s).position === 'static') s.style.position = 'relative';
+          s.classList.add('segslide'); s.appendChild(g);
+        }
+        const sr = s.getBoundingClientRect(), nr = nb.getBoundingClientRect(), e = 1 - Math.pow(1 - k, 3), z = uiZoom(), m = (a, b) => a + (b / z - a) * e;
+        Object.assign(g.style, { left: m(from.left, nr.left - sr.left) - s.clientLeft + 'px', top: m(from.top, nr.top - sr.top) - s.clientTop + 'px', width: m(from.width, nr.width) + 'px', height: m(from.height, nr.height) + 'px' });
+      }
+      if (k < 1 && (nb || now - t0 < 150)) requestAnimationFrame(step); else { g.remove(); s && s.classList.remove('segslide'); }
+    };
+    requestAnimationFrame(step);
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('.seg button'); if (!b || calm()) return;
+    const sg = b.closest('.seg'), old = sg.querySelector(':scope > button.on'); if (!old || old === b) return;
+    const o = old.getBoundingClientRect(), r = sg.getBoundingClientRect(), to = b.getBoundingClientRect(), z = uiZoom();
+    // where the highlight starts, measured from the pill's corner
+    slide({ left: (o.left - r.left) / z, top: (o.top - r.top) / z, width: o.width / z, height: o.height / z }, sg.dataset.seg, to.left + to.width / 2, to.top + to.height / 2);
+  }, true);
 })();

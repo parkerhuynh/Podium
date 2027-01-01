@@ -17,6 +17,17 @@ const BUNDLED = app.isPackaged ? path.join(process.resourcesPath, 'app-code') : 
 const HOME_DIR = process.env.PODIUM_HOME || path.join(app.getPath('appData'), 'Podium');
 const APP_DIR = path.join(HOME_DIR, 'app');
 let win = null, server = null, quitting = false;
+// podium://practice/ABC123 links (calendar invites for practice rounds, the website's join page) open that room
+let pendingLink = '';
+const linkHash = u => { const m = /^podium:\/\/practice\/([A-Za-z0-9-]{3,12})/.exec(String(u || '')); return m ? 'practice=' + m[1].replace(/-/g, '').toUpperCase() : ''; };
+function openLink(u) {
+  const h = linkHash(u); if (!h) return;
+  if (win && !win.isDestroyed() && !win.webContents.isLoading()) { win.webContents.executeJavaScript(`location.hash=${JSON.stringify(h)}`).catch(() => { }); if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  else pendingLink = h;
+}
+if (process.defaultApp) app.setAsDefaultProtocolClient('podium', process.execPath, [path.resolve(process.argv[1] || '.')]); else app.setAsDefaultProtocolClient('podium');
+app.on('open-url', (e, u) => { e.preventDefault(); openLink(u); }); // macOS
+pendingLink = linkHash(process.argv.find(a => a.startsWith('podium://'))); // Windows: the link comes as an argument
 
 // The server's secret key (data/local-key) goes in the first address the window opens; the server swaps it for a cookie.
 const homeURL = () => { try { const k = fs.readFileSync(path.join(APP_DIR, 'data', 'local-key'), 'utf8').trim(); if (/^[a-f0-9]{64}$/.test(k)) return ORIGIN + '/?k=' + k; } catch { } return ORIGIN + '/'; };
@@ -109,7 +120,9 @@ function startServer() {
   });
   server.unref();
   // A server that quits with an error (not a normal quit, and not handing over to an updated copy) is started again.
-  child.on('exit', code => { if (code && !quitting && server === child) { note(`server stopped (exit ${code})`); revive('it stopped'); } });
+  child.on('exit', (code, sig) => { // a crash (out of memory, say) ends with a signal and no code
+    if ((code || sig) && !quitting && server === child) { note(`server stopped (${sig || 'exit ' + code})`); revive('it stopped'); }
+  });
 }
 
 const note = msg => { try { fs.appendFileSync(path.join(HOME_DIR, 'app.log'), new Date().toISOString() + ' ' + msg + '\n'); } catch { } };
@@ -163,6 +176,13 @@ async function waitForServer(ms) {
   return null;
 }
 
+// The small call window that floats while Podium is minimized: no title bar, bottom right of the screen Podium is on.
+function callWindow() {
+  const a = require('electron').screen.getDisplayMatching(win.getBounds()).workArea;
+  return { width: 320, height: 320, minWidth: 220, minHeight: 180, x: a.x + a.width - 336, y: a.y + a.height - 336, frame: false, alwaysOnTop: true,
+    maximizable: false, fullscreenable: false, backgroundColor: '#202124', webPreferences: { contextIsolation: true, sandbox: true } };
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 900, minHeight: 600, show: false, title: 'Podium',
@@ -172,11 +192,18 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   // tells the page this app can ask for the camera and mic (older Mac builds can't, and macOS would close them)
   win.webContents.setUserAgent(win.webContents.getUserAgent() + ' PodiumMedia/1');
-  win.loadURL(homeURL());
+  win.loadURL(homeURL() + (pendingLink ? '#' + pendingLink : '')); pendingLink = '';
   // Links to the web open in your browser; Podium's own pop-outs (the timer) open as app windows.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === ORIGIN + '/callpopout.html') return { action: 'allow', overrideBrowserWindowOptions: callWindow() };
     if (url.startsWith(ORIGIN)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, alwaysOnTop: /popout|timer/i.test(url), webPreferences: { contextIsolation: true, sandbox: true } } };
     shell.openExternal(url); return { action: 'deny' };
+  });
+  // The call window stays above other apps, full-screen ones too.
+  win.webContents.on('did-create-window', (child, { url }) => {
+    if (url !== ORIGIN + '/callpopout.html') return;
+    child.setAlwaysOnTop(true, 'floating');
+    child.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (url.startsWith(ORIGIN)) return;
@@ -221,6 +248,7 @@ else {
   app.on('second-instance', (e, argv, cwd, data) => {
     if (data && data.v && data.exec && newer(data.v, app.getVersion())) { app.relaunch({ execPath: data.exec, args: [] }); quitting = true; return app.quit(); }
     if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    const link = (argv || []).find(a => String(a).startsWith('podium://')); if (link) openLink(link);
   });
   app.whenReady().then(async () => {
     app.setName('Podium');
@@ -240,6 +268,14 @@ else {
       if (process.platform === 'darwin') { if (app.dock) app.dock.setIcon(img); }
       else if (win && !win.isDestroyed()) win.setIcon(img);
       return true;
+    });
+    if (process.platform === 'darwin') require('./macbar').setup({ electron: require('electron'), origin: ORIGIN, preload: path.join(__dirname, 'preload.js'), getWin: () => win, ours });
+    // the call window's "back to the round": a minimized window can't bring itself back from the page
+    ipcMain.on('podium:show', e => { if (ours(e.senderFrame && e.senderFrame.url) && win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+    ipcMain.handle('podium:zoom', (e, f) => {
+      if (!ours(e.senderFrame && e.senderFrame.url)) return 1;
+      if (typeof f === 'number' && f >= 0.25 && f <= 5) e.sender.setZoomFactor(f);
+      return e.sender.getZoomFactor();
     });
     ipcMain.handle('podium:media-status', e => ours(e.senderFrame && e.senderFrame.url) ? mediaStatus() : null);
     // openCaselist sign-in through its own website, in a small window of its own (a separate, throwaway

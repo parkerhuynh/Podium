@@ -59,13 +59,19 @@ test('a save that isn’t a state object is refused', async () => {
 });
 
 test('a damaged state.json falls back to the last good copy instead of starting empty', async () => {
-  await P.req('PUT', '/api/state', { tasks: [{ id: 'one' }] });
-  await P.req('PUT', '/api/state', { tasks: [{ id: 'two' }] }); // state.json.bak now holds "one"
-  fs.writeFileSync(path.join(P.data, 'state.json'), '{"tasks": [{"id": "tw'); // cut short
-  const r = await P.req('GET', '/api/state');
-  assert.deepEqual(noRev(r.json), { tasks: [{ id: 'one' }] });
-  assert.ok(fs.readdirSync(P.data).some(f => f.startsWith('state.json.broken-')), 'the damaged file is kept');
-  assert.match(fs.readFileSync(path.join(P.data, 'crash.log'), 'utf8'), /state\.json unreadable/);
+  // the running server keeps the newest data in memory, so the damage is found at the next start
+  const A = await startPodium({ keepData: true });
+  await A.req('PUT', '/api/state', { tasks: [{ id: 'one' }] });
+  await A.req('PUT', '/api/state', { tasks: [{ id: 'two' }] }); // state.json.bak now holds "one"
+  await A.stop();
+  fs.writeFileSync(path.join(A.data, 'state.json'), '{"tasks": [{"id": "tw'); // cut short
+  const B = await startPodium({ data: A.data });
+  try {
+    const r = await B.req('GET', '/api/state');
+    assert.deepEqual(noRev(r.json), { tasks: [{ id: 'one' }] });
+    assert.ok(fs.readdirSync(B.data).some(f => f.startsWith('state.json.broken-')), 'the damaged file is kept');
+    assert.match(fs.readFileSync(path.join(B.data, 'crash.log'), 'utf8'), /state\.json unreadable/);
+  } finally { await B.stop(); }
 });
 
 test('backups: back up now, restore one, and undo the restore', async () => {

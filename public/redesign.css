@@ -1,0 +1,109 @@
+/* 4.3 Home, Settings and ⌘K (redesign.js) */
+/* Home: recent */
+.hrlist{display:flex;flex-direction:column}
+.homelist.hr{gap:10px}
+.homelist.hr>.hri{width:24px;height:24px;flex:0 0 24px;overflow:visible;border-radius:7px;display:grid;place-items:center;background:color-mix(in srgb,var(--fg) 7%,transparent)}
+.hri .ic{width:14px;height:14px}
+.hrn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.homelist.hr .lbl{flex:none}
+/* Home: calmer cards in Modern and Soft: a soft lift instead of turning black */
+html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover,html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:focus-within{background:var(--card,var(--bg));color:inherit;transform:translateY(-2px);box-shadow:0 14px 34px -22px rgba(0,0,0,.45)}
+html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover :is(.btn,input,.homelist,.homestep,.task,.fcbar,.lbl.h),html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:focus-within :is(.btn,input,.homelist,.homestep,.task,.fcbar,.lbl.h){border-color:var(--line,var(--fg));color:inherit}
+html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover .btn.solid{background:var(--accent,var(--fg));color:#fff}
+html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover .fcbar i{background:var(--accent,var(--fg))}
+html:is([data-ui=modern],[data-ui=soft]) .home43 .homep:hover .drbars i{background:var(--accent,var(--fg))}
+
+/* Settings: a grouped side list with icons */
+.drawer[data-kind=settings]{width:640px;display:grid;grid-template-columns:156px minmax(0,1fr);column-gap:22px;row-gap:18px;align-content:start}
+.drawer[data-kind=settings]>*{grid-column:2}
+.drawer[data-kind=settings]>.x{grid-column:auto}
+.drawer[data-kind=settings]>.settabs{grid-column:1;grid-row:1/span 60;align-self:start;position:sticky;top:0;margin:0;padding:0}
+.drawer[data-kind=settings] .settabs .seg{display:flex;flex-direction:column;gap:2px;border:0;background:none;width:auto}
+.drawer[data-kind=settings] .settabs .seg button{display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:left;padding:7px 10px;border:0;border-radius:8px;background:none;color:inherit;font-size:13.5px;flex:none}
+.drawer[data-kind=settings] .settabs .seg button .ic{width:16px;height:16px;opacity:.75}
+.drawer[data-kind=settings] .settabs .seg button:hover{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.drawer[data-kind=settings] .settabs .seg button.on{background:color-mix(in srgb,var(--accent,#2f6fed) 13%,transparent);color:var(--accent,var(--fg));font-weight:600}
+.drawer[data-kind=settings] .settabs .seg button.on .ic{opacity:1}
+.drawer[data-kind=settings] .setgrp{margin:14px 10px 4px;font-size:10.5px}
+.drawer[data-kind=settings] .setgrp:first-child{margin-top:4px}
+html[data-ui=classic] .drawer[data-kind=settings] .settabs .seg button,html[data-ui=terminal] .drawer[data-kind=settings] .settabs .seg button{border-radius:0}
+@media (max-width:700px){.drawer[data-kind=settings]{width:calc(100vw / var(--z,1));grid-template-columns:1fr}.drawer[data-kind=settings]>.settabs{grid-column:1;grid-row:auto;position:static}.drawer[data-kind=settings] .settabs .seg{flex-direction:row;flex-wrap:wrap}.drawer[data-kind=settings] .setgrp{display:none}.drawer[data-kind=settings]>*{grid-column:1!important}.drawer[data-kind=settings] .settabs .seg button{flex:0 0 auto}}
+/* ⌘K: "This page" tag */
+.cmdki .tag{white-space:nowrap}
+
+/* Home redo (4.3.2): one stats strip, then two columns */
+.home43 .homestats{display:flex;flex-wrap:wrap;gap:0;overflow:hidden;border:1px solid var(--line,var(--fg));border-radius:14px;background:var(--card,var(--bg));margin-bottom:22px}
+/* the lines between them come from each one's left and top edge; the outer ones are cut off by the strip */
+.home43 .homestats>*{flex:1 1 min(190px,42%);margin:-1px 0 0 -1px;border:0!important;border-left:1px solid var(--line,var(--fg))!important;border-top:1px solid var(--line,var(--fg))!important;border-radius:0!important;background:none!important;box-shadow:none!important;min-height:0;padding:14px 18px}
+.home43 .homestats>*:hover{transform:none!important;background:none!important;color:inherit!important}
+.homecols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.homecols>div{display:flex;flex-direction:column;gap:20px;min-width:0}
+.homecols .homep{min-height:0}
+.homecols .homet{min-height:200px}
+@media (max-width:900px){.homecols{grid-template-columns:1fr}}
+/* header buttons sit level with the greeting, not with the wrapped tip */
+.home43 .homehero{align-items:flex-start}.home43 .homehero>.tools{margin-top:30px}
+@media (max-width:700px){.home43 .homehero>.tools{margin-top:12px}}
+.home43 .calcd{border-radius:14px;border-color:var(--line,var(--fg))}
+/* Doc history (dochist.js) */
+.drawer[data-kind=dochist]{width:min(900px,calc(96vw / var(--z,1)))}
+.dhwrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.dhlist{display:flex;flex-direction:column;gap:2px;max-height:calc(70vh / var(--z,1));overflow:auto}
+.dhrow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 10px;border:1px solid transparent;border-radius:10px;background:none;color:inherit;cursor:pointer;font:inherit}
+.dhrow:hover{background:var(--hover,rgba(127,127,127,.08))}
+.dhrow.on{border-color:var(--line);background:var(--card,rgba(127,127,127,.1))}
+.dhrow span{font-size:12.5px;opacity:.85}
+.dhp{color:#1f8a4c;font-style:normal}.dhm{color:#c0392b;font-style:normal}
+.dhbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dhbar b{margin-right:auto}
+.dhkey{padding:0 6px;border-radius:4px}.dhkey.dhp{background:rgba(46,160,90,.15)}.dhkey.dhm{background:rgba(192,57,43,.12)}
+.dhdoc{max-height:calc(62vh / var(--z,1));overflow:auto;border:1px solid var(--line);border-radius:10px;padding:14px 18px;background:#fff;color:#111;font-size:13px}
+.dhdoc .dhadd{background:rgba(46,160,90,.15);box-shadow:-6px 0 0 rgba(46,160,90,.5)}
+.dhdoc .dhrm{text-decoration:line-through;opacity:.6;background:rgba(192,57,43,.08)}
+.dhrmh{margin:18px 0 6px;font:600 12px system-ui;color:#c0392b}
+@media (max-width:700px){.dhwrap{grid-template-columns:1fr}.dhlist{max-height:30vh}}
+.dhdoc mark{background:var(--hl,#00ffff);color:inherit}
+.homecols #homeTasks{max-height:380px}
+/* Docs keyboard shortcuts (keys.js) */
+.drawer[data-kind=dkeys]{width:min(540px,calc(100vw / var(--z,1)))}
+.dklist{flex-shrink:0;display:flex;flex-direction:column;border:1px solid var(--line,var(--fg));border-radius:10px;overflow:hidden;margin:8px 0 14px}
+.dkrow{display:grid;grid-template-columns:1fr auto 130px;align-items:center;gap:10px;padding:5px 10px}
+.dkrow+.dkrow{border-top:1px solid color-mix(in srgb,var(--fg) 10%,transparent)}
+.dkrow .lbl{font-size:11.5px}.dkbtn{min-height:28px;font:12px var(--mono,monospace)}.dkbtn:not(.dkon){opacity:.65}.dkbtn.dkon{font-weight:600;border-color:#1a73e8;color:#1a73e8}
+.dkbtn.rec{outline:2px solid #1a73e8;opacity:1}
+/* Doc settings: color pickers as swatches, two per row */
+.drawer[data-kind=cxdocset] input[type=color]{width:44px;height:28px;padding:0;border:1px solid var(--line,#ccc);border-radius:6px;background:none;cursor:pointer}
+/* Settings: a short plain-language hint under a setting's name; each group is a card with its heading */
+.sethint{display:block;font-size:12px;line-height:1.35;opacity:.62;margin:-1px 0 6px;font-weight:400;text-transform:none;letter-spacing:0}
+.drawer[data-kind=settings] [data-st]>.lbl.h:first-child{font-size:13px;font-weight:650;opacity:.9;margin:0 0 6px;text-transform:none;letter-spacing:0}
+.drawer[data-kind=settings] div[data-st]:not([hidden]){border:1px solid color-mix(in srgb,var(--fg) 11%,transparent);border-radius:12px;padding:12px 14px 4px;margin-bottom:12px}
+.drawer[data-kind=settings] div[data-st] label{margin-bottom:10px}
+.drawer[data-kind=settings] div[data-st] .note{border-left:0;padding-left:0}
+/* Sidebar: less dead space so every page fits without scrolling on a laptop; items keep their size and even spacing */
+html:not(.navtop):not(.slimnav) .nav .brand{padding-bottom:16px}
+html:not(.navtop):not(.slimnav) .navgrp{padding-top:10px;padding-bottom:3px}
+html:not(.navtop) .nav .ver{display:none}
+html:not(.navtop) .nav .gbox:empty{display:none}
+html:not(.navtop) .nav .navfoot{padding:6px 0 12px;margin-top:6px}
+html:not(.navtop):not(.slimnav) .nav{padding-top:16px}
+html:not(.navtop):not(.slimnav) .nav .v{padding-top:7px;padding-bottom:7px}
+html.compact:not(.navtop) .nav .v{padding-top:5px;padding-bottom:5px}
+
+/* Home widgets (homew.js): columns end level, so the last card fills the gap; edit mode. */
+.homew{display:flex;flex-direction:column;gap:20px}
+.homew .homecols{align-items:stretch}
+.homew .homecols>div>.hw:last-child{flex:1}
+.hw{display:flex;flex-direction:column;min-width:0}
+.hw>:not(.hwbar){flex:1 0 auto}
+.homew .hw>:is(.homestats,.homecd,.hometeam){margin:0}
+.homew .homestats{margin:0}
+.hwbar{display:flex;align-items:center;gap:12px;padding:0 2px 6px;touch-action:none}
+.hwgrip{all:unset;flex:1;min-width:0;cursor:grab;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hwgrip:focus-visible{outline:2px solid var(--accent,var(--fg));outline-offset:2px}
+.hwtray{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 18px;padding:12px 14px;border:1px dashed var(--line,var(--fg));border-radius:14px}
+.hwtray [data-hwreset]{margin-left:auto}
+.hwediting .hw{cursor:grab;user-select:none;-webkit-user-select:none;border:1px dashed var(--line,var(--fg));border-radius:16px;padding:8px}
+.hwediting .hw.hwdrag{opacity:.55;cursor:grabbing;border-color:var(--accent,var(--fg))}
+.hwediting .homecols>div{min-height:80px}
+@media (max-width:900px){.hwbar [data-hwsize]{display:none}} /* one column there: width makes no difference */
+/* The header buttons stay beside the greeting, so widgets start right under the tip. */
+@media (min-width:1001px){#v-home.home43>.homehero{flex-wrap:nowrap}#v-home.home43>.homehero>div:not(.tools,.futdial){flex:1 1 0;min-width:340px}#v-home.home43>.homehero>.tools{flex:0 1 auto}}

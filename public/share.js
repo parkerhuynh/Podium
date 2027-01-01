@@ -8,7 +8,7 @@ const SHARE_ME = uid() + uid();                       // this window
 const SH_CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const shareNorm = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
 const shareFmt = c => c.slice(0, 5) + '-' + c.slice(5);
-const shareRelay = () => (S.settings.shareRelay || '').trim() || SHARE_RELAY;
+const shareRelay = () => (S.settings.shareRelay || '').trim() || (typeof cloudUrl === 'function' && cloudUrl()) || SHARE_RELAY;
 function newShareCode() { const a = crypto.getRandomValues(new Uint8Array(10)); return [...a].map(x => SH_CODE_CH[x % SH_CODE_CH.length]).join(''); }
 const shareName = () => (S.settings.shareName || '').trim() || 'Partner';
 
@@ -55,6 +55,24 @@ class Mqtt {
   close() { this.closed = true; clearTimeout(this.rt); clearInterval(this.ping); try { this.ws.close(); } catch { } }
 }
 
+// Podium Cloud as the relay (cloud/worker.js, client in workspaces.js): the same messages, one room per topic, passed on
+// and never stored. Used whenever Podium Cloud is set up and you haven't entered your own MQTT server.
+class CloudRelay {
+  constructor(url, onMsg, onState) { this.url = url; this.onMsg = onMsg; this.onState = onState; this.rooms = {}; this.up = false; }
+  async subscribe(t) {
+    if (this.rooms[t] || this.closed) return;
+    this.rooms[t] = 'opening';
+    const auth = await cSha('podium-relay:' + t);
+    this.rooms[t] = new CloudRoom(await cRoomOf(auth), auth, {
+      say: v => this.onMsg(t, cU8(v)),
+      up: on => { const was = this.up; this.up = Object.values(this.rooms).some(r => r.ready); if (on || was !== this.up) this.onState(this.up); },
+    }, 1e15); // never anything stored to catch up on
+  }
+  publish(t, payload) { const r = this.rooms[t]; return !!(r && r.send && r.send({ t: 'say', v: cB64(payload) })); }
+  close() { this.closed = true; for (const r of Object.values(this.rooms)) r.close && r.close(); }
+}
+const shareUseCloud = () => !(S.settings.shareRelay || '').trim() && typeof cloudUrl === 'function' && !!cloudUrl();
+
 /* ---------- keys: topic and AES key both come from the code ---------- */
 const shareKeys = {};
 async function keyFor(code) {
@@ -72,7 +90,7 @@ function shareCodes() { return new Set(flows().filter(f => f.share).map(f => f.s
 function shareConnect() {
   if (!SH.mq || SH.mq.url !== shareRelay()) {
     if (SH.mq) SH.mq.close();
-    SH.mq = new Mqtt(shareRelay(), onShareMsg, up => { SH.up = up; if (up) for (const c of SH.codes) shareSend(c, { t: 'hello' }); paintShare(); });
+    SH.mq = new (shareUseCloud() ? CloudRelay : Mqtt)(shareRelay(), onShareMsg, up => { SH.up = up; if (up) for (const c of SH.codes) shareSend(c, { t: 'hello' }); paintShare(); });
   }
 }
 async function shareWatch(code) {
@@ -109,11 +127,12 @@ async function onShareMsg(topic, data) {
   SH.peers[code] = SH.peers[code] || {};
   const seenBefore = !!SH.peers[code][m.c];
   SH.peers[code][m.c] = { name: m.n || 'Partner', seen: Date.now() };
+  if (code.startsWith('PR') && typeof practiceMsg === 'function' && practiceMsg(code, m)) return; // practice rooms: practice.js
   if (code.startsWith('team:')) { if (m.t === 'bye') delete SH.peers[code][m.c]; else teamMsg(m); return paintTeam(); } // team sync: team.js
   if (m.t === 'hello') { // someone joined: hand them the rounds under this code
     for (const f of sharedFlows(code)) shareSend(code, { t: 'flow', flow: f });
     SH.myCur = null; // and where you are, on the next tick
-    if (!seenBefore) toast(`${m.n || 'Your partner'} joined the shared round`);
+    if (!seenBefore && !code.startsWith('PR')) toast(`${m.n || 'Your partner'} joined the shared round`); // practice rooms say it themselves
   } else if (m.t === 'flow') receiveFlow(code, m.flow);
   else if (m.t === 'diff') receiveDiff(m);
   else if (m.t === 'cur') { (SH.cursors[code] = SH.cursors[code] || {})[m.c] = { name: m.n || 'Partner', fid: m.fid, sid: m.sid, k: m.k, edit: !!m.edit }; paintCursors(); }
@@ -146,7 +165,7 @@ function flatFlow(f) {
   // what you're typing right now goes out too
   const e = ui.fedit;
   if (e && curFlow() && curFlow().id === f.id) {
-    const sh = curSheet(f), td = typeof tdAt === 'function' && tdAt(e.r, e.vc), ct = td && td.querySelector('.ct');
+    const sh = editSheet(e) || curSheet(f), td = typeof tdAt === 'function' && tdAt(e.r, e.vc), ct = td && td.querySelector('.ct');
     if (ct) { const t = readCell(ct); if (t) o[`s:${sh.id}:cells:${e.k}`] = t; else delete o[`s:${sh.id}:cells:${e.k}`]; }
   }
   return o;
@@ -161,7 +180,7 @@ function diffFlat(a, b) {
 function applyFlat(f, set, del) {
   const sheet = id => { let sh = f.sheets.find(s => s.id === id); if (!sh) { sh = normSheet({ ...newSheet('', 'A'), id }); f.sheets.push(sh); } return sh; };
   let structural = false;
-  const editing = ui.fedit && curFlow() && curFlow().id === f.id ? `s:${curSheet(f).id}:cells:${ui.fedit.k}` : null;
+  const editing = ui.fedit && curFlow() && curFlow().id === f.id ? `s:${ui.fedit.sid || curSheet(f).id}:cells:${ui.fedit.k}` : null;
   for (const k of del) {
     const p = k.split(':');
     if (p[0] === 'f') delete f[p[1]];
@@ -331,7 +350,7 @@ function openShare() {
       <label><span class="lbl">Their code</span><input id="shCode" placeholder="ABCDE-12345" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></label>
       <label><span class="lbl">How</span>${seg('shmode', [['same', 'Same flow: we both edit one round'], ['own', 'My own round, shared with them']], st.shareMode === 'own' ? 'own' : 'same')}</label>
       <div class="actions"><button class="btn solid" id="shJoin" data-sh="join">Join</button></div></div>
-    <details><summary class="lbl">Relay</summary><p class="note">Changes go through a public relay, encrypted with the code before they leave this computer. To use your own MQTT server, enter its secure WebSocket address.</p>
+    <details><summary class="lbl">Relay</summary><p class="note">Changes go through Podium Cloud (or a public relay when it isn’t set up), encrypted with the code before they leave this computer. To use your own MQTT server instead, enter its secure WebSocket address.</p>
       <label><span class="lbl">Relay address</span><input id="shRelay" value="${esc(st.shareRelay || '')}" placeholder="${SHARE_RELAY}"></label></details>`, 'share');
   $('#shName').addEventListener('change', e => { st.shareName = e.target.value.trim(); if (f && f.share && !f.owner) f.owner = shareName(); save(); });
   $('#shRelay').addEventListener('change', e => { st.shareRelay = e.target.value.trim(); save(); if (SH.codes.size) { shareConnect(); for (const c of [...SH.codes]) { SH.codes.delete(c); shareWatch(c); } } });

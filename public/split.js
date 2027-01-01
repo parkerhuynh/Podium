@@ -51,7 +51,7 @@
     if (!pageOn('cut')) { if (b) b.remove(); return; }
     if (!b) {
       b = document.createElement('button'); b.className = 'btn fdbtn'; b.dataset.fdoc = '';
-      b.innerHTML = `${ic('cut')} Doc`;
+      b.innerHTML = `${ic('cut')}<span class="pw"> Doc</span>`; b.setAttribute('aria-label', 'Doc');
       const at = $('[data-fa=share]', top); at ? top.insertBefore(b, at) : top.appendChild(b);
     }
     const on = !!st().flowDoc;

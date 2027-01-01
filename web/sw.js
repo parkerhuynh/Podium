@@ -14,3 +14,17 @@ self.addEventListener('fetch', e => {
     return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
 });
+
+/* Phone alerts (public/pairalerts.js, cloud/push.js): Podium Cloud pushes "Round 3 pairings are out" and the like. */
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data ? e.data.json() : {}; } catch { m = { title: 'Podium', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(m.title || 'Podium', { body: m.body || '', tag: m.tag || 'podium', icon: new URL('icon-192.png', self.registration.scope).href, data: { url: m.url || '#tourn' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data && e.notification.data.url || '#tourn', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => x.url.startsWith(self.registration.scope));
+    return c ? c.focus().then(w => (w || c).navigate ? (w || c).navigate(url) : null).catch(() => null) : self.clients.openWindow(url);
+  }));
+});

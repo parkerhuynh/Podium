@@ -1,7 +1,7 @@
 {
   "name": "podium-desktop",
   "productName": "Podium",
-  "version": "3.1.5",
+  "version": "4.9.1",
   "description": "Podium as a desktop app: a debate workspace with tasks, calendar, research maps, flows and the Engine.",
   "author": "Parker Huynh",
   "license": "UNLICENSED",
@@ -25,7 +25,8 @@
     "files": [
       "main.js",
       "package.json",
-      "preload.js"
+      "preload.js",
+      "macbar.js"
     ],
     "extraResources": [
       {
@@ -94,7 +95,15 @@
       ],
       "artifactName": "Podium-linux.${ext}"
     },
-    "publish": null
+    "publish": null,
+    "protocols": [
+      {
+        "name": "Podium practice round",
+        "schemes": [
+          "podium"
+        ]
+      }
+    ]
   },
   "repository": {
     "type": "git",

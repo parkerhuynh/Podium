@@ -386,7 +386,7 @@ function egStatusHtml() {
   return `<div class="egsetup"><div class="egsh"><h3>Set up the Engine (once per computer)</h3>${s.claude ? '<button class="link" data-ea="hidesetup">Hide</button>' : ''}</div>
     <p class="note">The Engine is Claude with the debate-engine skill: it cuts cards, builds blocks and files, writes theory and preps for teams. It runs Claude Code on this computer, so it needs a few things set up. Click each button in turn; steps turn green as they finish.</p>
     ${egSetupHtml(s)}
-    <div class="actions"><button class="btn solid" data-ea="recheck">Check again</button></div></div>`;
+    <div class="actions"><button class="btn" data-ea="recheck">Check again</button></div></div>`;
 }
 function openEngineGuide() {
   const s = EG.status || {};
