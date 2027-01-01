@@ -277,7 +277,10 @@ function navShow(b) {
 }
 // the sidebar button a page sits under, when it isn't its own: the Card library is a tab of Files
 const navOf = v => v === 'library' ? 'files' : v;
+// run after each page change, with the page left and its element
+const AFTER_GO = [];
 function go(v) {
+  const from = ui.view, fromEl = $('.view.on');
   if (v === 'prep') v = pageOn('cut') ? 'cut' : 'home'; // the old Debate prep page is now Docs
   ui.view = v;
   $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === navOf(v)));
@@ -286,6 +289,7 @@ function go(v) {
   pageColor(v);
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   renderView();
+  AFTER_GO.forEach(f => f(from, fromEl));
 }
 const RENDERERS = {};
 // Page colors (Settings → Look): each page wears its sidebar group's color; the icon by its title comes from the sidebar.

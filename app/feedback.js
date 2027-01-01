@@ -72,10 +72,5 @@ function openFeedback(kind) {
   if (foot && set) set.insertAdjacentHTML('beforebegin', `<button id="fbNav" class="iconbtn" title="Send feedback" aria-label="Send feedback">${ic('feedback')}</button>`);
   $('#fbNav')?.addEventListener('click', () => openFeedback());
   document.addEventListener('click', e => { const b = e.target.closest('[data-feedback]'); if (b) { e.preventDefault(); openFeedback(b.dataset.feedback || ''); } });
-  const items0 = cmdkItems;
-  cmdkItems = function () {
-    const out = items0.apply(this, arguments);
-    out.push({ kind: 'Do', name: 'Send feedback', sub: 'Report a problem or share an idea', run: () => openFeedback(), key: '', also: 'bug report issue idea suggestion help contact problem broken' });
-    return out;
-  };
+  (window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => add('Do', 'Send feedback', 'Report a problem or share an idea', () => openFeedback(), '', 'bug report issue idea suggestion help contact problem broken'));
 })();
