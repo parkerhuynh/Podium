@@ -239,7 +239,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
   document.addEventListener('scroll', e => { if (e.target && e.target.id === 'cxCanvas' && ldOn() && Object.keys(LD.peers).length) ldPaint(); }, true);
   addEventListener('beforeunload', () => { if (LD.doc) ldSend({ bye: 1 }); });
   // leaving Docs: tell the others you're gone
-  if (typeof go === 'function') { const go0 = go; window.go = go = function (v) { if (LD.doc && v !== 'cut' && v !== 'flow') { ldSend({ bye: 1 }); LD.open = ''; } return go0.apply(this, arguments); }; }
+  AFTER_GO.push(() => { if (LD.doc && ui.view !== 'cut' && ui.view !== 'flow') { ldSend({ bye: 1 }); LD.open = ''; } });
   // ⌘K
   (window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => { if (pageOn('cut')) add('Do', 'Comment on this card', 'Docs', () => { if (ui.view !== 'cut' && !cxShown()) go('cut'); setTimeout(() => ldComment(), 60); }, '', 'note feedback partner live shared'); });
 })();
