@@ -5,3 +5,4 @@ web-dist/
 .previous/
 .update-staging/
 cloud/.wrangler/
+.DS_Store
