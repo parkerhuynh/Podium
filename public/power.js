@@ -97,16 +97,11 @@ if (typeof flowCtxMenu === 'function') {
   };
 }
 if (typeof runFlowKey === 'function') { const rfk = runFlowKey; window.runFlowKey = runFlowKey = function (id) { return id === 'pwcard' ? flowPicker() : rfk.apply(this, arguments); }; }
-if (typeof cmdkItems === 'function') {
-  const ck = cmdkItems;
-  window.cmdkItems = cmdkItems = function () {
-    const out = ck.apply(this, arguments);
-    out.push({ kind: 'Do', name: 'Insert a card as a tag on Flow', sub: 'From your folder', run: () => { if (ui.view !== 'flow') go('flow'); flowPicker(); }, key: '', also: 'flow card folder quick' });
-    if (pageOn('cut')) out.push({ kind: 'Do', name: 'Find a card for Docs', sub: 'From your folder and Quick Cards', run: () => { go('cut'); setTimeout(() => $('#pwQ')?.focus(), 60); }, key: '', also: 'insert card folder quick' });
-    out.push({ kind: 'Do', name: 'Connect a folder', sub: 'Card search, Files, Docs and Flow use it', run: () => renderFolders(), key: '', also: 'files dropbox index' });
-    return out;
-  };
-}
+(window.CMDK_EXTRA = window.CMDK_EXTRA || []).push(add => {
+  add('Do', 'Insert a card as a tag on Flow', 'From your folder', () => { if (ui.view !== 'flow') go('flow'); flowPicker(); }, '', 'flow card folder quick');
+  if (pageOn('cut')) add('Do', 'Find a card for Docs', 'From your folder and Quick Cards', () => { go('cut'); setTimeout(() => $('#pwQ')?.focus(), 60); }, '', 'insert card folder quick');
+  add('Do', 'Connect a folder', 'Card search, Files, Docs and Flow use it', () => renderFolders(), '', 'files dropbox index');
+});
 
 /* ---------- Docs: the card finder, Quick Cards, fixers, breadcrumbs, highlight map ---------- */
 async function insertCard(x) {
